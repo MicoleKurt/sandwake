@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.vite/
+# User-supplied music is never committed (copyrighted tracks stay local)
+public/music/*
+!public/music/README.md
+shots/
+.claude/

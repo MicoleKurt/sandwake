@@ -1,0 +1,112 @@
+[
+  {
+    "name": "waker-approach-far",
+    "x": -1350,
+    "z": -1350,
+    "time": 0.68,
+    "yaw": 0.6,
+    "pitch": 0.12,
+    "settle": 2.5,
+    "js": "const S=ctx.systems;[\"KeyW\",\"KeyD\",\"KeyA\",\"ShiftLeft\",\"Space\"].forEach(c=>window.dispatchEvent(new KeyboardEvent(\"keyup\",{code:c})));S.worm.remove();S.ride.machine.state.phase=\"foot\";ctx.state.mode=\"foot\";S.camera.setMode(\"foot\");const W=ctx.world;let p=ctx.state.player.position;const vis=(x0,z0,yy)=>{const e=W.heightAt(x0,z0)+2.6;let n=0;for(const da of [-0.35,0,0.35]){const sx=-Math.sin(yy+da),sz=-Math.cos(yy+da);for(let d=40;d<=170;d+=15){const t=W.heightAt(x0+sx*d,z0+sz*d)+3;let ok=true;for(let q=8;q<d;q+=8){const hq=W.heightAt(x0+sx*q,z0+sz*q);if(hq>e+(t-e)*q/d){ok=false;break}}if(ok)n++}}return n};let bx=p.x,bz=p.z,by=0,bn=-1;for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++){const x=p.x+i*50,z=p.z+j*50;if(W.surfaceAt(x,z)!==\"sand\")continue;for(let k=0;k<12;k++){const n=vis(x,z,k*Math.PI/6);if(n>bn){bn=n;bx=x;bz=z;by=k*Math.PI/6}}}ctx.debug.teleport(bx,bz);p=ctx.state.player.position;S.camera.yaw=by;const y=S.camera.yaw,fx=-Math.sin(y),fz=-Math.cos(y),rx=-Math.cos(y),rz=Math.sin(y);S.worm.sim.setTarget(p.x,p.z);const x=p.x+fx*240+rx*100,z=p.z+fz*240+rz*100;S.worm.sim.spawn(x,z,Math.atan2(-rx,-rz)+0.25,{phase:\"approach\",emergence:0.12,speed:30,side:1});"
+  },
+  {
+    "name": "waker-approach",
+    "x": -1350,
+    "z": -1350,
+    "time": 0.68,
+    "yaw": 0.6,
+    "pitch": 0.12,
+    "settle": 1.2,
+    "js": "const S=ctx.systems;[\"KeyW\",\"KeyD\",\"KeyA\",\"ShiftLeft\",\"Space\"].forEach(c=>window.dispatchEvent(new KeyboardEvent(\"keyup\",{code:c})));S.worm.remove();S.ride.machine.state.phase=\"foot\";ctx.state.mode=\"foot\";S.camera.setMode(\"foot\");const W=ctx.world;let p=ctx.state.player.position;const vis=(x0,z0,yy)=>{const e=W.heightAt(x0,z0)+2.6;let n=0;for(const da of [-0.35,0,0.35]){const sx=-Math.sin(yy+da),sz=-Math.cos(yy+da);for(let d=40;d<=170;d+=15){const t=W.heightAt(x0+sx*d,z0+sz*d)+3;let ok=true;for(let q=8;q<d;q+=8){const hq=W.heightAt(x0+sx*q,z0+sz*q);if(hq>e+(t-e)*q/d){ok=false;break}}if(ok)n++}}return n};let bx=p.x,bz=p.z,by=0,bn=-1;for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++){const x=p.x+i*50,z=p.z+j*50;if(W.surfaceAt(x,z)!==\"sand\")continue;for(let k=0;k<12;k++){const n=vis(x,z,k*Math.PI/6);if(n>bn){bn=n;bx=x;bz=z;by=k*Math.PI/6}}}ctx.debug.teleport(bx,bz);p=ctx.state.player.position;S.camera.yaw=by;const y=S.camera.yaw,fx=-Math.sin(y),fz=-Math.cos(y),rx=-Math.cos(y),rz=Math.sin(y);S.worm.sim.setTarget(p.x,p.z);const x=p.x+fx*45+rx*15,z=p.z+fz*45+rz*15;S.worm.sim.spawn(x,z,Math.atan2(-rx,-rz)+0.25,{phase:\"circle\",emergence:0.5,speed:14,center:{x:p.x+fx*100,z:p.z+fz*100}});"
+  },
+  {
+    "name": "waker-rear",
+    "x": -900,
+    "z": 600,
+    "time": 0.7,
+    "yaw": 1.6,
+    "pitch": -0.22,
+    "settle": 1.5,
+    "js": "const S=ctx.systems;[\"KeyW\",\"KeyD\",\"KeyA\",\"ShiftLeft\",\"Space\"].forEach(c=>window.dispatchEvent(new KeyboardEvent(\"keyup\",{code:c})));S.worm.remove();S.ride.machine.state.phase=\"foot\";ctx.state.mode=\"foot\";S.camera.setMode(\"foot\");const p=ctx.state.player.position,y=S.camera.yaw;S.worm.sim.setTarget(p.x,p.z);const a=y-0.18,x=p.x-Math.sin(a)*105,z=p.z-Math.cos(a)*105;S.worm.sim.spawn(x,z,y+Math.PI/2+0.35,{phase:\"idle\",emergence:0.5,speed:3});S.worm.sim.roar();"
+  },
+  {
+    "name": "waker-circle",
+    "x": -1350,
+    "z": -1350,
+    "time": 0.68,
+    "yaw": 0.6,
+    "pitch": 0.1,
+    "settle": 2,
+    "js": "const S=ctx.systems;[\"KeyW\",\"KeyD\",\"KeyA\",\"ShiftLeft\",\"Space\"].forEach(c=>window.dispatchEvent(new KeyboardEvent(\"keyup\",{code:c})));S.worm.remove();S.ride.machine.state.phase=\"foot\";ctx.state.mode=\"foot\";S.camera.setMode(\"foot\");const W=ctx.world;let p=ctx.state.player.position;const vis=(x0,z0,yy)=>{const e=W.heightAt(x0,z0)+2.6;let n=0;for(const da of [-0.35,0,0.35]){const sx=-Math.sin(yy+da),sz=-Math.cos(yy+da);for(let d=40;d<=170;d+=15){const t=W.heightAt(x0+sx*d,z0+sz*d)+3;let ok=true;for(let q=8;q<d;q+=8){const hq=W.heightAt(x0+sx*q,z0+sz*q);if(hq>e+(t-e)*q/d){ok=false;break}}if(ok)n++}}return n};let bx=p.x,bz=p.z,by=0,bn=-1;for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++){const x=p.x+i*50,z=p.z+j*50;if(W.surfaceAt(x,z)!==\"sand\")continue;for(let k=0;k<12;k++){const n=vis(x,z,k*Math.PI/6);if(n>bn){bn=n;bx=x;bz=z;by=k*Math.PI/6}}}ctx.debug.teleport(bx,bz);p=ctx.state.player.position;S.camera.yaw=by;const y=S.camera.yaw,fx=-Math.sin(y),fz=-Math.cos(y),rx=-Math.cos(y),rz=Math.sin(y);S.worm.sim.setTarget(p.x,p.z);const x=p.x+fx*60+rx*20,z=p.z+fz*60+rz*20;S.worm.sim.spawn(x,z,y-Math.PI/2+0.3,{phase:\"circle\",emergence:0.5,speed:10,center:{x:p.x,z:p.z}});"
+  },
+  {
+    "name": "ride-mount",
+    "x": -900,
+    "z": 600,
+    "time": 0.45,
+    "yaw": 1.6,
+    "pitch": 0.2,
+    "settle": 0,
+    "js": "const S=ctx.systems;[\"KeyW\",\"KeyD\",\"KeyA\",\"ShiftLeft\",\"Space\",\"KeyE\"].forEach(c=>window.dispatchEvent(new KeyboardEvent(\"keyup\",{code:c})));S.worm.remove();S.ride.machine.state.phase=\"foot\";ctx.state.mode=\"foot\";S.camera.setMode(\"foot\");const p=ctx.state.player.position,y=S.camera.yaw;S.worm.sim.setTarget(p.x,p.z);const fx=-Math.sin(y),fz=-Math.cos(y);const x=p.x+fx*29-fz*15,z=p.z+fz*29+fx*15;S.worm.sim.spawn(x,z,Math.atan2(fx,fz),{phase:\"idle\",emergence:0.5,speed:2});S.ride.machine.state.phase=\"waiting\";setTimeout(()=>{window.dispatchEvent(new KeyboardEvent(\"keydown\",{code:\"KeyE\"}));setTimeout(()=>window.dispatchEvent(new KeyboardEvent(\"keyup\",{code:\"KeyE\"})),100);},1500);"
+  },
+  {
+    "name": "ride-mount-side",
+    "x": -900,
+    "z": 600,
+    "time": 0.45,
+    "yaw": 1.6,
+    "pitch": 0.15,
+    "settle": 0,
+    "js": "const S=ctx.systems;[\"KeyW\",\"KeyD\",\"KeyA\",\"ShiftLeft\",\"Space\",\"KeyE\"].forEach(c=>window.dispatchEvent(new KeyboardEvent(\"keyup\",{code:c})));S.worm.remove();S.ride.machine.state.phase=\"foot\";ctx.state.mode=\"foot\";S.camera.setMode(\"foot\");const p=ctx.state.player.position,y=S.camera.yaw;S.worm.sim.setTarget(p.x,p.z);const fx=-Math.sin(y),fz=-Math.cos(y),rx=-Math.cos(y),rz=Math.sin(y);const x=p.x+fx*18+rx*29,z=p.z+fz*18+rz*29;S.worm.sim.spawn(x,z,Math.atan2(rx,rz),{phase:\"idle\",emergence:0.5,speed:1});S.ride.machine.state.phase=\"waiting\";setTimeout(()=>{window.dispatchEvent(new KeyboardEvent(\"keydown\",{code:\"KeyE\"}));setTimeout(()=>window.dispatchEvent(new KeyboardEvent(\"keyup\",{code:\"KeyE\"})),100);},1500);"
+  },
+  {
+    "name": "ride-cruise",
+    "x": -1350,
+    "z": -1800,
+    "time": 0.68,
+    "yaw": 0.6,
+    "pitch": 0.1,
+    "settle": 2,
+    "js": "const S=ctx.systems;[\"KeyW\",\"KeyD\",\"KeyA\",\"ShiftLeft\",\"Space\"].forEach(c=>window.dispatchEvent(new KeyboardEvent(\"keyup\",{code:c})));S.worm.remove();S.ride.machine.state.phase=\"foot\";ctx.state.mode=\"foot\";ctx.debug.mount();const s=S.worm.sim.state;s.vSet=28;s.speed=28;s.vigor=100;"
+  },
+  {
+    "name": "ride-surge",
+    "x": -600,
+    "z": -1500,
+    "time": 0.55,
+    "yaw": 0.6,
+    "pitch": 0.1,
+    "settle": 1.5,
+    "js": "const S=ctx.systems;[\"KeyW\",\"KeyD\",\"KeyA\",\"ShiftLeft\",\"Space\"].forEach(c=>window.dispatchEvent(new KeyboardEvent(\"keyup\",{code:c})));S.worm.remove();S.ride.machine.state.phase=\"foot\";ctx.state.mode=\"foot\";ctx.debug.mount();const s=S.worm.sim.state;s.vSet=28;s.speed=34;s.vigor=100;setTimeout(()=>window.dispatchEvent(new KeyboardEvent(\"keydown\",{code:\"ShiftLeft\"})),600);"
+  },
+  {
+    "name": "ride-wake",
+    "x": -1350,
+    "z": -1800,
+    "time": 0.7,
+    "yaw": 0.6,
+    "pitch": 0.1,
+    "settle": 2,
+    "js": "const S=ctx.systems;[\"KeyW\",\"KeyD\",\"KeyA\",\"ShiftLeft\",\"Space\"].forEach(c=>window.dispatchEvent(new KeyboardEvent(\"keyup\",{code:c})));S.worm.remove();S.ride.machine.state.phase=\"foot\";ctx.state.mode=\"foot\";ctx.debug.mount();const s=S.worm.sim.state;s.vSet=28;s.speed=40;s.vigor=100;S.camera.ride.zoom=1;S.camera.ride.orbitYaw=2.35;S.camera.ride.orbitPitch=0.05;const iv=setInterval(()=>{S.camera.ride.mouseIdle=0},100);setTimeout(()=>clearInterval(iv),6000);window.dispatchEvent(new KeyboardEvent(\"keydown\",{code:\"ShiftLeft\"}));"
+  },
+  {
+    "name": "ride-breach",
+    "x": -1800,
+    "z": -1000,
+    "time": 0.72,
+    "yaw": 0.6,
+    "pitch": 0.1,
+    "settle": 1.2,
+    "js": "const S=ctx.systems;[\"KeyW\",\"KeyD\",\"KeyA\",\"ShiftLeft\",\"Space\"].forEach(c=>window.dispatchEvent(new KeyboardEvent(\"keyup\",{code:c})));S.worm.remove();S.ride.machine.state.phase=\"foot\";ctx.state.mode=\"foot\";ctx.debug.mount();const s=S.worm.sim.state;s.vSet=28;s.speed=28;s.vigor=100;S.camera.ride.orbitYaw=1.0;S.camera.ride.orbitPitch=-0.05;const iv=setInterval(()=>{S.camera.ride.mouseIdle=0},100);setTimeout(()=>clearInterval(iv),5000);setTimeout(()=>{window.dispatchEvent(new KeyboardEvent(\"keydown\",{code:\"Space\"}));setTimeout(()=>window.dispatchEvent(new KeyboardEvent(\"keyup\",{code:\"Space\"})),120);},1000);"
+  },
+  {
+    "name": "ride-turn",
+    "x": -2000,
+    "z": -2000,
+    "time": 0.6,
+    "yaw": 0.6,
+    "pitch": 0.1,
+    "settle": 1.5,
+    "js": "const S=ctx.systems;[\"KeyW\",\"KeyD\",\"KeyA\",\"ShiftLeft\",\"Space\"].forEach(c=>window.dispatchEvent(new KeyboardEvent(\"keyup\",{code:c})));S.worm.remove();S.ride.machine.state.phase=\"foot\";ctx.state.mode=\"foot\";ctx.debug.mount();const s=S.worm.sim.state;s.vSet=28;s.speed=28;s.vigor=100;setTimeout(()=>window.dispatchEvent(new KeyboardEvent(\"keydown\",{code:\"KeyD\"})),800);"
+  }
+]

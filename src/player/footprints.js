@@ -1,0 +1,457 @@
+/**
+ * Footprints on sand (PLAN 3.3, WP2 spec 2.2): system `footprints`.
+ *
+ * Each print is one instanced quad laid on the ground and tilted to the terrain normal.
+ * Its fragment reads a baked sole mask (a depression with a raised rim, as a normal map
+ * plus depth) and outputs a *multiplier* on the already lit and fogged sand: the rim wall
+ * facing the sun gets brighter, the far wall and the floor darker. Blending is
+ * `dst * src`, so prints need no lighting or fog code of their own and work on any
+ * terrain shader. Prints fade between 40 and 60 s; wind and storms fill them faster.
+ *
+ * Print positions come from the Caller's real foot plants (`ctx.systems.player.rider.plants`)
+ * so prints sit exactly under the boots; without that, `player:step` places alternating
+ * prints beside the player.
+ * @module player/footprints
+ */
+import * as THREE from 'three';
+
+const CONV = {
+  /** Quad size, metres (across x along). */
+  width: 0.18,
+  length: 0.35,
+  /** Height above the analytic ground, metres; polygon offset does the rest. */
+  lift: 0.035,
+  /** Lateral offset of the fallback prints from the player's path, metres. */
+  sideOffset: 0.1,
+  /** Distance fade, metres. */
+  fadeNear: 60,
+  fadeFar: 90,
+};
+
+/** Seconds of (wind-adjusted) age at which prints start and finish fading. */
+export const PRINT_FADE_START = 40;
+export const PRINT_FADE_END = 60;
+
+/** Pool size per quality preset (WP2 spec 12). */
+export const FOOTPRINT_POOL = { low: 120, medium: 256, high: 256, ultra: 320 };
+const MAX_POOL = 320;
+
+/**
+ * Print visibility for an age in seconds: 1 until 40 s, 0 from 60 s, smooth between.
+ * @param {number} age
+ */
+export function printFade(age) {
+  const t = Math.min(1, Math.max(0, (age - PRINT_FADE_START) / (PRINT_FADE_END - PRINT_FADE_START)));
+  return 1 - t * t * (3 - 2 * t);
+}
+
+/**
+ * Print depth for a ground surface: full on sand, faint on salt, none on rock or water.
+ * @param {string} surface
+ */
+export function printStrength(surface) {
+  if (surface === 'sand') return 1;
+  if (surface === 'salt') return 0.3;
+  return 0;
+}
+
+/**
+ * How fast prints age relative to real time: wind and storms fill them in.
+ * @param {number} storm 0..1
+ * @param {number} windStrength 0..1
+ */
+export function printAgeRate(storm, windStrength) {
+  return 1 + 5 * storm + (windStrength > 0.7 ? 1 : 0);
+}
+
+/**
+ * Fixed-size ring of print slots. `push()` returns the slot to write; when full it
+ * overwrites the oldest. Pure.
+ * @param {number} capacity
+ */
+export function createPrintRing(capacity) {
+  return {
+    capacity,
+    /** Next slot to write. */
+    head: 0,
+    /** Live prints (<= capacity). */
+    count: 0,
+    /** @returns {number} slot index */
+    push() {
+      const slot = this.head;
+      this.head = (this.head + 1) % this.capacity;
+      this.count = Math.min(this.capacity, this.count + 1);
+      return slot;
+    },
+    /** Slots of the live prints, oldest first. */
+    slots() {
+      const out = [];
+      for (let i = this.count; i > 0; i--) out.push((((this.head - i) % this.capacity) + this.capacity) % this.capacity);
+      return out;
+    },
+    /**
+     * Change the capacity (quality switch). Keeps the newest prints that still fit, moved to
+     * slots 0..k-1 oldest first; returns the moves as [from, to] pairs (oldest first) so the
+     * caller can move its instance data the same way.
+     * @returns {Array<[number, number]>}
+     */
+    resize(capacity) {
+      if (capacity === this.capacity) return [];
+      const live = this.slots();
+      const keep = live.slice(Math.max(0, live.length - capacity));
+      const moves = keep.map((from, to) => [from, to]);
+      this.capacity = capacity;
+      this.count = keep.length;
+      this.head = keep.length % capacity;
+      return moves;
+    },
+  };
+}
+
+/**
+ * Bake the sole mask: RG = tangent-space normal (x right, y toward heel), B = how far inside
+ * the sole (0..1), A = height, encoded (h + 0.03) / 0.045. Canvas row 0 is the toe.
+ */
+function bakeMask() {
+  const W = 64;
+  const H = 128;
+  const mw = CONV.width / W;
+  const mh = CONV.length / H;
+  const height = new Float32Array(W * H);
+  const inside = new Float32Array(W * H);
+  // Sole outline in metres, y from the toe end of the quad.
+  const ell = (x, y, cx, cy, rx, ry) => {
+    const dx = (x - cx) / rx;
+    const dy = (y - cy) / ry;
+    return (Math.hypot(dx, dy) - 1) * Math.min(rx, ry);
+  };
+  for (let j = 0; j < H; j++) {
+    for (let i = 0; i < W; i++) {
+      const x = (i + 0.5) * mw - CONV.width / 2;
+      const y = (j + 0.5) * mh;
+      const fore = ell(x, y, 0.004, 0.11, 0.047, 0.078);
+      const heel = ell(x, y, -0.002, 0.255, 0.037, 0.048);
+      const arch = ell(x, y, -0.008, 0.19, 0.03, 0.07);
+      let d = Math.min(fore, heel, arch);
+      d += 0.0015 * Math.sin(x * 900 + y * 300) * Math.sin(y * 700);
+      // Soft walls: sand slumps, so the wall runs over about 1.5 cm.
+      const depth = 1 - smooth(-0.012, 0.004, d);
+      const tread = depth * 0.1 * (0.5 + 0.5 * Math.sin(y * 260)) * (y < 0.21 ? 1 : 0.6);
+      // A wide, low rim of pushed-out sand, highest just outside the wall.
+      const rim = Math.exp(-(((d - 0.014) / 0.014) ** 2)) * smooth(-0.006, 0.006, d);
+      height[j * W + i] = -0.024 * depth + 0.0025 * tread + 0.0065 * rim;
+      inside[j * W + i] = depth;
+    }
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const g = canvas.getContext('2d');
+  const img = g.createImageData(W, H);
+  const at = (i, j) => height[Math.min(H - 1, Math.max(0, j)) * W + Math.min(W - 1, Math.max(0, i))];
+  for (let j = 0; j < H; j++) {
+    for (let i = 0; i < W; i++) {
+      const dx = (at(i + 1, j) - at(i - 1, j)) / (2 * mw);
+      const dy = (at(i, j + 1) - at(i, j - 1)) / (2 * mh);
+      let nx = -dx;
+      let ny = -dy;
+      let nz = 1;
+      const l = Math.hypot(nx, ny, nz);
+      nx /= l;
+      ny /= l;
+      nz /= l;
+      const o = (j * W + i) * 4;
+      img.data[o] = Math.round((nx * 0.5 + 0.5) * 255);
+      img.data[o + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      img.data[o + 2] = Math.round(inside[j * W + i] * 255);
+      img.data[o + 3] = Math.round(Math.min(1, Math.max(0, (height[j * W + i] + 0.03) / 0.045)) * 255);
+    }
+  }
+  // Canvas alpha would be premultiplied on upload: write the pixels as raw data instead.
+  const tex = new THREE.DataTexture(new Uint8Array(img.data.buffer.slice(0)), W, H);
+  tex.flipY = false;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function smooth(a, b, x) {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+const VERT = /* glsl */ `
+attribute vec4 iA;   // x, y, z, yaw
+attribute vec4 iB;   // birth clock, side (+1 right, -1 left), strength, length scale
+attribute vec3 iN;   // ground normal x, z; sprint 0/1
+uniform float uClock;
+uniform vec2 uSize;
+uniform vec2 uDistFade;
+varying vec2 vUv;
+varying vec2 vLocal;
+varying vec3 vN;
+varying vec3 vT;
+varying vec3 vF;
+varying float vAmount;
+varying float vSide;
+varying float vSprint;
+void main() {
+	vec3 n = vec3( iN.x, sqrt( max( 0.0, 1.0 - iN.x * iN.x - iN.y * iN.y ) ), iN.y );
+	vec3 fw = vec3( -sin( iA.w ), 0.0, -cos( iA.w ) );
+	vec3 t = normalize( cross( fw, n ) );
+	fw = cross( n, t );
+	float age = uClock - iB.x;
+	float fade = 1.0 - smoothstep( ${PRINT_FADE_START.toFixed(1)}, ${PRINT_FADE_END.toFixed(1)}, age );
+	fade *= 1.0 - smoothstep( uDistFade.x, uDistFade.y, distance( cameraPosition, iA.xyz ) );
+	vAmount = fade * iB.z;
+	// The quad reaches back past the heel (slope slip, sprint scuff); the mask keeps its size.
+	float back = ( 0.5 - position.z ) * iB.w;
+	vec3 p = iA.xyz + t * ( position.x * uSize.x ) + fw * ( uSize.y * ( 0.5 - back ) ) + n * ${CONV.lift.toFixed(3)};
+	vUv = vec2( iB.y > 0.0 ? uv.x : 1.0 - uv.x, back );
+	vLocal = vec2( position.x * uSize.x * iB.y, back * uSize.y );
+	vN = n;
+	vT = t;
+	vF = fw;
+	vSide = iB.y;
+	vSprint = iN.z;
+	gl_Position = vAmount > 0.002 ? projectionMatrix * viewMatrix * vec4( p, 1.0 ) : vec4( 2.0, 2.0, 2.0, 1.0 );
+}
+`;
+
+const FRAG = /* glsl */ `
+uniform sampler2D uMask;
+uniform vec3 uSunDir;
+uniform float uSunK;
+uniform float uAmb;
+uniform vec2 uSize;
+varying vec2 vUv;
+varying vec2 vLocal;
+varying vec3 vN;
+varying vec3 vT;
+varying vec3 vF;
+varying float vAmount;
+varying float vSide;
+varying float vSprint;
+float hAt( vec2 uv ) { return texture2D( uMask, uv ).a * 0.045 - 0.03; }
+float fHash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
+float fNoise( vec2 p ) {
+	vec2 i = floor( p ); vec2 f = fract( p ); vec2 u = f * f * ( 3.0 - 2.0 * f );
+	return mix( mix( fHash( i ), fHash( i + vec2( 1.0, 0.0 ) ), u.x ), mix( fHash( i + vec2( 0.0, 1.0 ) ), fHash( i + vec2( 1.0, 1.0 ) ), u.x ), u.y );
+}
+// Sand kicked out behind the heel on a sprint push-off: a ragged low mound, metres.
+float scuff( vec2 q ) {
+	float e = smoothstep( 0.24, 0.3, q.y ) * ( 1.0 - smoothstep( 0.36, 0.46, q.y ) ) * ( 1.0 - smoothstep( 0.03, 0.08, abs( q.x ) ) );
+	return e * ( 0.004 + 0.006 * fNoise( q * vec2( 90.0, 60.0 ) ) );
+}
+void main() {
+	vec2 uv = vUv;
+	vec4 m = texture2D( uMask, uv );
+	vec3 tn = vec3( m.r * 2.0 - 1.0, m.g * 2.0 - 1.0, 0.0 );
+	tn.x *= vSide;
+	float h0 = m.a * 0.045 - 0.03;
+	// Sprint scuff: perturb the normal by its slope.
+	if ( vSprint > 0.5 ) {
+		float s0 = scuff( vLocal );
+		float sx = scuff( vLocal + vec2( 0.004, 0.0 ) ) - s0;
+		float sy = scuff( vLocal + vec2( 0.0, 0.004 ) ) - s0;
+		tn.x -= sx / 0.004 * vSide;
+		tn.y -= sy / 0.004;
+		h0 += s0;
+	}
+	tn.z = sqrt( max( 0.05, 1.0 - dot( tn.xy, tn.xy ) ) );
+	tn = normalize( tn );
+	vec3 nW = normalize( vT * tn.x - vF * tn.y + vN * tn.z );
+	float ndl = max( dot( nW, uSunDir ), 0.0 );
+	float ndlFlat = max( dot( vN, uSunDir ), 0.02 );
+	// Self-shadow: march toward the sun through the height field (low sun only).
+	vec3 ls = vec3( dot( uSunDir, vT ) * vSide, - dot( uSunDir, vF ), dot( uSunDir, vN ) );
+	float lxy = max( length( ls.xy ), 1e-3 );
+	vec2 dir = ls.xy / lxy;
+	float tanE = ls.z / lxy;
+	float lit = 1.0;
+	for ( int k = 1; k <= 4; k ++ ) {
+		float d = 0.007 * float( k ) * float( k ) * 0.6 + 0.004;
+		vec2 o = vec2( dir.x / uSize.x, dir.y / uSize.y ) * d;
+		float rise = hAt( uv + o ) - h0;
+		lit = min( lit, 1.0 - smoothstep( 0.0, 0.004, rise - tanE * d ) );
+	}
+	// Multiplier on the lit sand: sky light stays, sunlight follows the slope and the shadow.
+	float direct = ndl * lit / ndlFlat;
+	float k = mix( 1.0, uAmb + ( 1.0 - uAmb ) * direct, uSunK );
+	// Compacted, slightly damp floor reads darker; the rim's fresh grains a touch brighter.
+	k *= 1.0 - 0.3 * m.b;
+	k = mix( 1.0, clamp( k, 0.3, 1.7 ), vAmount );
+	gl_FragColor = vec4( vec3( k ), 1.0 );
+}
+`;
+
+/**
+ * @param {import('../main.js').Ctx} ctx
+ */
+export function createFootprintSystem(ctx) {
+  const { scene, world, events } = ctx;
+  const quality = () => ctx.quality?.preset ?? ctx.quality?.level ?? 'medium';
+  const ring = createPrintRing(FOOTPRINT_POOL[quality()] ?? FOOTPRINT_POOL.medium);
+
+  const geometry = new THREE.InstancedBufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.5, 0, 0.5, 0.5, 0, 0.5, 0.5, 0, -0.5, -0.5, 0, -0.5]), 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
+  geometry.setIndex([0, 1, 2, 0, 2, 3]);
+  const iA = new THREE.InstancedBufferAttribute(new Float32Array(MAX_POOL * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  const iB = new THREE.InstancedBufferAttribute(new Float32Array(MAX_POOL * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  const iN = new THREE.InstancedBufferAttribute(new Float32Array(MAX_POOL * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute('iA', iA);
+  geometry.setAttribute('iB', iB);
+  geometry.setAttribute('iN', iN);
+  geometry.instanceCount = 0;
+
+  const mask = bakeMask();
+  const material = new THREE.ShaderMaterial({
+    name: 'sandwake-footprints',
+    uniforms: {
+      uMask: { value: mask },
+      uClock: { value: 0 },
+      uSize: { value: new THREE.Vector2(CONV.width, CONV.length) },
+      uDistFade: { value: new THREE.Vector2(CONV.fadeNear, CONV.fadeFar) },
+      uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+      uSunK: { value: 1 },
+      uAmb: { value: 0.4 },
+    },
+    vertexShader: VERT,
+    fragmentShader: FRAG,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.DstColorFactor,
+    blendDst: THREE.ZeroFactor,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
+  mesh.name = 'footprints';
+  scene.add(mesh);
+
+  const n = new THREE.Vector3();
+  let clock = 0;
+  let lastPlant = -1;
+  let fallbackSide = 1;
+
+  /**
+   * Stamp one print.
+   * @param {number} x @param {number} z @param {number} yaw facing (0 = -z)
+   * @param {number} side +1 right foot, -1 left foot
+   * @param {boolean} sprint
+   */
+  function stamp(x, z, yaw, side, sprint) {
+    const strength = printStrength(world.surfaceAt(x, z));
+    if (strength <= 0) return false;
+    world.normalAt(x, z, n);
+    const slope = Math.min(1, Math.sqrt(Math.max(0, 1 - n.y * n.y)) / Math.max(0.2, n.y));
+    const s = ring.push();
+    iA.array[s * 4] = x;
+    iA.array[s * 4 + 1] = world.heightAt(x, z);
+    iA.array[s * 4 + 2] = z;
+    iA.array[s * 4 + 3] = yaw;
+    iB.array[s * 4] = clock;
+    iB.array[s * 4 + 1] = side;
+    iB.array[s * 4 + 2] = strength * (sprint ? 1.3 : 1);
+    iB.array[s * 4 + 3] = 1 + 0.6 * slope + (sprint ? 0.35 : 0);
+    iN.array[s * 3] = n.x;
+    iN.array[s * 3 + 1] = n.z;
+    iN.array[s * 3 + 2] = sprint ? 1 : 0;
+    iA.needsUpdate = true;
+    iB.needsUpdate = true;
+    iN.needsUpdate = true;
+    geometry.instanceCount = ring.count;
+    return true;
+  }
+
+  /** The Caller's own plant log, when the rider provides it. */
+  const plantsOf = () => ctx.systems.player?.rider?.plants ?? null;
+
+  const offStep = events.on('player:step', (e) => {
+    if (plantsOf() || ctx.state.mode !== 'foot') return;
+    const p = ctx.state.player;
+    const yaw = p.yaw;
+    fallbackSide = -fallbackSide;
+    const rx = Math.cos(yaw) * CONV.sideOffset * fallbackSide;
+    const rz = -Math.sin(yaw) * CONV.sideOffset * fallbackSide;
+    stamp(p.position.x + rx, p.position.z + rz, yaw, fallbackSide, !!e?.sprint);
+  });
+
+  const offQuality = events.on('quality:change', () => {
+    const moves = ring.resize(FOOTPRINT_POOL[quality()] ?? FOOTPRINT_POOL.medium);
+    // Moves go oldest first to lower slots; copy through a snapshot so none is overwritten.
+    if (moves.length) {
+      const a = iA.array.slice();
+      const b = iB.array.slice();
+      const c = iN.array.slice();
+      for (const [from, to] of moves) {
+        iA.array.set(a.subarray(from * 4, from * 4 + 4), to * 4);
+        iB.array.set(b.subarray(from * 4, from * 4 + 4), to * 4);
+        iN.array.set(c.subarray(from * 3, from * 3 + 3), to * 3);
+      }
+      iA.needsUpdate = true;
+      iB.needsUpdate = true;
+      iN.needsUpdate = true;
+    }
+    geometry.instanceCount = ring.count;
+  });
+
+  return {
+    stamp,
+    /** Live print count. */
+    get count() {
+      return ring.count;
+    },
+    /** @param {number} dt */
+    update(dt) {
+      if (ctx.state.mode !== 'paused' && ctx.state.mode !== 'map') {
+        clock += dt * printAgeRate(world.storm ?? 0, world.wind?.strength ?? 0);
+      }
+      const plants = plantsOf();
+      if (plants && plants.count !== lastPlant) {
+        // Every plant since the last update (a frame hitch can bring more than one).
+        if (lastPlant >= 0 && ctx.state.mode === 'foot') {
+          const log = plants.log;
+          const first = log ? Math.max(lastPlant + 1, plants.count - log.length + 1) : plants.count;
+          for (let c = first; c <= plants.count; c++) {
+            const e = log ? log[c % log.length] : plants;
+            stamp(e.x, e.z, e.yaw, e.side, e.sprint);
+          }
+        }
+        lastPlant = plants.count;
+      }
+      material.uniforms.uClock.value = clock;
+      material.uniforms.uSunDir.value.copy(world.sunDir);
+      material.uniforms.uSunK.value = Math.min(1, Math.max(0, (world.sunDir.y + 0.02) / 0.12));
+      // Share of the sand's light that is sky light (stays in the print's shadowed parts).
+      const hemi = ctx.systems?.world?.sky?.hemi;
+      if (hemi) {
+        const amb = hemi.intensity * (0.6 * hemi.color.g + 0.4 * hemi.groundColor.g);
+        const sun = world.sunColor.g * Math.max(0.02, world.sunDir.y);
+        material.uniforms.uAmb.value = Math.min(0.9, Math.max(0.15, amb / (amb + sun)));
+      }
+      mesh.visible = ring.count > 0;
+    },
+    dispose() {
+      offStep();
+      offQuality();
+      scene.remove(mesh);
+      geometry.dispose();
+      material.dispose();
+      mask.dispose();
+    },
+  };
+}

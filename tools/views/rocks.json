@@ -1,0 +1,132 @@
+[
+  {
+    "name": "rocks-camp-dawn",
+    "x": 3,
+    "z": 3,
+    "time": 0.262,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 75,
+    "js": "ctx.settings.set('quality', 'high'); ctx.debug.rocks.view({ x: 3, z: 3, eye: 1.7, yaw: 0.47, pitch: -0.12, fov: 60 });"
+  },
+  {
+    "name": "rocks-closeup",
+    "x": 2,
+    "z": -2,
+    "time": 0.3,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 6,
+    "js": "ctx.settings.set('quality', 'high'); ctx.debug.rocks.view({ x: 2, z: -2, eye: 1.3, yaw: 0.5, pitch: -0.65, fov: 60 });"
+  },
+  {
+    "name": "rocks-camp-top",
+    "x": 0,
+    "z": 0,
+    "time": 0.36,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 6,
+    "js": "ctx.settings.set('quality', 'high'); ctx.debug.rocks.view({ x: 0, z: 0, eye: 40, yaw: 0.3, pitch: -1.0, fov: 70 });"
+  },
+  {
+    "name": "rocks-buttes-golden",
+    "x": 550,
+    "z": -2300,
+    "time": 0.72,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 25,
+    "js": "ctx.settings.set('quality', 'high'); ctx.debug.rocks.view({ x: 550, z: -2300, eye: 2, yaw: 0.18, pitch: 0.06, fov: 55 });"
+  },
+  {
+    "name": "rocks-highland-noon",
+    "x": 100,
+    "z": -2700,
+    "time": 0.5,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 20,
+    "js": "ctx.settings.set('quality', 'high'); ctx.debug.rocks.view({ x: 100, z: -2700, eye: 70, yaw: 0, pitch: -0.06, fov: 60 });"
+  },
+  {
+    "name": "rocks-butte-talus",
+    "x": -1272,
+    "z": -3640,
+    "time": 0.36,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 20,
+    "js": "ctx.settings.set('quality', 'high'); const q = []; ctx.systems.scatter.obstaclesNear(-1272, -3830, 400, q); const b = q.find((c) => Math.hypot(c.x + 1272, c.z + 3830) < 3); const R = b ? b.r : 160; ctx.debug.rocks.view({ x: -1272, z: -3830 + R + 70, eye: 3, yaw: 0, pitch: 0.3, fov: 70 });"
+  },
+  {
+    "name": "rocks-spire-base",
+    "x": 4083,
+    "z": 471,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 20,
+    "js": "ctx.settings.set('quality', 'high'); const a = ctx.debug.rocks.near(0, 0, 'spire')[0]; const yaw = 2.2; ctx.debug.rocks.view({ x: a.x + Math.sin(yaw) * (a.r + 60), z: a.z + Math.cos(yaw) * (a.r + 60), eye: 2, yaw, pitch: 0.45, fov: 70 });"
+  },
+  {
+    "name": "rocks-arch",
+    "x": 168,
+    "z": 3215,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 20,
+    "js": "ctx.settings.set('quality', 'high'); const a = ctx.debug.rocks.near(0, 0, 'arch')[0]; const yaw = 0.9 + Math.PI / 2; ctx.debug.rocks.view({ x: a.x + Math.sin(yaw) * 80, z: a.z + Math.cos(yaw) * 80, eye: 2, yaw, pitch: 0.15, fov: 60 });"
+  },
+  {
+    "name": "rocks-mesa-steps",
+    "x": 3740,
+    "z": -1050,
+    "time": 0.33,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 20,
+    "js": "ctx.settings.set('quality', 'high'); ctx.debug.rocks.view({ x: 3740, z: -1050, eye: 1.7, yaw: -1.2, pitch: 0.05, fov: 60 });"
+  },
+  {
+    "name": "rocks-salt-pan",
+    "x": -4083,
+    "z": 382,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 15,
+    "js": "ctx.settings.set('quality', 'high'); const p = ctx.systems.scatter.brinePools[0] ?? { x: -4083, z: 382, r: 5 }; ctx.debug.rocks.view({ x: p.x + p.r + 6, z: p.z + 2, eye: 1.7, yaw: 1.4, pitch: -0.2, fov: 60 });"
+  },
+  {
+    "name": "rocks-horizon-2km",
+    "x": -20,
+    "z": -75,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 20,
+    "js": "ctx.settings.set('quality', 'high'); ctx.debug.rocks.view({ x: -20, z: -75, eye: 1.8, yaw: 0.05, pitch: 0.0, fov: 50 });"
+  },
+  {
+    "name": "rocks-camp-medium",
+    "x": 3,
+    "z": 3,
+    "time": 0.3,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 30,
+    "js": "ctx.settings.set('quality', 'medium'); ctx.debug.rocks.view({ x: 8, z: 10, eye: 1.7, yaw: 0.2, pitch: -0.08, fov: 60 });"
+  },
+  {
+    "name": "rocks-kessamir-fringe",
+    "x": 359,
+    "z": -2895,
+    "time": 0.36,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 20,
+    "js": "ctx.debug.rocks.view({ x: 359, z: -2895, eye: 2, yaw: 0, pitch: 0.45, fov: 70 });"
+  }
+]

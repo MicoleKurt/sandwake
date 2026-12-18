@@ -1,0 +1,23 @@
+{
+  "name": "sandwake",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SANDWAKE: an original open-world desert browser game.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "shots": "node tools/shots.mjs",
+    "playtest": "node tools/playtest.mjs"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.0",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

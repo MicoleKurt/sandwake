@@ -1,0 +1,236 @@
+/**
+ * Development-only Waker poses for screenshot captures. Builds a believable spine over the
+ * real terrain (straight cruise half-buried, S-curve, rearing with the front third ~50 m up),
+ * mounts the Waker mesh and effects into the scene, and can pin the camera to a fixed eye
+ * and target. Driven from `tools/views/worm-visual.json` through `ctx` in the page.
+ *
+ * Not imported by the game; the views load it with a dynamic import.
+ * @module worm/devPose
+ */
+import * as THREE from 'three';
+import { SPINE_NODES, SPINE_DS, createWormMaterial } from './wormMaterial.js';
+import { createWormMesh, restRadius } from './wormMesh.js';
+import { createWormFx } from './wormFx.js';
+
+const ROW = SPINE_NODES * 4;
+
+/**
+ * @typedef {Object} PoseOptions
+ * @property {'cruise'|'scurve'|'rear'} [pose]
+ * @property {number} hx  head x (for 'rear': x of the point where the body leaves the sand)
+ * @property {number} hz  head z (likewise)
+ * @property {number} heading  radians, forward = (sin h, 0, cos h)
+ * @property {number} [emergence]  0..1 fraction of the body height above the sand
+ * @property {number} [rearHeight] metres the head rises above the sand ('rear')
+ * @property {number} [amp]  S-curve half amplitude, radians of heading swing
+ */
+
+/**
+ * Build a world-space spine (WP1 2.1 layout: 3 rows of 91 RGBA) for a dev pose.
+ * Pure apart from `heightAt`.
+ * @param {(x: number, z: number) => number} heightAt
+ * @param {PoseOptions} o
+ * @param {Float32Array} [out]
+ * @returns {{ spine: Float32Array, head: THREE.Vector3 }}
+ */
+export function buildPoseSpine(heightAt, o, out = new Float32Array(ROW * 3)) {
+  const pose = o.pose || 'cruise';
+  const e = o.emergence ?? 0.5;
+  const px = new Float64Array(SPINE_NODES);
+  const py = new Float64Array(SPINE_NODES);
+  const pz = new Float64Array(SPINE_NODES);
+  const hd = new Float64Array(SPINE_NODES);
+  const sand = new Float64Array(SPINE_NODES);
+  const lift = new Float64Array(SPINE_NODES);
+  const rearBase = 62;
+
+  // Horizontal path, laid from the head (or the rear base) backwards.
+  const headingAt = (s) => {
+    if (pose === 'scurve') return o.heading + (o.amp ?? 0.55) * Math.sin((2 * Math.PI * s) / 120);
+    return o.heading + (pose === 'rear' ? 0.08 * Math.sin(s / 30) : 0);
+  };
+  let x = o.hx;
+  let z = o.hz;
+  const startNode = pose === 'rear' ? Math.round(rearBase / SPINE_DS) : 0;
+  for (let i = startNode; i < SPINE_NODES; i++) {
+    const s = i * SPINE_DS;
+    if (i > startNode) {
+      const h = headingAt(s - SPINE_DS * 0.5);
+      x -= Math.sin(h) * SPINE_DS;
+      z -= Math.cos(h) * SPINE_DS;
+    }
+    px[i] = x;
+    pz[i] = z;
+    hd[i] = headingAt(s);
+  }
+  if (pose === 'rear') {
+    // Pitch profile from the base to the snout: rises to near vertical, the head bows forward.
+    let fx = o.hx;
+    let fz = o.hz;
+    let up = 0;
+    const H = o.rearHeight ?? 50;
+    const k = H / 50;
+    for (let i = startNode - 1; i >= 0; i--) {
+      const s = i * SPINE_DS;
+      const w = (rearBase - s) / rearBase;
+      const pitch = (84 * smoothstep(0, 0.4, w) - 50 * smoothstep(0.78, 1.0, w)) * (Math.PI / 180);
+      const h = headingAt(s);
+      const horiz = Math.cos(pitch) * SPINE_DS;
+      fx += Math.sin(h) * horiz;
+      fz += Math.cos(h) * horiz;
+      up += Math.sin(pitch) * SPINE_DS * k;
+      px[i] = fx;
+      pz[i] = fz;
+      hd[i] = h;
+      lift[i] = up;
+    }
+  }
+  for (let i = 0; i < SPINE_NODES; i++) sand[i] = heightAt(px[i], pz[i]);
+  // Base height for rearing nodes: the sand at the base, not under each node.
+  if (pose === 'rear') for (let i = 0; i < startNode; i++) sand[i] = sand[startNode];
+
+  for (let i = 0; i < SPINE_NODES; i++) {
+    let sum = 0;
+    let n = 0;
+    for (let j = Math.max(0, i - 5); j <= Math.min(SPINE_NODES - 1, i + 5); j++) {
+      sum += sand[j];
+      n++;
+    }
+    const ySm = sum / n;
+    const s = i * SPINE_DS;
+    const R = restRadius(s) * (1 + 0.025 * Math.sin(2 * Math.PI * (s / 40)));
+    const lat = 0.9 * smoothstep(8, 40, s) * Math.sin((2 * Math.PI * s) / 70);
+    const ei = pose === 'rear' && i < startNode ? 0.5 : e - 0.25 * smoothstep(110, 160, s) * (pose === 'cruise' ? 1 : 0.6);
+    py[i] = ySm + 0.94 * R * (2 * ei - 1) + lift[i];
+    px[i] += Math.cos(hd[i]) * lat;
+    pz[i] -= Math.sin(hd[i]) * lat;
+    out[i * 4] = px[i];
+    out[i * 4 + 1] = py[i];
+    out[i * 4 + 2] = pz[i];
+    out[i * 4 + 3] = R;
+    out[ROW + i * 4 + 3] = sand[i];
+    out[2 * ROW + i * 4 + 3] = ei;
+  }
+  // Forward (toward the snout) and a stable up perpendicular to it.
+  const f = new THREE.Vector3();
+  const r = new THREE.Vector3();
+  const u = new THREE.Vector3();
+  const Y = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < SPINE_NODES; i++) {
+    const a = Math.max(0, i - 1);
+    const b = Math.min(SPINE_NODES - 1, i + 1);
+    f.set(px[a] - px[b], py[a] - py[b], pz[a] - pz[b]).normalize();
+    r.set(Math.sin(hd[i]), 0, Math.cos(hd[i])).cross(Y).normalize();
+    u.crossVectors(r, f).normalize();
+    out[ROW + i * 4] = f.x;
+    out[ROW + i * 4 + 1] = f.y;
+    out[ROW + i * 4 + 2] = f.z;
+    out[2 * ROW + i * 4] = u.x;
+    out[2 * ROW + i * 4 + 1] = u.y;
+    out[2 * ROW + i * 4 + 2] = u.z;
+  }
+  return { spine: out, head: new THREE.Vector3(px[0], py[0], pz[0]) };
+}
+
+function smoothstep(a, b, x) {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Mount (or re-pose) a dev Waker. The mesh, materials and effects are created once per page
+ * and kept on `ctx.debug.devWaker`.
+ * @param {import('../main.js').Ctx} ctx
+ * @param {PoseOptions & {
+ *   jaw?: number, sail?: number, speed?: number, glow?: number, dust?: number, wet?: number,
+ *   fx?: 'none'|'cruise'|'rear'|'breach', prewarm?: number,
+ *   eye?: number[], look?: number[], fov?: number, relEye?: number[], relLook?: number[], hidePlayer?: boolean,
+ *   quality?: 'low'|'medium'|'high'|'ultra',
+ * }} o  `relEye`/`relLook` are [s, lateral, up] offsets in the frame of spine node at arc s
+ */
+export function mountDevWaker(ctx, o) {
+  const dbg = /** @type {any} */ (ctx.debug);
+  // Captures pin the preset: the shots harness URL flag is not read by the game, and Auto
+  // would otherwise pick whatever the machine measures.
+  if (o.quality && ctx.settings && ctx.settings.get('quality') !== o.quality) ctx.settings.set('quality', o.quality);
+  let w = dbg.devWaker;
+  if (!w) {
+    const mats = createWormMaterial(ctx);
+    const mesh = createWormMesh(ctx, mats);
+    const fx = createWormFx(ctx);
+    w = { mats, mesh, fx, spine: new Float32Array(ROW * 3), cam: null, src: null };
+    dbg.devWaker = w;
+    // Keep the uniforms and effects ticking with the game loop, after the worm system.
+    const sys = ctx.systems.worm;
+    const orig = sys.update.bind(sys);
+    sys.update = (dt, t) => {
+      orig(dt, t);
+      w.mesh.update(dt, t);
+      w.fx.update(dt, t, w.src);
+    };
+    // Pin the camera after the camera system has run.
+    const cam = ctx.systems.camera;
+    const camOrig = cam.update.bind(cam);
+    cam.update = (dt, t) => {
+      camOrig(dt, t);
+      if (!w.cam) return;
+      ctx.camera.position.fromArray(w.cam.eye);
+      ctx.camera.lookAt(w.cam.look[0], w.cam.look[1], w.cam.look[2]);
+      if (ctx.camera.fov !== w.cam.fov) {
+        ctx.camera.fov = w.cam.fov;
+        ctx.camera.updateProjectionMatrix();
+      }
+    };
+  }
+  const { spine, head } = buildPoseSpine(ctx.world.heightAt, o, w.spine);
+  w.fx.reset();
+  w.mesh.writeSpine(spine, head.x, head.y, head.z);
+  w.mesh.setVisible(true);
+  const U = w.mesh.uniforms;
+  const speed = o.speed ?? 0;
+  const s01 = smoothstep(6, 55, speed);
+  U.uJaw.value = o.jaw ?? 0.06;
+  U.uJawLow.value = o.jaw ?? 0.06;
+  U.uSail.value = o.sail ?? 1;
+  U.uSpeed01.value = s01;
+  U.uGlow.value = o.glow ?? 0.35 + 0.45 * smoothstep(6, 28, speed) + 1.4 * smoothstep(28, 55, speed);
+  U.uDust.value = o.dust ?? 0.55;
+  U.uWet.value = o.wet ?? 0.4 + 0.6 * s01;
+
+  // Effects source: the same data the worm system will hand over each frame.
+  const vel = new THREE.Vector3(Math.sin(o.heading) * speed, 0, Math.cos(o.heading) * speed);
+  w.src = o.fx === 'none' ? null : {
+    spine,
+    speed,
+    emergence: o.emergence ?? 0.5,
+    velocity: vel,
+    phase: o.fx === 'breach' ? 'breach' : 'ridden',
+    rearing: o.fx === 'rear' ? 1 : 0,
+  };
+  if (w.src && o.prewarm) {
+    const steps = Math.round(o.prewarm * 30);
+    for (let i = 0; i < steps; i++) w.fx.update(1 / 30, i / 30, w.src);
+    // Re-upload so the hide's sand line includes the wake lift the effects just wrote.
+    w.mesh.writeSpine(spine, head.x, head.y, head.z);
+  }
+
+  // Camera: absolute eye/look, or relative to a spine node frame.
+  const nodeFrame = (rel) => {
+    const i = Math.min(SPINE_NODES - 1, Math.max(0, Math.round(rel[0] / SPINE_DS)));
+    const p = new THREE.Vector3(spine[i * 4], spine[i * 4 + 1], spine[i * 4 + 2]);
+    const f = new THREE.Vector3(spine[ROW + i * 4], spine[ROW + i * 4 + 1], spine[ROW + i * 4 + 2]);
+    const up = new THREE.Vector3(spine[2 * ROW + i * 4], spine[2 * ROW + i * 4 + 1], spine[2 * ROW + i * 4 + 2]);
+    const r = new THREE.Vector3().crossVectors(f, up).normalize();
+    return p.addScaledVector(r, rel[1]).addScaledVector(up, rel[2]).addScaledVector(f, rel[3] ?? 0).toArray();
+  };
+  const eye = o.relEye ? nodeFrame(o.relEye) : o.eye;
+  // A relative eye keeps above the dunes (views written on older terrain ended up under it).
+  if (o.relEye && eye) eye[1] = Math.max(eye[1], ctx.world.heightAt(eye[0], eye[2]) + 2.5);
+  const look = o.relLook ? nodeFrame(o.relLook) : o.look;
+  w.cam = eye && look ? { eye, look, fov: o.fov ?? 60 } : null;
+  if (o.hidePlayer) {
+    const fig = ctx.scene.getObjectByName('caller');
+    if (fig) fig.visible = false;
+  }
+  return w;
+}

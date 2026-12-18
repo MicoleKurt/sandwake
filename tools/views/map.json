@@ -1,0 +1,52 @@
+[
+  {
+    "name": "map-full",
+    "x": 0, "z": 0, "time": 0.3, "yaw": 0.35, "pitch": 0.12,
+    "js": "const m = ctx.debug.map; m.close(); m.quality('medium'); m.finish(); m.revealAll(); ctx.state.objectives.beacons.forEach((b, i) => { b.known = i < 5; b.lit = i < 2; }); m.open(); m.focus(0, 0, 1);"
+  },
+  {
+    "name": "map-full-high",
+    "x": 0, "z": 0, "time": 0.3, "yaw": 0.35, "pitch": 0.12,
+    "js": "const m = ctx.debug.map; m.close(); m.quality('high'); m.finish(); m.revealAll(); ctx.state.objectives.beacons.forEach((b, i) => { b.known = i < 5; b.lit = i < 2; }); m.open(); m.focus(0, 0, 1);"
+  },
+  {
+    "name": "map-fog-journey",
+    "x": 1076, "z": -3900, "time": 0.4, "yaw": 3.0, "pitch": 0.12,
+    "js": "const m = ctx.debug.map; m.close(); m.quality('medium'); m.finish(); m.resetFog(); m.journey([[0, 0], [-260, -420], [-520, -760], [-300, -1500, true], [400, -2600, true], [900, -3500, true], [1076, -3900, true], [1150, -4100], [900, -4250], [1076, -3900]]); m.journey([[1076, -3900, true], [2200, -3000, true], [2900, -2000, true], [3300, -1300, true]]); ctx.state.objectives.beacons.forEach((b) => { b.known = ['quiet-tooth', 'low-hum', 'ash-choir'].includes(b.id); b.lit = b.id === 'quiet-tooth'; }); m.open(); m.focus(600, -2200, 1.7); m.finishTiles();"
+  },
+  {
+    "name": "map-fog-zoom",
+    "x": 1076, "z": -3900, "time": 0.4, "yaw": 3.0, "pitch": 0.12,
+    "js": "const m = ctx.debug.map; m.close(); m.quality('medium'); m.finish(); m.resetFog(); m.journey([[0, 0], [-260, -420], [-520, -760], [-300, -1500, true], [400, -2600, true], [900, -3500, true], [1076, -3900, true]]); m.open(); m.focus(-150, -1300, 5); m.finishTiles();"
+  },
+  {
+    "name": "map-zoom-label",
+    "x": 1076, "z": -3900, "time": 0.4, "yaw": 3.0, "pitch": 0.12,
+    "js": "const m = ctx.debug.map; m.close(); m.quality('medium'); m.finish(); m.revealAll(); m.open(); m.focusRegion('Kessamir Reach', 4.5); m.finishTiles();"
+  },
+  {
+    "name": "map-zoom-narrows",
+    "x": 24, "z": 4100, "time": 0.4, "yaw": 3.0, "pitch": 0.12,
+    "js": "const m = ctx.debug.map; m.close(); m.quality('medium'); m.finish(); m.revealAll(); m.open(); m.focus(300, 3900, 6); m.finishTiles();"
+  },
+  {
+    "name": "map-zoom-erg",
+    "x": -1350, "z": -1350, "time": 0.4, "yaw": 3.0, "pitch": 0.12,
+    "js": "const m = ctx.debug.map; m.close(); m.quality('medium'); m.finish(); m.revealAll(); m.open(); m.focus(-1350, -1350, 6); m.finishTiles();"
+  },
+  {
+    "name": "map-zoom-mid",
+    "x": 1076, "z": -3900, "time": 0.4, "yaw": 3.0, "pitch": 0.12,
+    "js": "const m = ctx.debug.map; m.close(); m.quality('medium'); m.finish(); m.revealAll(); m.open(); m.focus(1500, -3200, 2.5); m.finishTiles();"
+  },
+  {
+    "name": "minimap-ingame",
+    "x": -1350, "z": -1350, "time": 0.71, "yaw": 0.6, "pitch": 0.12,
+    "js": "const m = ctx.debug.map; m.close(); m.quality('medium'); m.finish(); m.resetFog(); m.journey([[0, 0], [-700, -600], [-1350, -1350], [-1700, -1150]]); ctx.state.objectives.beacons.forEach((b) => { b.known = ['salt-bell', 'quiet-tooth', 'rib-lantern'].includes(b.id); b.lit = b.id === 'quiet-tooth'; });"
+  },
+  {
+    "name": "minimap-rock",
+    "x": -1560, "z": -3930, "time": 0.68, "yaw": 0.45, "pitch": 0.15,
+    "js": "const m = ctx.debug.map; m.close(); m.quality('medium'); m.finish(); m.revealAll(); ctx.state.objectives.beacons.forEach((b) => { b.known = true; b.lit = b.id === 'quiet-tooth'; });"
+  }
+]

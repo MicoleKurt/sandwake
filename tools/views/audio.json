@@ -1,0 +1,52 @@
+[
+  {
+    "name": "audio-check",
+    "x": 0,
+    "z": 0,
+    "time": 0.3,
+    "yaw": 0.4,
+    "pitch": 0.05,
+    "js": "ctx.debug.audioScene('check');",
+    "settle": 110
+  },
+  {
+    "name": "audio-live-storm",
+    "x": -1350,
+    "z": -1350,
+    "time": 0.45,
+    "yaw": 0.6,
+    "pitch": 0.1,
+    "js": "ctx.debug.audioScene('storm');",
+    "settle": 4
+  },
+  {
+    "name": "audio-live-waker",
+    "x": -900,
+    "z": 600,
+    "time": 0.7,
+    "yaw": 1.6,
+    "pitch": 0.05,
+    "js": "ctx.debug.audioScene('waker');",
+    "settle": 1
+  },
+  {
+    "name": "audio-live-beacon",
+    "x": 0,
+    "z": 0,
+    "time": 0.74,
+    "yaw": 2.2,
+    "pitch": 0.1,
+    "js": "ctx.debug.audioScene('beacon');",
+    "settle": 2
+  },
+  {
+    "name": "audio-live-surge",
+    "x": -1350,
+    "z": -1350,
+    "time": 0.6,
+    "yaw": 0.6,
+    "pitch": 0.1,
+    "js": "ctx.debug.audioScene('surge');",
+    "settle": 1
+  }
+]

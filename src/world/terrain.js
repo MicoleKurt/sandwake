@@ -1,0 +1,526 @@
+/**
+ * Streaming terrain: a camera-centred quadtree of equal-resolution tiles (48 x 48 segments,
+ * 48 m tiles = 1 m spacing near the player, doubling per LOD level out to the view
+ * distance). Tile meshes are generated in Web Workers with transferable buffers, recycled
+ * through a mesh pool and a buffer free list, applied a few per frame, and swapped without
+ * holes (old tiles stay until every replacement covering them is ready). Skirts hide LOD
+ * cracks. Also owns the shared sand material and the oasis water surface.
+ *
+ * Each pooled tile mesh carries its own index buffer (crest-following diagonals), its own
+ * detail texture (true heightfield slopes at twice the vertex density, see
+ * terrain.worker.js) and a material instance from sandMaterial.createTileMaterial(); all
+ * instances share one program and the uniform objects of `material.uniforms`.
+ *
+ * Shadows: tiles up to 96 m cast into the sun shadow map, and larger tiles too when they
+ * lie toward a low sun within the shadow box, so everything that receives the shadow map
+ * (the Caller, rocks, props) falls into nearby dune shadow with no extra setup. The cast
+ * depth is pushed away from the light (sandMaterial depthMaterial), so the terrain never
+ * shadow-acnes itself at low sun. Dune-on-dune shadow beyond the shadow box comes from the
+ * baked terrain shadow maps in terrainShadow.js (`terrain.farShadow`), which other
+ * materials can adopt with `terrain.farShadow.install(material)`.
+ * @module world/terrain
+ */
+import * as THREE from 'three';
+import { heightAt } from './heightfield.js';
+import { getTerrainTextures } from './textures.js';
+import { createSandMaterial } from './sandMaterial.js';
+import { buildTileData, buildTileIndices, tileVertexCount, detailSize, tileTransfer } from './terrain.worker.js';
+import { createTerrainShadow } from './terrainShadow.js';
+
+const N = 48;
+const MIN_TILE = 48;
+const MAX_LEVEL = 8; // root tile = 48 * 2^8 = 12288 m
+const ROOT = MIN_TILE * 2 ** MAX_LEVEL;
+const APPLY_PER_FRAME = 6;
+/** Apply budget for the first second after a teleport or game start, while the view refills. */
+const APPLY_PER_FRAME_BOOST = 24;
+const INFLIGHT_PER_WORKER = 2;
+const REBUILD_INTERVAL = 0.2;
+/** Tiles up to this size always cast into the sun shadow map. */
+const CAST_ALWAYS = 96;
+/** Larger tiles (up to this size) cast when they lie toward a low sun. */
+const CAST_MAX = 384;
+
+/** Numeric tile key: level, ix, iz packed into a safe integer. */
+function tileKey(level, ix, iz) {
+  return level * 2 ** 42 + (ix + 2 ** 20) * 2 ** 21 + (iz + 2 ** 20);
+}
+
+/**
+ * @typedef {Object} Tile
+ * @property {number} key
+ * @property {number} level
+ * @property {number} x0
+ * @property {number} z0
+ * @property {number} size
+ * @property {'queued'|'building'|'ready'} state
+ * @property {THREE.Mesh|null} mesh
+ * @property {number} priority  distance to the camera when last wanted
+ * @property {boolean} wanted
+ * @property {boolean} cancelled built result should be recycled on arrival
+ */
+
+/**
+ * @param {import('../main.js').Ctx} ctx
+ */
+export function createTerrainSystem(ctx) {
+  const { scene, camera, renderer, quality } = ctx;
+  // Bible 9: a 2048 ripple map on High / Ultra (sharper 11 cm crests at arm's length).
+  const rippleSize = quality.name === 'high' || quality.name === 'ultra' ? 2048 : quality.textureSize;
+  const textures = getTerrainTextures(renderer, rippleSize);
+  const farShadow = createTerrainShadow({ renderer, quality: quality.name });
+  // Integration: the lighting package (bible Table 1A light levels) is merged, so the bible
+  // albedos apply unchanged. The sky (and ctx.world.atmo) is created after the terrain, so
+  // testing for it here always saw the foundation sky and brightened the sand by 18%.
+  const sandComp = 0;
+  const sand = createSandMaterial(textures, { quality: quality.name, shadowUniforms: farShadow.uniforms, sandComp });
+  /** Anisotropic filtering per preset (8x taps at grazing view are a large share of the cost). */
+  function applyAnisotropy() {
+    const a = Math.min(quality.name === 'high' || quality.name === 'ultra' ? 8 : quality.name === 'medium' ? 4 : 2, renderer.capabilities.getMaxAnisotropy());
+    for (const t of [textures.ripple, textures.grain, textures.macro, textures.rock, textures.rockJ, textures.salt]) {
+      if (t.anisotropy === a) continue;
+      t.anisotropy = a;
+      t.needsUpdate = true;
+    }
+  }
+  applyAnisotropy();
+  const baseIndices = buildTileIndices(N);
+  const vertexCount = tileVertexCount(N);
+  const DM = detailSize(N);
+
+  const group = new THREE.Group();
+  group.name = 'terrain';
+  scene.add(group);
+
+  /** @type {Map<number, Tile>} */
+  const tiles = new Map();
+  /** @type {Set<number>} */
+  const desired = new Set();
+  /** @type {THREE.Mesh[]} */
+  const meshPool = [];
+  /** @type {import('./terrain.worker.js').TileBuffers[]} */
+  const freeBuffers = [];
+  /** @type {Array<{tile: Tile, buffers: any, minY: number, maxY: number}>} */
+  const results = [];
+  /** @type {Tile[]} */
+  const queue = [];
+  let nextId = 1;
+  let rebuildTimer = REBUILD_INTERVAL;
+  let dirty = true;
+  const lastCam = new THREE.Vector3(1e9, 0, 1e9);
+
+  // Workers (fallback: build on the main thread, one tile per frame).
+  /** @type {(Worker|null)[]} null = failed and retired */
+  const workers = [];
+  const workerLoad = [];
+  let liveWorkers = 0;
+  const workerCount = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 1));
+  try {
+    for (let i = 0; i < workerCount; i++) {
+      const w = new Worker(new URL('./terrain.worker.js', import.meta.url), { type: 'module' });
+      w.onmessage = (ev) => onBuilt(ev.data, i);
+      w.onerror = (err) => onWorkerError(i, err);
+      workers.push(w);
+      workerLoad.push(0);
+      liveWorkers++;
+    }
+  } catch (err) {
+    console.warn('[terrain] workers unavailable, building on the main thread', err);
+  }
+  /** worker build id -> tile */
+  const idToTile = new Map();
+  /** worker build id -> worker index */
+  const idToWorker = new Map();
+
+  /** A worker failed to load or threw: retire it and requeue the tiles it was building. */
+  function onWorkerError(workerIndex, err) {
+    console.error('[terrain] worker error, retiring it', err);
+    const w = workers[workerIndex];
+    if (!w) return;
+    w.terminate();
+    workers[workerIndex] = null;
+    workerLoad[workerIndex] = 0;
+    liveWorkers--;
+    for (const [id, wi] of idToWorker) {
+      if (wi !== workerIndex) continue;
+      const tile = idToTile.get(id);
+      idToWorker.delete(id);
+      idToTile.delete(id);
+      if (!tile || tile.cancelled || !tiles.has(tile.key)) continue;
+      tile.state = 'queued';
+      queue.push(tile);
+    }
+    if (liveWorkers === 0) console.warn('[terrain] no workers left, building on the main thread');
+    dirty = true;
+  }
+
+  function onBuilt(msg, workerIndex) {
+    if (!workers[workerIndex]) return;
+    workerLoad[workerIndex]--;
+    const tile = idToTile.get(msg.id);
+    idToTile.delete(msg.id);
+    idToWorker.delete(msg.id);
+    if (!tile) return;
+    if (tile.cancelled) {
+      freeBuffers.push(msg.buffers);
+      return;
+    }
+    results.push({ tile, buffers: msg.buffers, minY: msg.minY, maxY: msg.maxY });
+  }
+
+  function createMesh() {
+    const g = new THREE.BufferGeometry();
+    g.setIndex(new THREE.BufferAttribute(baseIndices.slice(), 1));
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3));
+    g.setAttribute('aSurf', new THREE.BufferAttribute(new Uint8Array(vertexCount * 4), 4, true));
+    g.setAttribute('aMisc', new THREE.BufferAttribute(new Uint8Array(vertexCount * 4), 4, true));
+    g.boundingSphere = new THREE.Sphere();
+    g.boundingBox = new THREE.Box3();
+    // Per-tile detail texture (true heightfield slopes at twice the vertex density) and a
+    // material instance bound to it; every instance shares one program.
+    const detail = new THREE.DataTexture(new Uint16Array(DM * DM * 4), DM, DM, THREE.RGBAFormat, THREE.HalfFloatType);
+    detail.magFilter = THREE.LinearFilter;
+    detail.minFilter = THREE.LinearFilter;
+    detail.generateMipmaps = false;
+    detail.colorSpace = THREE.NoColorSpace;
+    const rect = new THREE.Vector4(0, 0.5 / DM, 0, 0);
+    const m = new THREE.Mesh(g, sand.createTileMaterial(detail, rect));
+    m.userData.detail = detail;
+    m.userData.rect = rect;
+    m.customDepthMaterial = sand.depthMaterial;
+    m.matrixAutoUpdate = false;
+    m.receiveShadow = true;
+    m.visible = false;
+    group.add(m);
+    return m;
+  }
+
+  /** Put freshly built data into a pooled mesh. */
+  function applyResult(r) {
+    const { tile, buffers, minY, maxY } = r;
+    const mesh = meshPool.pop() || createMesh();
+    const g = mesh.geometry;
+    const attrs = [
+      ['position', buffers.pos],
+      ['normal', buffers.nor],
+      ['aSurf', buffers.surf],
+      ['aMisc', buffers.misc],
+    ];
+    const old = { pos: null, nor: null, surf: null, misc: null, detail: null, index: null };
+    const oldKeys = ['pos', 'nor', 'surf', 'misc'];
+    for (let i = 0; i < 4; i++) {
+      const a = g.getAttribute(attrs[i][0]);
+      old[oldKeys[i]] = a.array;
+      a.array = attrs[i][1];
+      a.needsUpdate = true;
+    }
+    old.index = g.index.array;
+    g.index.array = buffers.index;
+    g.index.needsUpdate = true;
+    const detail = mesh.userData.detail;
+    old.detail = detail.image.data;
+    detail.image.data = buffers.detail;
+    detail.needsUpdate = true;
+    // Recycle the arrays this pooled mesh held before, if they are still intact.
+    if (old.pos && old.pos.length === vertexCount * 3 && old.detail.length === DM * DM * 4 && old.index.length === buffers.index.length) freeBuffers.push(old);
+    const s = tile.size;
+    mesh.userData.rect.x = (2 * N) / (s * DM);
+    g.boundingBox.min.set(0, minY, 0);
+    g.boundingBox.max.set(s, maxY, s);
+    g.boundingSphere.center.set(s / 2, (minY + maxY) / 2, s / 2);
+    g.boundingSphere.radius = Math.sqrt(s * s * 0.5 + ((maxY - minY) / 2) ** 2);
+    mesh.position.set(tile.x0, 0, tile.z0);
+    mesh.updateMatrix();
+    mesh.castShadow = wantsCast(tile);
+    tile.mesh = mesh;
+    tile.state = 'ready';
+    dirty = true;
+  }
+
+  function releaseTile(tile) {
+    if (tile.mesh) {
+      tile.mesh.visible = false;
+      meshPool.push(tile.mesh);
+      tile.mesh = null;
+    }
+    if (tile.state === 'building') tile.cancelled = true;
+    tiles.delete(tile.key);
+  }
+
+  // --- Shadow casting -----------------------------------------------------------------
+  const castFocus = new THREE.Vector3();
+  let castAx = 0;
+  let castAz = 0;
+  let castTan = 10;
+  /** Whether a tile should cast into the sun shadow map now. */
+  function wantsCast(tile) {
+    if (tile.size <= CAST_ALWAYS) return true;
+    if (tile.size > CAST_MAX || castTan > 0.6) return false;
+    // Toward a low sun, within the shadow box's width: the occluders of long shadows.
+    const dx = tile.x0 + tile.size / 2 - castFocus.x;
+    const dz = tile.z0 + tile.size / 2 - castFocus.z;
+    const along = dx * castAx + dz * castAz;
+    const lateral = Math.abs(dx * castAz - dz * castAx);
+    // Shorter corridor below High (the far terrain shadow covers the rest on terrain;
+    // objects beyond it need terrain.farShadow.install()).
+    const hi = quality.name === 'high' || quality.name === 'ultra';
+    const reach = Math.min(hi ? 600 : 280, 160 / Math.max(castTan, 0.08));
+    return along > -tile.size * 0.71 && along < reach + tile.size * 0.71 && lateral < quality.shadowRange + tile.size * 0.71;
+  }
+  let castTimer = 0;
+  let sunLight = null;
+  function updateCasting(dt) {
+    // Light direction for the depth push (the sun, or the ring light at night).
+    if (!sunLight) sunLight = scene.getObjectByName('sun');
+    if (sunLight && sunLight.target) sand.castDir.value.subVectors(sunLight.position, sunLight.target.position).normalize();
+    castTimer -= dt;
+    if (castTimer > 0) return;
+    castTimer = 0.25;
+    const sd = sand.castDir.value;
+    const hl = Math.hypot(sd.x, sd.z);
+    castAx = hl > 1e-4 ? sd.x / hl : 1;
+    castAz = hl > 1e-4 ? sd.z / hl : 0;
+    castTan = hl > 1e-4 ? sd.y / hl : 10;
+    castFocus.copy(ctx.state && ctx.state.player && ctx.state.mode !== 'title' ? ctx.state.player.position : camera.position);
+    for (const tile of tiles.values()) if (tile.mesh) tile.mesh.castShadow = wantsCast(tile);
+  }
+
+  // --- Draw order ---------------------------------------------------------------------
+  // Every tile has its own material instance, and three sorts opaque draws by material id
+  // before depth, which would draw the terrain in random order (heavy overdraw of a costly
+  // shader). renderOrder restores front-to-back order (after other opaque objects, which
+  // keep renderOrder 0 and so draw first and occlude terrain early).
+  const orderList = [];
+  let orderTimer = 0;
+  function updateDrawOrder(dt) {
+    orderTimer -= dt;
+    if (orderTimer > 0) return;
+    orderTimer = 0.1;
+    orderList.length = 0;
+    const cx = camera.position.x;
+    const cz = camera.position.z;
+    for (const tile of tiles.values()) {
+      if (!tile.mesh || !tile.mesh.visible) continue;
+      const dx = Math.max(tile.x0 - cx, 0, cx - (tile.x0 + tile.size));
+      const dz = Math.max(tile.z0 - cz, 0, cz - (tile.z0 + tile.size));
+      tile.sortD = dx * dx + dz * dz + tile.size * 1e-3;
+      orderList.push(tile);
+    }
+    orderList.sort((a, b) => a.sortD - b.sortD);
+    for (let i = 0; i < orderList.length; i++) orderList[i].mesh.renderOrder = 1 + i;
+  }
+
+  // --- Quadtree selection -------------------------------------------------------------
+  let camX = 0;
+  let camZ = 0;
+  let camLift = 0;
+
+  function visit(level, ix, iz) {
+    const size = MIN_TILE * 2 ** level;
+    const x0 = ix * size;
+    const z0 = iz * size;
+    const dx = Math.max(x0 - camX, 0, camX - (x0 + size));
+    const dz = Math.max(z0 - camZ, 0, camZ - (z0 + size));
+    const d = Math.sqrt(dx * dx + dz * dz + camLift * camLift);
+    if (d > quality.viewDistance) return;
+    if (level > 0 && d < quality.lodSplit * size) {
+      visit(level - 1, ix * 2, iz * 2);
+      visit(level - 1, ix * 2 + 1, iz * 2);
+      visit(level - 1, ix * 2, iz * 2 + 1);
+      visit(level - 1, ix * 2 + 1, iz * 2 + 1);
+      return;
+    }
+    const key = tileKey(level, ix, iz);
+    desired.add(key);
+    let tile = tiles.get(key);
+    if (!tile) {
+      tile = { key, level, x0, z0, size, state: 'queued', mesh: null, priority: d, wanted: true, cancelled: false };
+      tiles.set(key, tile);
+      queue.push(tile);
+    }
+    tile.priority = d + size * 0.05;
+  }
+
+  function rebuildDesired() {
+    desired.clear();
+    camX = camera.position.x;
+    camZ = camera.position.z;
+    camLift = Math.max(0, camera.position.y - heightAt(camX, camZ) - 30);
+    const vd = quality.viewDistance;
+    const r0 = Math.floor((camX - vd) / ROOT);
+    const r1 = Math.floor((camX + vd) / ROOT);
+    const c0 = Math.floor((camZ - vd) / ROOT);
+    const c1 = Math.floor((camZ + vd) / ROOT);
+    for (let iz = c0; iz <= c1; iz++) for (let ix = r0; ix <= r1; ix++) visit(MAX_LEVEL, ix, iz);
+    for (const tile of tiles.values()) tile.wanted = desired.has(tile.key);
+    // Drop queued tiles that are no longer wanted.
+    for (let i = queue.length - 1; i >= 0; i--) {
+      const t = queue[i];
+      if (!t.wanted) {
+        queue.splice(i, 1);
+        tiles.delete(t.key);
+      }
+    }
+    queue.sort((a, b) => b.priority - a.priority); // nearest last (popped first)
+    dirty = true;
+  }
+
+  function overlaps(a, b) {
+    return a.x0 < b.x0 + b.size && b.x0 < a.x0 + a.size && a.z0 < b.z0 + b.size && b.z0 < a.z0 + a.size;
+  }
+
+  /** Decide which ready tiles draw: keep stale tiles until their replacements are ready. */
+  const kept = [];
+  function resolveVisibility() {
+    kept.length = 0;
+    for (const tile of tiles.values()) {
+      if (tile.wanted || tile.state !== 'ready') continue;
+      let needed = false;
+      for (const key of desired) {
+        const d = tiles.get(key);
+        if (d && d.state !== 'ready' && overlaps(d, tile)) {
+          needed = true;
+          break;
+        }
+      }
+      if (needed) kept.push(tile);
+      else releaseTile(tile);
+    }
+    // Stale tiles that are not ready and not wanted are cancelled.
+    for (const tile of tiles.values()) {
+      if (!tile.wanted && tile.state === 'building') releaseTile(tile);
+    }
+    for (const tile of tiles.values()) {
+      if (!tile.mesh) continue;
+      if (!tile.wanted) {
+        tile.mesh.visible = true;
+        continue;
+      }
+      let covered = false;
+      for (let i = 0; i < kept.length; i++) {
+        if (overlaps(kept[i], tile)) {
+          covered = true;
+          break;
+        }
+      }
+      tile.mesh.visible = !covered;
+    }
+  }
+
+  function dispatch() {
+    if (liveWorkers === 0) {
+      // Main-thread fallback: one tile per frame.
+      const tile = queue.pop();
+      if (!tile) return;
+      const reuse = freeBuffers.pop() || null;
+      const r = buildTileData(tile.x0, tile.z0, tile.size, N, reuse);
+      results.push({ tile, buffers: r.buffers, minY: r.minY, maxY: r.maxY });
+      return;
+    }
+    for (let w = 0; w < workers.length; w++) {
+      if (!workers[w]) continue;
+      while (workerLoad[w] < INFLIGHT_PER_WORKER && queue.length) {
+        const tile = queue.pop();
+        tile.state = 'building';
+        const id = nextId++;
+        idToTile.set(id, tile);
+        idToWorker.set(id, w);
+        const reuse = freeBuffers.pop();
+        const msg = { type: 'build', id, x0: tile.x0, z0: tile.z0, size: tile.size, n: N, reuse: reuse || null };
+        workers[w].postMessage(msg, reuse ? tileTransfer(reuse) : []);
+        workerLoad[w]++;
+      }
+    }
+  }
+
+  // --- Oasis water ----------------------------------------------------------------------
+  // Integration: the oasis water surface is the dressing package's (world/dressing.js: planar
+  // reflection of palms and reeds, depth transparency, wading rings, damp shore band). This
+  // package keeps the shore's wet sand (aMisc.y) in the terrain shader.
+
+  const offQuality = ctx.events.on('quality:change', () => {
+    sand.setQuality(quality.name);
+    farShadow.setQuality(quality.name);
+    applyAnisotropy();
+    dirty = true;
+    rebuildTimer = REBUILD_INTERVAL;
+  });
+
+  // After a far move the whole view refills: rebuild at once and apply faster for a second.
+  let boost = 0;
+  const onJump = () => {
+    boost = 1;
+    dirty = true;
+    rebuildTimer = REBUILD_INTERVAL;
+  };
+  const offTeleport = ctx.events.on('player:teleport', onJump);
+  const offStart = ctx.events.on('game:start', onJump);
+
+  /** ready: every wanted tile is built and applied (wait on this before screenshots). */
+  const stats = { tiles: 0, visible: 0, pending: 0, ready: false };
+
+  return {
+    /** Shared terrain material wrapper (uniforms: uWakePoints, uWind, textures). */
+    material: sand,
+    /** Far terrain self-shadow: { uniforms, glsl, state, install, sampleAt } (terrainShadow.js). */
+    farShadow,
+    textures,
+    stats,
+    /** @param {number} dt @param {number} t */
+    update(dt, t) {
+      rebuildTimer += dt;
+      const moved = Math.abs(camera.position.x - lastCam.x) + Math.abs(camera.position.z - lastCam.z) > 8;
+      if (rebuildTimer >= REBUILD_INTERVAL && (moved || dirty)) {
+        rebuildTimer = 0;
+        lastCam.copy(camera.position);
+        rebuildDesired();
+      }
+      dispatch();
+      let applied = 0;
+      if (boost > 0) boost -= dt;
+      const budget = boost > 0 ? APPLY_PER_FRAME_BOOST : APPLY_PER_FRAME;
+      while (results.length && applied < budget) {
+        const r = results.shift();
+        if (!tiles.has(r.tile.key) || r.tile.cancelled) {
+          freeBuffers.push(r.buffers);
+          continue;
+        }
+        applyResult(r);
+        applied++;
+      }
+      if (dirty) {
+        dirty = false;
+        resolveVisibility();
+        let vis = 0;
+        let pending = 0;
+        for (const tile of tiles.values()) {
+          if (tile.mesh && tile.mesh.visible) vis++;
+          if (tile.wanted && tile.state !== 'ready') pending++;
+        }
+        stats.tiles = tiles.size;
+        stats.visible = vis;
+        stats.pending = pending;
+        stats.ready = pending === 0;
+      }
+      farShadow.update(camera.position, ctx.world.sunDir, dt);
+      sand.update(ctx.world.wind, t, dt, ctx.world.sunDir);
+      updateCasting(dt);
+      updateDrawOrder(dt);
+    },
+    dispose() {
+      offQuality();
+      offTeleport();
+      offStart();
+      for (const w of workers) if (w) w.terminate();
+      for (const tile of [...tiles.values()]) releaseTile(tile);
+      for (const m of meshPool) {
+        m.geometry.dispose();
+        m.userData.detail.dispose();
+      }
+      farShadow.dispose();
+      scene.remove(group);
+      sand.dispose();
+    },
+  };
+}

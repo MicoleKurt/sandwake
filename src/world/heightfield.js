@@ -1,0 +1,715 @@
+/**
+ * Deterministic desert heightfield. PURE module: no three.js, no DOM. Imported by the main
+ * thread, the terrain worker and Vitest.
+ *
+ * Geological model, per point:
+ *   floor    base ground level (blended per region, plus broad undulation)
+ *   dune     wind-shaped sand on top of the floor (linear seif ridges, transverse ridges,
+ *            star dunes) built from asymmetric profiles: gentle windward slope, ~30 degree
+ *            slip face downwind, sharp crest, flat interdune corridors
+ *   rock     bedrock surface (buttes, mesas, canyon plateaus, basin walls, plinths, the
+ *            First Camp shelf)
+ *   height = smooth max(rock, floor + dune); the surface is rock where bedrock is exposed.
+ *
+ * Coordinates: metres, x east, z south (north is -z), y up. First Camp at the origin.
+ * All per-call functions are allocation-free.
+ * @module world/heightfield
+ */
+import { createNoise } from '../core/noise.js';
+import { hash2, createRng } from '../core/rng.js';
+import { REGIONS, REGION_COUNT, REGION_INDEX, REGION_CENTERS, regionWeights } from './regions.js';
+
+export { REGIONS, REGION_COUNT, REGION_INDEX } from './regions.js';
+
+/** World seed (ctx.world.seed). */
+export const WORLD_SEED = 0x5a4d7a1e;
+/** Half size of the charted square, metres. */
+export const CHART_HALF = 6000;
+/** Prevailing wind, unit vector in the xz plane (direction the wind blows towards). */
+export const PREVAILING_WIND = Object.freeze({ x: Math.cos(0.5236), z: Math.sin(0.5236) });
+/** Water surface height of the oasis lake in Tharn Hollow, metres. */
+export const WATER_LEVEL = -83;
+/** Maximum distance rockDistance() searches, metres. */
+export const ROCK_SEARCH_MAX = 600;
+
+const N = createNoise(WORLD_SEED);
+const N2 = createNoise(WORLD_SEED ^ 0x2c1b3c6d);
+const SEED_LIN = 0x1f123bb5;
+const SEED_TRANS = 0x3b9a73c9;
+const SEED_STAR = 0x6a09e667;
+const SEED_BUTTE = 0x510e527f;
+
+const WX = PREVAILING_WIND.x;
+const WZ = PREVAILING_WIND.z;
+
+// Dune profile constants. Windward: A*s^WIND_EXP over WIND_RATIO*A metres (about 14 degrees
+// at the crest). Lee (slip face): A*(1-s)^LEE_EXP over LEE_RATIO*A metres (about 30 degrees).
+const WIND_EXP = 1.35;
+const WIND_RATIO = 5.2;
+const LEE_EXP = 1.15;
+const LEE_RATIO = LEE_EXP / Math.tan((30 * Math.PI) / 180);
+
+// Per-region parameters, indexed by region index:
+//   erg, kessamir, saltglass, ribs, ashen, narrows, tharn, emberfall
+const FLOOR_BASE = [0, 30, -4, 2, 8, 12, 0, 4];
+const FLOOR_NOISE = [1, 1, 0.03, 1, 0.6, 0.4, 0, 1];
+const LIN_AMP = [0, 0, 0, 0, 0, 0, 0, 38]; // erg amplitude is added by distance below
+const T1_AMP = [10, 2.2, 0, 3, 4.5, 0, 2.5, 7]; // wavelength 150 m
+const T2_AMP = [0, 0, 0, 16, 0, 0, 0, 10]; // wavelength 290 m
+const T4_AMP = [17, 0, 0, 4, 0, 0, 0, 12]; // wavelength 560 m (erg megaridges)
+const T3_AMP = [3.5, 1.2, 0, 1.4, 1.2, 2.2, 1, 1.5]; // wavelength 55 m
+// Continuous low-relief sand sheet under the dunes (fills the interdune corridors), metres.
+const SHEET_AMP = [4.5, 0.8, 0, 2.5, 1, 0.6, 1, 3.5];
+const STAR_AMP = [72, 0, 0, 26, 0, 0, 0, 62];
+const STAR_PROB = [0.45, 0, 0, 0.22, 0, 0, 0, 0.62];
+const SALT_R = REGION_INDEX.saltglass;
+const RED_R = REGION_INDEX.emberfall;
+const DARK_R = REGION_INDEX.ashen;
+const THARN_R = REGION_INDEX.tharn;
+
+// Tharn Hollow basin.
+const THARN_X = REGION_CENTERS[THARN_R].x;
+const THARN_Z = REGION_CENTERS[THARN_R].z;
+const THARN_RADIUS = 1350;
+const THARN_DEPTH = 81; // a whole number of 9 m terraces
+
+const W = new Float64Array(REGION_COUNT);
+const W_STAR = new Float64Array(REGION_COUNT);
+
+/**
+ * Terrain sample written by sampleTerrain(). Overwritten on every call: copy what you keep.
+ */
+export const TERRAIN_SAMPLE = {
+  /** final ground height */ h: 0,
+  /** floor + dunes */ sandTop: 0,
+  /** bedrock surface height */ rock: 0,
+  /** base floor height */ floor: 0,
+  /** dune height above floor */ dune: 0,
+  /** salt crust amount 0..1 */ salt: 0,
+  /** red sand amount (Emberfall) 0..1 */ red: 0,
+  /** dark basalt amount (Ashen Stair) 0..1 */ dark: 0,
+  /** Tharn Hollow weight 0..1 */ tharn: 0,
+  /** dominant region index */ region: 0,
+};
+
+// ---------------------------------------------------------------------------------------
+// Small helpers
+
+function clamp01(v) {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function smoothstep(e0, e1, v) {
+  const t = clamp01((v - e0) / (e1 - e0));
+  return t * t * (3 - 2 * t);
+}
+
+/** Polynomial smooth maximum with blend width k. */
+function smax(a, b, k) {
+  const h = Math.max(k - Math.abs(a - b), 0) / k;
+  return Math.max(a, b) + h * h * k * 0.25;
+}
+
+/**
+ * Stepped strata: benches with risers occupying `sharp` of each step.
+ * @param {number} h
+ * @param {number} step
+ * @param {number} sharp 0..1
+ */
+function terrace(h, step, sharp) {
+  const k = h / step;
+  const f = Math.floor(k);
+  const t = clamp01((k - f - (1 - sharp)) / sharp);
+  return (f + t * t * (3 - 2 * t)) * step;
+}
+
+/**
+ * Set by duneProfile(): how much smaller dune layers may ride on this point of the profile
+ * (0 on the slip face, 1 away from it). Slip faces are smooth sand at the angle of repose, so
+ * superimposed dunes fade out over the upper windward slope, vanish on the slip face and
+ * grow back beyond its toe. Continuous in u, and 1 at both cell ends, so it never creates a
+ * step. Fading over the windward approach also keeps summed slopes under the repose angle.
+ */
+let profileMask = 1;
+
+/**
+ * Asymmetric dune cross-section. u: metres across the cell (0..lambda), crest at xc,
+ * amplitude A. Zero outside [xc - windward, xc + lee]. Also writes profileMask.
+ */
+function duneProfile(u, xc, A, lambda) {
+  profileMask = 1;
+  if (A <= 0) return 0;
+  const ww = WIND_RATIO * A;
+  const wl = LEE_RATIO * A;
+  const toe = xc + wl;
+  // Only dunes big enough to have a real slip face suppress the smaller layers.
+  const strength = smoothstep(1.5, 6, A);
+  let m;
+  if (u <= xc) {
+    const rw = Math.min(0.5 * ww, xc);
+    m = 1 - smoothstep(xc - rw, xc, u);
+  } else if (u < toe) {
+    m = 0;
+  } else {
+    const ra = Math.min(0.6 * wl + 10, lambda - toe);
+    m = ra > 0 ? smoothstep(toe, toe + ra, u) : 1;
+  }
+  profileMask = 1 - (1 - m) * strength;
+  if (u <= xc) {
+    const s = (u - (xc - ww)) / ww;
+    return s <= 0 ? 0 : A * Math.pow(s, WIND_EXP);
+  }
+  const s = (u - xc) / wl;
+  return s >= 1 ? 0 : A * Math.pow(1 - s, LEE_EXP);
+}
+
+// ---------------------------------------------------------------------------------------
+// Dune layers
+
+const LIN_S = 950;
+
+/** Linear (seif) ridges running along the wind, slip face on the +across side. */
+function linearDunes(a, c, amp) {
+  const cw = c + 170 * N.simplex(a / 3100, c / 3100 + 7.7) + 38 * N.simplex(a / 620 + 3.1, c / 900);
+  const k = cw / LIN_S;
+  const cell = Math.floor(k);
+  const u = (k - cell) * LIN_S;
+  const hc = hash2(cell, 0, SEED_LIN);
+  // Ridges fade in and out along their length, making terminations and junctions.
+  const mod = smoothstep(-0.8, -0.15, N.simplex(a / 2300 + cell * 3.7, cell * 1.31));
+  const A = Math.min(amp * (0.6 + 0.4 * hc) * mod, 0.095 * LIN_S);
+  const xc = LIN_S * (0.55 + 0.1 * (hash2(cell, 1, SEED_LIN) - 0.5));
+  return duneProfile(u, xc, A, LIN_S);
+}
+
+/** Transverse ridges across the wind with wavy crests; slip face downwind. */
+function transverseDunes(a, c, lambda, amp, sd) {
+  const aw = a + 0.3 * lambda * N2.simplex(c / (2.4 * lambda) + sd, a / (5 * lambda));
+  const k = aw / lambda;
+  const cell = Math.floor(k);
+  const u = (k - cell) * lambda;
+  const m = 0.5 + 0.5 * N2.simplex(c / (3.3 * lambda) - sd, a / (3 * lambda) + cell * 0.71);
+  const A = Math.min(amp * (0.35 + 0.65 * m) * (0.75 + 0.25 * hash2(cell, sd | 0, SEED_TRANS)), 0.105 * lambda);
+  return duneProfile(u, 0.78 * lambda, A, lambda);
+}
+
+// Star dunes live on a jittered grid; each cell holds at most one, fully inside the cell.
+const STAR_CELL = 1400;
+/** @type {Map<number, Float64Array>} */
+const starCache = new Map();
+
+function starCell(ix, iz) {
+  const key = (ix + 32768) * 65536 + (iz + 32768);
+  let s = starCache.get(key);
+  if (s) return s;
+  s = new Float64Array(8);
+  const cx = ix * STAR_CELL + 450 + (STAR_CELL - 900) * hash2(ix, iz, SEED_STAR);
+  const cz = iz * STAR_CELL + 450 + (STAR_CELL - 900) * hash2(ix, iz, SEED_STAR + 1);
+  regionWeights(cx, cz, W_STAR);
+  let amp = 0;
+  let prob = 0;
+  for (let r = 0; r < REGION_COUNT; r++) {
+    amp += W_STAR[r] * STAR_AMP[r];
+    prob += W_STAR[r] * STAR_PROB[r];
+  }
+  // Keep the First Camp vista open.
+  if (Math.hypot(cx, cz) < 800) prob = 0;
+  const exists = hash2(ix, iz, SEED_STAR + 2) < prob && amp > 4;
+  const A = amp * (0.7 + 0.3 * hash2(ix, iz, SEED_STAR + 3));
+  s[0] = exists ? 1 : 0;
+  s[1] = cx;
+  s[2] = cz;
+  s[3] = A;
+  s[4] = Math.min(420, 5.2 * A);
+  s[5] = 3 + Math.floor(hash2(ix, iz, SEED_STAR + 4) * 3);
+  s[6] = hash2(ix, iz, SEED_STAR + 5) * Math.PI * 2;
+  s[7] = (hash2(ix, iz, SEED_STAR + 6) - 0.5) * 1.6;
+  starCache.set(key, s);
+  return s;
+}
+
+/** Star dune height: a peak with 3-5 sharp curving arms. */
+function starDune(x, z) {
+  const s = starCell(Math.floor(x / STAR_CELL), Math.floor(z / STAR_CELL));
+  if (s[0] === 0) return 0;
+  const dx = x - s[1];
+  const dz = z - s[2];
+  const R = s[4];
+  const r2 = dx * dx + dz * dz;
+  if (r2 >= R * R) return 0;
+  const r = Math.sqrt(r2);
+  const theta = Math.atan2(dz, dx) + (s[7] * r) / R;
+  let arm = 1 - Math.abs(Math.sin(0.5 * s[5] * (theta - s[6])));
+  arm *= arm;
+  const reff = R * (0.4 + 0.6 * arm);
+  const q = r / reff;
+  if (q >= 1) return 0;
+  return s[3] * Math.pow(1 - q, 1.3);
+}
+
+// ---------------------------------------------------------------------------------------
+// Rock relief per region (metres relative to the floor; negative means buried)
+
+const BUTTE_CELL = 460;
+
+function kessamirRock(x, z) {
+  const base = -4 + 22 * (N.ridged(x / 700, z / 700, 3) - 0.45);
+  const cx = Math.floor(x / BUTTE_CELL);
+  const cz = Math.floor(z / BUTTE_CELL);
+  let best = -Infinity;
+  for (let j = -1; j <= 1; j++) {
+    for (let i = -1; i <= 1; i++) {
+      const ix = cx + i;
+      const iz = cz + j;
+      if (hash2(ix, iz, SEED_BUTTE) > 0.55) continue;
+      const bx = (ix + 0.2 + 0.6 * hash2(ix, iz, SEED_BUTTE + 1)) * BUTTE_CELL;
+      const bz = (iz + 0.2 + 0.6 * hash2(ix, iz, SEED_BUTTE + 2)) * BUTTE_CELL;
+      const R = 45 + 110 * hash2(ix, iz, SEED_BUTTE + 3);
+      const stretch = 1 + 0.9 * hash2(ix, iz, SEED_BUTTE + 6);
+      const dx = x - bx;
+      const dz = z - bz;
+      const d2 = dx * dx + dz * dz;
+      // The apron reaches dw < 1.69 R + 9 (warp up to 0.4 R), stretched along one axis.
+      const reach = stretch * (1.69 * R + 9) + 5;
+      if (d2 > reach * reach) continue;
+      const H = 35 + 85 * hash2(ix, iz, SEED_BUTTE + 4);
+      // Elongated, lobed outline: stretch along a random axis, then warp at two scales.
+      const ang = hash2(ix, iz, SEED_BUTTE + 5) * Math.PI;
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+      const lu = (dx * ca + dz * sa) / stretch;
+      const lv = -dx * sa + dz * ca;
+      const dw = Math.sqrt(lu * lu + lv * lv) + 0.3 * R * N2.simplex(x / (R * 0.9) + ix * 1.7, z / (R * 0.9) + iz * 2.3) + 0.1 * R * N2.simplex(x / 40, z / 40);
+      const t = (R - dw) / (0.16 * R + 5);
+      const core = terrace(H * clamp01(t), 7.5, 0.35);
+      const apronT = clamp01(1 + t / 1.8);
+      const v = Math.max(core, 0.28 * H * apronT * apronT);
+      if (v > best) best = v;
+    }
+  }
+  return Math.max(base, best);
+}
+
+function ashenRock(x, z) {
+  const m = N.fbm(x / 2100 + 50, z / 2100 - 20, 3);
+  const e = 60 * smoothstep(-0.12, 0.08, m) + 90 * smoothstep(0.24, 0.44, m);
+  return terrace(e, 15, 0.3) - 6;
+}
+
+const warpOut = { x: 0, y: 0 };
+
+function narrowsRock(x, z) {
+  const plateau = 42 + 8 * N.fbm(x / 900, z / 900, 2);
+  N.warp(x, z, 1 / 1500, 300, warpOut);
+  const n1 = Math.abs(N2.simplex(warpOut.x / 800, warpOut.y / 800));
+  const n2 = Math.abs(N2.simplex(warpOut.x / 520 + 13.1, warpOut.y / 520 - 4.2));
+  const cn = Math.min(n1, n2 * 1.15);
+  // Slot canyons plus a few open sandy bays where canyons meet.
+  const bay = smoothstep(0.1, 0.22, N2.fbm(x / 900 + 21.4, z / 900 - 8.8, 2));
+  const canyon = Math.max(1 - smoothstep(0.11, 0.17, cn), bay);
+  return terrace(plateau * (1 - canyon), 6, 0.3) - 7 * canyon;
+}
+
+function ribsRock(x, z) {
+  return -10 + 14 * smoothstep(0.5, 0.85, N.fbm(x / 380, z / 380, 3));
+}
+
+function saltRock(x, z) {
+  return -10 + 26 * smoothstep(0.62, 0.8, N2.fbm(x / 650 - 9, z / 650 + 4, 3));
+}
+
+/** Distance ratio from the Tharn Hollow centre (1 = rim). */
+function tharnQ(x, z) {
+  const dx = x - THARN_X;
+  const dz = z - THARN_Z;
+  const d = Math.sqrt(dx * dx + dz * dz) + 170 * N.simplex(x / 1100, z / 1100) + 55 * N.simplex(x / 330, z / 330);
+  return d / THARN_RADIUS;
+}
+
+function tharnFloor(q) {
+  const bowl = smoothstep(1.0, 0.45, q);
+  return -terrace(THARN_DEPTH * bowl, 9, 0.35) - 5.5 * smoothstep(0.3, 0.1, q);
+}
+
+// Direction from the hollow towards First Camp: the wall band opens there so a Waker can
+// ride down into the basin.
+const THARN_GAP_ANG = Math.atan2(-THARN_Z, -THARN_X);
+
+function tharnRock(q, x, z) {
+  let wall = smoothstep(0.42, 0.55, q) * smoothstep(1.02, 0.9, q);
+  if (wall > 0) wall *= 1 - smoothstep(0.9, 0.96, Math.cos(Math.atan2(z - THARN_Z, x - THARN_X) - THARN_GAP_ANG));
+  return -6 + 7.2 * wall;
+}
+
+function regionRock(r, x, z, q) {
+  switch (r) {
+    case 1:
+      return kessamirRock(x, z);
+    case 2:
+      return saltRock(x, z);
+    case 3:
+      return ribsRock(x, z);
+    case 4:
+      return ashenRock(x, z);
+    case 5:
+      return narrowsRock(x, z);
+    case 6:
+      return tharnRock(q, x, z);
+    default:
+      return -14;
+  }
+}
+
+// ---------------------------------------------------------------------------------------
+// First Camp shelf and beacon plinths (absolute rock surfaces, set up at module init)
+
+const CAMP_TOP_RADIUS = 38;
+const CAMP_DOME = 4.5; // the top falls this much to the rim, so the rim sits below the sight line
+const CAMP_SLOPE = Math.tan((15 * Math.PI) / 180);
+const CAMP_CLIFF = Math.tan((62 * Math.PI) / 180);
+const CAMP_RAMP_ANGLE = -2.2; // towards the north-west
+let campTop = 0;
+let campReady = false;
+
+const PLINTH_TOP_RADIUS = 16;
+const PLINTH_MAX = 8;
+const plinthX = new Float64Array(PLINTH_MAX);
+const plinthZ = new Float64Array(PLINTH_MAX);
+const plinthTop = new Float64Array(PLINTH_MAX);
+let plinthCount = 0;
+
+/**
+ * First Camp: a low-domed sandstone promontory. Stepped strata cliffs on most sides; a
+ * walkable terraced ramp (about 15 degrees, risers under 30) descends north-west into the erg.
+ */
+function campRock(x, z) {
+  const d = Math.sqrt(x * x + z * z);
+  if (d > 360) return -Infinity;
+  const dw = Math.sqrt(x * x * 1.2 + z * z * 0.85) * (1 + 0.12 * N2.simplex(x / 260, z / 260)) + 4 * N2.simplex(x / 70, z / 70);
+  const rr = Math.min(1, dw / CAMP_TOP_RADIUS);
+  const top = campTop + 1.2 * N.simplex(x / 70, z / 70) - CAMP_DOME * rr * rr;
+  if (dw <= CAMP_TOP_RADIUS) return top;
+  const ang = Math.atan2(z, x);
+  const ramp = smoothstep(0.55, 0.9, Math.cos(ang - CAMP_RAMP_ANGLE));
+  const drop = (dw - CAMP_TOP_RADIUS) * (CAMP_CLIFF + (CAMP_SLOPE - CAMP_CLIFF) * ramp);
+  // Risers on the ramp take almost the whole step, so its steepest parts stay walkable.
+  return top - terrace(drop, 9 + (2.6 - 9) * ramp, 0.35 + 0.6 * ramp);
+}
+
+function plinthRock(x, z) {
+  let best = -Infinity;
+  for (let i = 0; i < plinthCount; i++) {
+    const dx = x - plinthX[i];
+    const dz = z - plinthZ[i];
+    const d2 = dx * dx + dz * dz;
+    if (d2 > 3600) continue;
+    const d = Math.sqrt(d2);
+    const v = plinthTop[i] - terrace(Math.max(0, d - PLINTH_TOP_RADIUS) * 0.4, 0.5, 0.9);
+    if (v > best) best = v;
+  }
+  return best;
+}
+
+/** Dune attenuation near the camp and the plinths (sand apron, open vista). */
+function duneAttenuation(x, z) {
+  const dc = Math.sqrt(x * x + z * z);
+  let att = smoothstep(140, 420, dc);
+  for (let i = 0; i < plinthCount; i++) {
+    const dx = x - plinthX[i];
+    const dz = z - plinthZ[i];
+    const d2 = dx * dx + dz * dz;
+    if (d2 < 160 * 160) att = Math.min(att, smoothstep(40, 160, Math.sqrt(d2)));
+  }
+  return att;
+}
+
+// ---------------------------------------------------------------------------------------
+// Sampling
+
+/**
+ * Full terrain sample at (x, z). Writes into and returns TERRAIN_SAMPLE (shared scratch).
+ * @param {number} x
+ * @param {number} z
+ * @returns {typeof TERRAIN_SAMPLE}
+ */
+export function sampleTerrain(x, z) {
+  const region = regionWeights(x, z, W);
+
+  let floorBase = 0;
+  let floorNoise = 0;
+  let lin = 0;
+  let t1 = 0;
+  let t2 = 0;
+  let t4 = 0;
+  let t3 = 0;
+  let sheet = 0;
+  let rr = 0;
+  const tharnW = W[THARN_R];
+  const q = tharnW > 0 ? tharnQ(x, z) : 2;
+  for (let r = 0; r < REGION_COUNT; r++) {
+    const w = W[r];
+    if (w === 0) continue;
+    floorBase += w * (r === THARN_R ? tharnFloor(q) : FLOOR_BASE[r]);
+    floorNoise += w * FLOOR_NOISE[r];
+    lin += w * LIN_AMP[r];
+    t1 += w * T1_AMP[r];
+    t2 += w * T2_AMP[r];
+    t4 += w * T4_AMP[r];
+    t3 += w * T3_AMP[r];
+    sheet += w * SHEET_AMP[r];
+    rr += w * regionRock(r, x, z, q);
+  }
+  // The erg grows from modest dunes near camp to 90 m giants in its heart.
+  const r0 = Math.sqrt(x * x + z * z);
+  lin += W[0] * (34 + 56 * smoothstep(600, 3000, r0));
+
+  const floor = floorBase + floorNoise * 9 * N.fbm(x / 2800, z / 2800, 3);
+
+  const a = x * WX + z * WZ;
+  const c = -x * WZ + z * WX;
+  // Layers nest from large to small: each smaller layer fades on the slip faces of the
+  // larger ones (profileMask), so stacked slopes stay near the angle of repose.
+  //   dune = sheet + lin + mLin * (t4 + m4 * (t2 + m2 * (t1 + m1 * t3)))
+  let dLin = 0;
+  let mLin = 1;
+  if (lin > 0.5) {
+    dLin = linearDunes(a, c, lin);
+    mLin = profileMask;
+  }
+  let d4 = 0;
+  let m4 = 1;
+  if (t4 > 0.05) {
+    d4 = transverseDunes(a, c, 560, t4, 53.1);
+    m4 = profileMask;
+  }
+  let d2 = 0;
+  let m2 = 1;
+  if (t2 > 0.05) {
+    d2 = transverseDunes(a, c, 290, t2, 27.9);
+    m2 = profileMask;
+  }
+  let d1 = 0;
+  let m1 = 1;
+  if (t1 > 0.05) {
+    d1 = transverseDunes(a, c, 150, t1, 11.3);
+    m1 = profileMask;
+  }
+  const d3 = t3 > 0.05 ? transverseDunes(a, c, 55, t3, 41.7) : 0;
+  // Wind-stretched sand sheet: long along the wind, 80-250 m across it.
+  const sh = sheet > 0.05 ? sheet * (0.5 + 0.5 * N2.simplex(a / 560 + 4.2, c / 160 - 1.9)) : 0;
+  let dune = sh + dLin + mLin * (d4 + m4 * (d2 + m2 * (d1 + m1 * d3)));
+  const star = starDune(x, z);
+  // Blend width shrinks with the star height so the outline has no step.
+  if (star > 0) dune = smax(dune, star, Math.min(6, star));
+  dune *= duneAttenuation(x, z);
+  // Still water and a flat beach around the oasis.
+  if (tharnW > 0) dune *= 1 - tharnW * smoothstep(0.38, 0.2, q);
+
+  const sandTop = floor + dune;
+  let rock = floor + rr;
+  if (campReady) rock = Math.max(rock, campRock(x, z));
+  if (plinthCount > 0) rock = Math.max(rock, plinthRock(x, z));
+
+  const S = TERRAIN_SAMPLE;
+  S.h = smax(rock, sandTop, 1.2);
+  S.sandTop = sandTop;
+  S.rock = rock;
+  S.floor = floor;
+  S.dune = dune;
+  S.salt = W[SALT_R] * (1 - smoothstep(0.4, 2.5, dune));
+  S.red = W[RED_R];
+  S.dark = W[DARK_R];
+  S.tharn = tharnW;
+  S.region = region;
+  return S;
+}
+
+/**
+ * Ground height at (x, z), metres. Deterministic, allocation-free.
+ * @param {number} x
+ * @param {number} z
+ * @returns {number}
+ */
+export function heightAt(x, z) {
+  return sampleTerrain(x, z).h;
+}
+
+/**
+ * Surface normal at (x, z) by central differences. Writes into `out` (e.g. a THREE.Vector3).
+ * @template {{x: number, y: number, z: number}} T
+ * @param {number} x
+ * @param {number} z
+ * @param {T} out
+ * @returns {T}
+ */
+export function normalAt(x, z, out) {
+  const e = 0.6;
+  const hx = (heightAt(x + e, z) - heightAt(x - e, z)) / (2 * e);
+  const hz = (heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e);
+  const inv = 1 / Math.sqrt(hx * hx + 1 + hz * hz);
+  out.x = -hx * inv;
+  out.y = inv;
+  out.z = -hz * inv;
+  return out;
+}
+
+/** True when bedrock is exposed at (x, z). */
+function isRock(x, z) {
+  const s = sampleTerrain(x, z);
+  return s.rock >= s.sandTop;
+}
+
+/**
+ * Surface type at (x, z).
+ * @param {number} x
+ * @param {number} z
+ * @returns {'sand'|'rock'|'salt'|'water'}
+ */
+export function surfaceAt(x, z) {
+  const s = sampleTerrain(x, z);
+  if (s.rock >= s.sandTop) return 'rock';
+  if (s.tharn > 0.3 && s.h < WATER_LEVEL) return 'water';
+  if (s.salt > 0.5) return 'salt';
+  return 'sand';
+}
+
+const RING_RADII = [4, 7, 11, 18, 28, 45, 72, 115, 185, 295, 470, ROCK_SEARCH_MAX];
+const RING_DIRS = 16;
+
+/**
+ * Approximate distance to the nearest exposed rock, metres. 0 on rock; capped at
+ * ROCK_SEARCH_MAX. Expanding ring search, then bisection along every hit direction of the
+ * first ring that touches rock: 20-200 samples, so call it a few times per frame at most.
+ * @param {number} x
+ * @param {number} z
+ * @returns {number}
+ */
+export function rockDistance(x, z) {
+  if (isRock(x, z)) return 0;
+  let inner = 0;
+  for (let ri = 0; ri < RING_RADII.length; ri++) {
+    const r = RING_RADII[ri];
+    const off = ri * 0.37;
+    let best = Infinity;
+    for (let k = 0; k < RING_DIRS; k++) {
+      const ang = off + (k / RING_DIRS) * Math.PI * 2;
+      const dx = Math.cos(ang);
+      const dz = Math.sin(ang);
+      if (!isRock(x + dx * r, z + dz * r)) continue;
+      let lo = inner;
+      let hi = r;
+      for (let it = 0; it < 6; it++) {
+        const mid = 0.5 * (lo + hi);
+        if (isRock(x + dx * mid, z + dz * mid)) hi = mid;
+        else lo = mid;
+      }
+      if (hi < best) best = hi;
+    }
+    if (best < Infinity) return best;
+    inner = r;
+  }
+  return ROCK_SEARCH_MAX;
+}
+
+const REGION_OUT = { id: 'erg', name: 'The Vael Erg', index: 0, weights: new Float64Array(REGION_COUNT) };
+
+/**
+ * Region at (x, z). Returns a shared object (overwritten by the next call).
+ * @param {number} x
+ * @param {number} z
+ * @returns {{ id: string, name: string, index: number, weights: Float64Array }}
+ */
+export function regionAt(x, z) {
+  const i = regionWeights(x, z, REGION_OUT.weights);
+  REGION_OUT.id = REGIONS[i].id;
+  REGION_OUT.name = REGIONS[i].name;
+  REGION_OUT.index = i;
+  return REGION_OUT;
+}
+
+// ---------------------------------------------------------------------------------------
+// Module init: First Camp and beacon sites
+
+campTop = sampleTerrain(0, 0).floor + 48;
+campReady = true;
+
+/**
+ * First Camp: a raised rock shelf at the origin overlooking the erg.
+ * `y` is the spawn ground height; `yaw` faces north-north-west into the dune sea.
+ */
+export const FIRST_CAMP = Object.freeze({
+  x: 0,
+  z: 0,
+  y: heightAt(0, 0),
+  radius: CAMP_TOP_RADIUS,
+  yaw: 0.35,
+});
+
+const DEFAULT_DIST = [4200, 4400, 4000, 4600, 3800, 4800, 3600, 4950, 3400, 3200, 3000, 2800, 2600];
+const BEACON_DEFS = [
+  // Low Hum sits down on the floor of the hollow, near the oasis.
+  { id: 'low-hum', name: 'Low Hum', region: 'tharn', dist: [4800, 4750, 4850, 4700, 4650, 4900] },
+  { id: 'quiet-tooth', name: 'Quiet Tooth', region: 'kessamir', dist: DEFAULT_DIST },
+  { id: 'salt-bell', name: 'Salt Bell', region: 'saltglass', dist: DEFAULT_DIST },
+  { id: 'rib-lantern', name: 'Rib Lantern', region: 'ribs', dist: DEFAULT_DIST },
+  { id: 'ash-choir', name: 'Ash Choir', region: 'ashen', dist: DEFAULT_DIST },
+  { id: 'narrow-voice', name: 'Narrow Voice', region: 'narrows', dist: DEFAULT_DIST },
+  { id: 'ember-reed', name: 'Ember Reed', region: 'emberfall', dist: DEFAULT_DIST },
+];
+
+const CANDIDATE_ANG = [0, 0.08, -0.08, 0.16, -0.16, 0.24, -0.24, 0.32, -0.32, 0.4, -0.4];
+
+/** Flat, sand-covered and dry enough for a plinth that a player can walk up to. */
+function goodPlinthSite(x, z, regionIndex) {
+  const r = regionWeights(x, z, W);
+  if (r !== regionIndex || W[regionIndex] < 0.85) return false;
+  for (let k = 0; k < 9; k++) {
+    const px = k === 0 ? x : x + 35 * Math.cos((k / 8) * Math.PI * 2);
+    const pz = k === 0 ? z : z + 35 * Math.sin((k / 8) * Math.PI * 2);
+    const s = sampleTerrain(px, pz);
+    if (s.rock >= s.sandTop - 0.5) return false;
+    if (s.h < WATER_LEVEL + 1) return false;
+  }
+  const n = normalAt(x, z, { x: 0, y: 0, z: 0 });
+  return n.y > 0.94;
+}
+
+function chooseBeaconSites() {
+  const rng = createRng(WORLD_SEED ^ 0xbeac0);
+  const sites = [];
+  for (const def of BEACON_DEFS) {
+    const ri = REGION_INDEX[def.region];
+    const c = REGION_CENTERS[ri];
+    const base = Math.atan2(c.z, c.x) + rng.range(-0.06, 0.06);
+    let found = null;
+    for (const dist of def.dist) {
+      for (const da of CANDIDATE_ANG) {
+        const x = Math.round(Math.cos(base + da) * dist);
+        const z = Math.round(Math.sin(base + da) * dist);
+        if (goodPlinthSite(x, z, ri)) {
+          found = { x, z };
+          break;
+        }
+      }
+      if (found) break;
+    }
+    if (!found) throw new Error(`heightfield: no beacon site found for ${def.name}`);
+    const top = sampleTerrain(found.x, found.z).sandTop + 6;
+    sites.push(Object.freeze({ id: def.id, name: def.name, region: def.region, x: found.x, z: found.z, y: top, radius: PLINTH_TOP_RADIUS }));
+  }
+  return sites;
+}
+
+/**
+ * The seven Beacon Spire sites, one per outer region, each on a raised rock plinth.
+ * `y` is the plinth top height.
+ * @type {ReadonlyArray<{id: string, name: string, region: string, x: number, z: number, y: number, radius: number}>}
+ */
+export const BEACON_SITES = Object.freeze(chooseBeaconSites());
+
+for (const s of BEACON_SITES) {
+  plinthX[plinthCount] = s.x;
+  plinthZ[plinthCount] = s.z;
+  plinthTop[plinthCount] = s.y;
+  plinthCount++;
+}

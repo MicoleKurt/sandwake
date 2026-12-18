@@ -1,0 +1,188 @@
+[
+ {
+  "name": "lt-golden-shadows",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.72,
+  "yaw": 4.78,
+  "pitch": 0.16,
+  "js": "const s=0.0022*(ctx.settings.get('mouseSensitivity')||1),inv=ctx.settings.get('invertY')?-1:1,c=ctx.systems.camera,Y=4.78,P=0.16,o={dx:(c.yaw-Y)/s,dy:(P-c.pitch)/(s*inv)},D=Object.getOwnPropertyDescriptor(ctx.input,'look');Object.defineProperty(ctx.input,'look',{configurable:true,get(){if(Math.abs(c.yaw-Y)<1e-4&&Math.abs(c.pitch-P)<1e-4){Object.defineProperty(ctx.input,'look',D);return D.value;}return o;}});"
+ },
+ {
+  "name": "lt-golden-sun",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.72,
+  "yaw": 1.64,
+  "pitch": 0.03,
+  "js": "const s=0.0022*(ctx.settings.get('mouseSensitivity')||1),inv=ctx.settings.get('invertY')?-1:1,c=ctx.systems.camera,Y=1.64,P=0.03,o={dx:(c.yaw-Y)/s,dy:(P-c.pitch)/(s*inv)},D=Object.getOwnPropertyDescriptor(ctx.input,'look');Object.defineProperty(ctx.input,'look',{configurable:true,get(){if(Math.abs(c.yaw-Y)<1e-4&&Math.abs(c.pitch-P)<1e-4){Object.defineProperty(ctx.input,'look',D);return D.value;}return o;}});"
+ },
+ {
+  "name": "lt-lowsun-acne",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.26,
+  "yaw": 0,
+  "pitch": 0.2,
+  "js": "const s=0.0022*(ctx.settings.get('mouseSensitivity')||1),inv=ctx.settings.get('invertY')?-1:1,c=ctx.systems.camera,Y=0,P=0.2,o={dx:(c.yaw-Y)/s,dy:(P-c.pitch)/(s*inv)},D=Object.getOwnPropertyDescriptor(ctx.input,'look');Object.defineProperty(ctx.input,'look',{configurable:true,get(){if(Math.abs(c.yaw-Y)<1e-4&&Math.abs(c.pitch-P)<1e-4){Object.defineProperty(ctx.input,'look',D);return D.value;}return o;}});"
+ },
+ {
+  "name": "lt-dawn-sun",
+  "x": 0,
+  "z": 0,
+  "time": 0.262,
+  "yaw": -1.571,
+  "pitch": 0.04,
+  "js": "const s=0.0022*(ctx.settings.get('mouseSensitivity')||1),inv=ctx.settings.get('invertY')?-1:1,c=ctx.systems.camera,Y=-1.571,P=0.04,o={dx:(c.yaw-Y)/s,dy:(P-c.pitch)/(s*inv)},D=Object.getOwnPropertyDescriptor(ctx.input,'look');Object.defineProperty(ctx.input,'look',{configurable:true,get(){if(Math.abs(c.yaw-Y)<1e-4&&Math.abs(c.pitch-P)<1e-4){Object.defineProperty(ctx.input,'look',D);return D.value;}return o;}});"
+ },
+ {
+  "name": "lt-noon-contrast",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.5,
+  "yaw": 0,
+  "pitch": 0.22,
+  "js": "const s=0.0022*(ctx.settings.get('mouseSensitivity')||1),inv=ctx.settings.get('invertY')?-1:1,c=ctx.systems.camera,Y=0,P=0.22,o={dx:(c.yaw-Y)/s,dy:(P-c.pitch)/(s*inv)},D=Object.getOwnPropertyDescriptor(ctx.input,'look');Object.defineProperty(ctx.input,'look',{configurable:true,get(){if(Math.abs(c.yaw-Y)<1e-4&&Math.abs(c.pitch-P)<1e-4){Object.defineProperty(ctx.input,'look',D);return D.value;}return o;}});"
+ },
+ {
+  "name": "lt-cascade-ridge",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.69,
+  "yaw": 0.35,
+  "pitch": 0.06,
+  "js": "const s=0.0022*(ctx.settings.get('mouseSensitivity')||1),inv=ctx.settings.get('invertY')?-1:1,c=ctx.systems.camera,Y=0.35,P=0.06,o={dx:(c.yaw-Y)/s,dy:(P-c.pitch)/(s*inv)},D=Object.getOwnPropertyDescriptor(ctx.input,'look');Object.defineProperty(ctx.input,'look',{configurable:true,get(){if(Math.abs(c.yaw-Y)<1e-4&&Math.abs(c.pitch-P)<1e-4){Object.defineProperty(ctx.input,'look',D);return D.value;}return o;}});"
+ },
+ {
+  "name": "lt-ao-rock",
+  "x": 1076,
+  "z": -3960,
+  "time": 0.6,
+  "yaw": 2.4,
+  "pitch": 0.2,
+  "js": "const s=0.0022*(ctx.settings.get('mouseSensitivity')||1),inv=ctx.settings.get('invertY')?-1:1,c=ctx.systems.camera,Y=2.4,P=0.2,o={dx:(c.yaw-Y)/s,dy:(P-c.pitch)/(s*inv)},D=Object.getOwnPropertyDescriptor(ctx.input,'look');Object.defineProperty(ctx.input,'look',{configurable:true,get(){if(Math.abs(c.yaw-Y)<1e-4&&Math.abs(c.pitch-P)<1e-4){Object.defineProperty(ctx.input,'look',D);return D.value;}return o;}});"
+ },
+ {
+  "name": "lt-dusk",
+  "x": -900,
+  "z": 600,
+  "time": 0.765,
+  "yaw": 1.6,
+  "pitch": 0.05,
+  "js": "const s=0.0022*(ctx.settings.get('mouseSensitivity')||1),inv=ctx.settings.get('invertY')?-1:1,c=ctx.systems.camera,Y=1.6,P=0.05,o={dx:(c.yaw-Y)/s,dy:(P-c.pitch)/(s*inv)},D=Object.getOwnPropertyDescriptor(ctx.input,'look');Object.defineProperty(ctx.input,'look',{configurable:true,get(){if(Math.abs(c.yaw-Y)<1e-4&&Math.abs(c.pitch-P)<1e-4){Object.defineProperty(ctx.input,'look',D);return D.value;}return o;}});"
+ },
+ {
+  "name": "lt-night",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.02,
+  "yaw": 0.33,
+  "pitch": 0.05,
+  "js": "const s=0.0022*(ctx.settings.get('mouseSensitivity')||1),inv=ctx.settings.get('invertY')?-1:1,c=ctx.systems.camera,Y=0.33,P=0.05,o={dx:(c.yaw-Y)/s,dy:(P-c.pitch)/(s*inv)},D=Object.getOwnPropertyDescriptor(ctx.input,'look');Object.defineProperty(ctx.input,'look',{configurable:true,get(){if(Math.abs(c.yaw-Y)<1e-4&&Math.abs(c.pitch-P)<1e-4){Object.defineProperty(ctx.input,'look',D);return D.value;}return o;}});"
+ },
+ {
+  "name": "lt-far-shadow",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.725,
+  "yaw": 3.14,
+  "pitch": 0.1,
+  "js": "if(ctx.systems.post)ctx.systems.post.debugAO=false;const s=0.0022*(ctx.settings.get('mouseSensitivity')||1),inv=ctx.settings.get('invertY')?-1:1,c=ctx.systems.camera,Y=3.14,P=0.1,o={dx:(c.yaw-Y)/s,dy:(P-c.pitch)/(s*inv)},D=Object.getOwnPropertyDescriptor(ctx.input,'look');Object.defineProperty(ctx.input,'look',{configurable:true,get(){if(Math.abs(c.yaw-Y)<1e-4&&Math.abs(c.pitch-P)<1e-4){Object.defineProperty(ctx.input,'look',D);return D.value;}return o;}});"
+ },
+ {
+  "name": "lt-ao-caller",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.5,
+  "yaw": 2.6,
+  "pitch": 0.3,
+  "js": "if(ctx.systems.post)ctx.systems.post.debugAO=false;const s=0.0022*(ctx.settings.get('mouseSensitivity')||1),inv=ctx.settings.get('invertY')?-1:1,c=ctx.systems.camera,Y=2.6,P=0.3,o={dx:(c.yaw-Y)/s,dy:(P-c.pitch)/(s*inv)},D=Object.getOwnPropertyDescriptor(ctx.input,'look');Object.defineProperty(ctx.input,'look',{configurable:true,get(){if(Math.abs(c.yaw-Y)<1e-4&&Math.abs(c.pitch-P)<1e-4){Object.defineProperty(ctx.input,'look',D);return D.value;}return o;}});"
+ },
+ {
+  "name": "lt-ao-debug-caller",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.5,
+  "yaw": 2.6,
+  "pitch": 0.3,
+  "js": "if(ctx.systems.post)ctx.systems.post.debugAO=true;const s=0.0022*(ctx.settings.get('mouseSensitivity')||1),inv=ctx.settings.get('invertY')?-1:1,c=ctx.systems.camera,Y=2.6,P=0.3,o={dx:(c.yaw-Y)/s,dy:(P-c.pitch)/(s*inv)},D=Object.getOwnPropertyDescriptor(ctx.input,'look');Object.defineProperty(ctx.input,'look',{configurable:true,get(){if(Math.abs(c.yaw-Y)<1e-4&&Math.abs(c.pitch-P)<1e-4){Object.defineProperty(ctx.input,'look',D);return D.value;}return o;}});"
+ },
+ {
+  "name": "lt-ao-debug-rock",
+  "x": 2672,
+  "z": 3943,
+  "time": 0.6,
+  "yaw": 0,
+  "pitch": 0.12,
+  "js": "if(ctx.systems.post)ctx.systems.post.debugAO=true;const s=0.0022*(ctx.settings.get('mouseSensitivity')||1),inv=ctx.settings.get('invertY')?-1:1,c=ctx.systems.camera,Y=0,P=0.12,o={dx:(c.yaw-Y)/s,dy:(P-c.pitch)/(s*inv)},D=Object.getOwnPropertyDescriptor(ctx.input,'look');Object.defineProperty(ctx.input,'look',{configurable:true,get(){if(Math.abs(c.yaw-Y)<1e-4&&Math.abs(c.pitch-P)<1e-4){Object.defineProperty(ctx.input,'look',D);return D.value;}return o;}});"
+ },
+ {
+  "name": "lt-ao-rock-base",
+  "x": 2672,
+  "z": 3943,
+  "time": 0.6,
+  "yaw": 0,
+  "pitch": 0.12,
+  "js": "if(ctx.systems.post)ctx.systems.post.debugAO=false;const s=0.0022*(ctx.settings.get('mouseSensitivity')||1),inv=ctx.settings.get('invertY')?-1:1,c=ctx.systems.camera,Y=0,P=0.12,o={dx:(c.yaw-Y)/s,dy:(P-c.pitch)/(s*inv)},D=Object.getOwnPropertyDescriptor(ctx.input,'look');Object.defineProperty(ctx.input,'look',{configurable:true,get(){if(Math.abs(c.yaw-Y)<1e-4&&Math.abs(c.pitch-P)<1e-4){Object.defineProperty(ctx.input,'look',D);return D.value;}return o;}});"
+ },
+ {
+  "name": "lt-perf-high",
+  "x": 0,
+  "z": 0,
+  "time": 0.3,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 3,
+  "js": "setTimeout(()=>console.warn('[perf high] '+document.getElementById('sandwake-debug').textContent.split('\\n')[0]),5000);"
+ },
+ {
+  "name": "lt-perf-medium",
+  "x": 0,
+  "z": 0,
+  "time": 0.3,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 3,
+  "js": "ctx.settings.set('quality','medium');setTimeout(()=>console.warn('[perf medium] '+document.getElementById('sandwake-debug').textContent.split('\\n')[0]),5000);"
+ },
+ {
+  "name": "lt-perf-low",
+  "x": 0,
+  "z": 0,
+  "time": 0.3,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 3,
+  "js": "ctx.settings.set('quality','low');setTimeout(()=>console.warn('[perf low] '+document.getElementById('sandwake-debug').textContent.split('\\n')[0]),5000);"
+ },
+ {
+  "name": "lt-perf-ultra",
+  "x": 0,
+  "z": 0,
+  "time": 0.3,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 3,
+  "js": "ctx.settings.set('quality','ultra');setTimeout(()=>console.warn('[perf ultra] '+document.getElementById('sandwake-debug').textContent.split('\\n')[0]),5000);"
+ },
+ {
+  "name": "lt-low-ridge",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.69,
+  "yaw": 0.35,
+  "pitch": 0.06,
+  "js": "if(ctx.systems.post)ctx.systems.post.debugAO=false;ctx.settings.set('quality','low');const s=0.0022*(ctx.settings.get('mouseSensitivity')||1),inv=ctx.settings.get('invertY')?-1:1,c=ctx.systems.camera,Y=0.35,P=0.06,o={dx:(c.yaw-Y)/s,dy:(P-c.pitch)/(s*inv)},D=Object.getOwnPropertyDescriptor(ctx.input,'look');Object.defineProperty(ctx.input,'look',{configurable:true,get(){if(Math.abs(c.yaw-Y)<1e-4&&Math.abs(c.pitch-P)<1e-4){Object.defineProperty(ctx.input,'look',D);return D.value;}return o;}});",
+  "settle": 2
+ },
+ {
+  "name": "lt-low-acne",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.26,
+  "yaw": 0,
+  "pitch": 0.2,
+  "js": "if(ctx.systems.post)ctx.systems.post.debugAO=false;ctx.settings.set('quality','low');const s=0.0022*(ctx.settings.get('mouseSensitivity')||1),inv=ctx.settings.get('invertY')?-1:1,c=ctx.systems.camera,Y=0,P=0.2,o={dx:(c.yaw-Y)/s,dy:(P-c.pitch)/(s*inv)},D=Object.getOwnPropertyDescriptor(ctx.input,'look');Object.defineProperty(ctx.input,'look',{configurable:true,get(){if(Math.abs(c.yaw-Y)<1e-4&&Math.abs(c.pitch-P)<1e-4){Object.defineProperty(ctx.input,'look',D);return D.value;}return o;}});",
+  "settle": 1
+ }
+]

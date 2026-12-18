@@ -1,0 +1,422 @@
+[
+  {
+    "name": "sand-crest-20m",
+    "x": -1371.928,
+    "z": -1328.02,
+    "time": 0.71,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1363.464,1.7,-1334.68],\"l\":[-1337.876,1,-1343]};"
+  },
+  {
+    "name": "sand-crest-800m",
+    "x": -1344,
+    "z": -1356,
+    "time": 0.705,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1350,70.5,-1350,1],\"l\":[-640.2,62,-1979.4,1]};"
+  },
+  {
+    "name": "sand-ripples-1m5",
+    "x": -1344.196,
+    "z": -1372.052,
+    "time": 0.268,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1339,1.5,-1369.052],\"l\":[-1337.0948,0,-1367.952]};"
+  },
+  {
+    "name": "sand-ripples-golden",
+    "x": -1344.196,
+    "z": -1372.052,
+    "time": 0.72,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1339,1.5,-1369.052],\"l\":[-1336.0948,0,-1369.6840000000002]};"
+  },
+  {
+    "name": "sand-terminator",
+    "x": -1475.9,
+    "z": -1431.928,
+    "time": 0.285,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1468.24,6,-1425.196],\"l\":[-1298.04,-6,-1320]};"
+  },
+  {
+    "name": "sand-terminator-golden",
+    "x": -1475.9,
+    "z": -1431.928,
+    "time": 0.715,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1468.24,6,-1425.196],\"l\":[-1298.04,-6,-1320]};"
+  },
+  {
+    "name": "sand-crest-zoom",
+    "x": -1476.24,
+    "z": -1433.196,
+    "time": 0.285,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1468.24,6,-1425.196],\"l\":[-1393.3,0,-1375],\"f\":9};"
+  },
+  {
+    "name": "sand-far-shadows",
+    "x": -1350,
+    "z": -1350,
+    "time": 0.732,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1350,190,-1350,1],\"l\":[150,20,-1050,1]};"
+  },
+  {
+    "name": "sand-far-shadows-side",
+    "x": -1350,
+    "z": -1350,
+    "time": 0.732,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1350,160,-1350,1],\"l\":[-1150,20,-2850,1]};"
+  },
+  {
+    "name": "sand-camp-shelf",
+    "x": -3,
+    "z": -6,
+    "time": 0.62,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[0,1.7,0],\"l\":[6,0,5]};"
+  },
+  {
+    "name": "sand-camp-shelf-low",
+    "x": -3,
+    "z": -6,
+    "time": 0.7,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[0,1.7,0],\"l\":[12,0,-6]};"
+  },
+  {
+    "name": "sand-cliff-strata",
+    "x": 1246,
+    "z": -4060,
+    "time": 0.42,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[1246,1.7,-4060],\"l\":[1246,52,-4032,1]};"
+  },
+  {
+    "name": "sand-cliff-golden",
+    "x": 1246,
+    "z": -4075,
+    "time": 0.7,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[1215,1.7,-4062],\"l\":[1250,45,-4034,1]};"
+  },
+  {
+    "name": "sand-salt-close",
+    "x": -4083,
+    "z": 375,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-4083,1.6,382],\"l\":[-4080,0,386]};"
+  },
+  {
+    "name": "sand-ember-dusk",
+    "x": 2848,
+    "z": 2991,
+    "time": 0.745,
+    "yaw": 5.5,
+    "pitch": 0.06,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}"
+  },
+  {
+    "name": "sand-oasis-shore",
+    "x": 3900,
+    "z": -3690,
+    "time": 0.6,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[3906,2,-3700],\"l\":[3880,-83,-3700,1]};"
+  },
+  {
+    "name": "sand-oasis-wet",
+    "x": 3905,
+    "z": -3720,
+    "time": 0.6,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[3899,1.7,-3704],\"l\":[3886,-83.2,-3698,1]};"
+  },
+  {
+    "name": "sand-noon-wide",
+    "x": -1350,
+    "z": -1350,
+    "time": 0.5,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1350,72,-1350,1],\"l\":[-1750,40,-950,1]};"
+  },
+  {
+    "name": "sand-terminator-clear",
+    "x": -1475.9,
+    "z": -1431.928,
+    "time": 0.285,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1468.24,6,-1425.196],\"l\":[-1298.04,-6,-1320]};ctx.__sandClear=0.25;"
+  },
+  {
+    "name": "sand-terminator-golden-clear",
+    "x": -1475.9,
+    "z": -1431.928,
+    "time": 0.715,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1468.24,6,-1425.196],\"l\":[-1298.04,-6,-1320]};ctx.__sandClear=0.25;"
+  },
+  {
+    "name": "sand-far-shadows-clear",
+    "x": -1350,
+    "z": -1350,
+    "time": 0.732,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1350,190,-1350,1],\"l\":[150,20,-1050,1]};ctx.__sandClear=0.25;"
+  },
+  {
+    "name": "sand-far-shadows-side-clear",
+    "x": -1350,
+    "z": -1350,
+    "time": 0.732,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1350,160,-1350,1],\"l\":[-1150,20,-2850,1]};ctx.__sandClear=0.25;"
+  },
+  {
+    "name": "sand-crest-800m-clear",
+    "x": -1344,
+    "z": -1356,
+    "time": 0.705,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1350,70.5,-1350,1],\"l\":[-640.2,62,-1979.4,1]};ctx.__sandClear=0.25;"
+  },
+  {
+    "name": "sand-oasis-shore-dbg1",
+    "x": 3900,
+    "z": -3690,
+    "time": 0.6,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[3906,2,-3700],\"l\":[3880,-83,-3700,1]};U.uSwDebug.value=1;"
+  },
+  {
+    "name": "sand-far-shadows-side-clear-dbg4",
+    "x": -1350,
+    "z": -1350,
+    "time": 0.732,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1350,160,-1350,1],\"l\":[-1150,20,-2850,1]};ctx.__sandClear=0.25;U.uSwDebug.value=4;"
+  },
+  {
+    "name": "sand-crest-800m-clear-dbg3",
+    "x": -1344,
+    "z": -1356,
+    "time": 0.705,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1350,70.5,-1350,1],\"l\":[-640.2,62,-1979.4,1]};ctx.__sandClear=0.25;U.uSwDebug.value=3;"
+  },
+  {
+    "name": "sand-caller-dune-shadow",
+    "x": -1344.8,
+    "z": -1409.8,
+    "time": 0.73,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1342.3,2.2,-1403.3],\"l\":[-1344.8,1,-1409.8]};"
+  },
+  {
+    "name": "sand-caller-dune-shadow-wide",
+    "x": -1344.8,
+    "z": -1409.8,
+    "time": 0.73,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1330.8,9,-1383.8],\"l\":[-1364.8,0,-1415.8]};"
+  },
+  {
+    "name": "sand-noon-1m7",
+    "x": -1347,
+    "z": -1369,
+    "time": 0.5,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1339,1.7,-1369],\"l\":[-1333,0,-1366]};"
+  },
+  {
+    "name": "sand-morning-0m5",
+    "x": -1345,
+    "z": -1369,
+    "time": 0.3,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1339,0.5,-1369],\"l\":[-1336.5,0,-1367.5]};"
+  },
+  {
+    "name": "sand-topdown-6m",
+    "x": -1339,
+    "z": -1369,
+    "time": 0.3,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1338.9,6,-1369],\"l\":[-1339,0,-1369]};"
+  },
+  {
+    "name": "sand-topdown-30m-shadow",
+    "x": -1344,
+    "z": -1372,
+    "time": 0.72,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1343.9,30,-1372],\"l\":[-1344,0,-1372]};"
+  },
+  {
+    "name": "sand-topdown-200m-shadow",
+    "x": -1344,
+    "z": -1372,
+    "time": 0.72,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1343.9,200,-1372],\"l\":[-1344,0,-1372]};"
+  },
+  {
+    "name": "sand-camp-topdown-16m",
+    "x": -3,
+    "z": -6,
+    "time": 0.62,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[6.1,16,5],\"l\":[6,0,5]};"
+  },
+  {
+    "name": "sand-streamers",
+    "x": -1371.928,
+    "z": -1328.02,
+    "time": 0.71,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1363.464,1.7,-1334.68],\"l\":[-1337.876,1,-1343]};ctx.__sandWind=0.85;"
+  },
+  {
+    "name": "sand-streamers-backlit",
+    "x": -1475.9,
+    "z": -1431.928,
+    "time": 0.715,
+    "yaw": 0,
+    "pitch": 0,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandCam={\"e\":[-1468.24,6,-1425.196],\"l\":[-1298.04,-6,-1320]};ctx.__sandClear=0.25;ctx.__sandWind=0.85;"
+  },
+  {
+    "name": "sand-ember-dusk-clear",
+    "x": 2848,
+    "z": 2991,
+    "time": 0.745,
+    "yaw": 5.5,
+    "pitch": 0.06,
+    "settle": 4.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.__sandClear=0.25;"
+  },
+  {
+    "name": "sand-perf-medium-dunes",
+    "x": -1350,
+    "z": -1350,
+    "time": 0.71,
+    "yaw": 0.6,
+    "pitch": 0.12,
+    "settle": 10.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}const NAME='sand-perf-medium-dunes';const Q='medium';if(ctx.settings.get('quality')!==Q)ctx.settings.set('quality',Q);const gl=ctx.renderer.getContext();const ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');if(!ext)console.warn('[sand-perf] no GPU timer query');else{const R=ctx.renderer;const orig=R.render;const pending=[];const frames=new Map();let fid=0;let live=true;const tick=()=>{fid++;if(live)requestAnimationFrame(tick);};requestAnimationFrame(tick);R.render=function(s,c){const q=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,q);orig.call(R,s,c);gl.endQuery(ext.TIME_ELAPSED_EXT);pending.push([q,fid]);};const poll=()=>{while(pending.length){const[q,f]=pending[0];if(!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))break;pending.shift();const ns=gl.getQueryParameter(q,gl.QUERY_RESULT);gl.deleteQuery(q);frames.set(f,(frames.get(f)||0)+ns/1e6);}};const stat=()=>{const v=[...frames.values()].sort((a,b)=>a-b);frames.clear();if(!v.length)return 'n/a';return 'p10 '+v[Math.floor(v.length*0.1)].toFixed(2)+' ms median '+v[v.length>>1].toFixed(2)+' ms ('+v.length+' frames)';};const iv=setInterval(poll,30);const terrain=ctx.scene.getObjectByName('terrain');let withT='';setTimeout(()=>{poll();frames.clear();},2500);setTimeout(()=>{poll();withT=stat();terrain.visible=false;},7000);setTimeout(()=>{poll();frames.clear();},7600);setTimeout(()=>{poll();const noT=stat();terrain.visible=true;clearInterval(iv);R.render=orig;live=false;const fs=ctx.systems.world.terrain.farShadow;const st=fs&&fs.stats?JSON.stringify(fs.stats(),(k,v)=>typeof v==='number'?Math.round(v*1000)/1000:v):'';console.warn('[sand-perf] '+NAME+' quality '+ctx.quality.name+': GPU frame with terrain '+withT+'; without terrain '+noT+'; far shadow '+st);},12000);}"
+  },
+  {
+    "name": "sand-perf-medium-erg",
+    "x": -1350,
+    "z": -1350,
+    "time": 0.705,
+    "yaw": 2.6,
+    "pitch": 0.02,
+    "settle": 10.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}const NAME='sand-perf-medium-erg';const Q='medium';if(ctx.settings.get('quality')!==Q)ctx.settings.set('quality',Q);const gl=ctx.renderer.getContext();const ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');if(!ext)console.warn('[sand-perf] no GPU timer query');else{const R=ctx.renderer;const orig=R.render;const pending=[];const frames=new Map();let fid=0;let live=true;const tick=()=>{fid++;if(live)requestAnimationFrame(tick);};requestAnimationFrame(tick);R.render=function(s,c){const q=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,q);orig.call(R,s,c);gl.endQuery(ext.TIME_ELAPSED_EXT);pending.push([q,fid]);};const poll=()=>{while(pending.length){const[q,f]=pending[0];if(!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))break;pending.shift();const ns=gl.getQueryParameter(q,gl.QUERY_RESULT);gl.deleteQuery(q);frames.set(f,(frames.get(f)||0)+ns/1e6);}};const stat=()=>{const v=[...frames.values()].sort((a,b)=>a-b);frames.clear();if(!v.length)return 'n/a';return 'p10 '+v[Math.floor(v.length*0.1)].toFixed(2)+' ms median '+v[v.length>>1].toFixed(2)+' ms ('+v.length+' frames)';};const iv=setInterval(poll,30);const terrain=ctx.scene.getObjectByName('terrain');let withT='';setTimeout(()=>{poll();frames.clear();},2500);setTimeout(()=>{poll();withT=stat();terrain.visible=false;},7000);setTimeout(()=>{poll();frames.clear();},7600);setTimeout(()=>{poll();const noT=stat();terrain.visible=true;clearInterval(iv);R.render=orig;live=false;const fs=ctx.systems.world.terrain.farShadow;const st=fs&&fs.stats?JSON.stringify(fs.stats(),(k,v)=>typeof v==='number'?Math.round(v*1000)/1000:v):'';console.warn('[sand-perf] '+NAME+' quality '+ctx.quality.name+': GPU frame with terrain '+withT+'; without terrain '+noT+'; far shadow '+st);},12000);}"
+  },
+  {
+    "name": "sand-perf-medium-camp",
+    "x": 0,
+    "z": 0,
+    "time": 0.5,
+    "yaw": 2.2,
+    "pitch": 0.18,
+    "settle": 10.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}const NAME='sand-perf-medium-camp';const Q='medium';if(ctx.settings.get('quality')!==Q)ctx.settings.set('quality',Q);const gl=ctx.renderer.getContext();const ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');if(!ext)console.warn('[sand-perf] no GPU timer query');else{const R=ctx.renderer;const orig=R.render;const pending=[];const frames=new Map();let fid=0;let live=true;const tick=()=>{fid++;if(live)requestAnimationFrame(tick);};requestAnimationFrame(tick);R.render=function(s,c){const q=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,q);orig.call(R,s,c);gl.endQuery(ext.TIME_ELAPSED_EXT);pending.push([q,fid]);};const poll=()=>{while(pending.length){const[q,f]=pending[0];if(!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))break;pending.shift();const ns=gl.getQueryParameter(q,gl.QUERY_RESULT);gl.deleteQuery(q);frames.set(f,(frames.get(f)||0)+ns/1e6);}};const stat=()=>{const v=[...frames.values()].sort((a,b)=>a-b);frames.clear();if(!v.length)return 'n/a';return 'p10 '+v[Math.floor(v.length*0.1)].toFixed(2)+' ms median '+v[v.length>>1].toFixed(2)+' ms ('+v.length+' frames)';};const iv=setInterval(poll,30);const terrain=ctx.scene.getObjectByName('terrain');let withT='';setTimeout(()=>{poll();frames.clear();},2500);setTimeout(()=>{poll();withT=stat();terrain.visible=false;},7000);setTimeout(()=>{poll();frames.clear();},7600);setTimeout(()=>{poll();const noT=stat();terrain.visible=true;clearInterval(iv);R.render=orig;live=false;const fs=ctx.systems.world.terrain.farShadow;const st=fs&&fs.stats?JSON.stringify(fs.stats(),(k,v)=>typeof v==='number'?Math.round(v*1000)/1000:v):'';console.warn('[sand-perf] '+NAME+' quality '+ctx.quality.name+': GPU frame with terrain '+withT+'; without terrain '+noT+'; far shadow '+st);},12000);}"
+  },
+  {
+    "name": "sand-perf-high-dunes",
+    "x": -1350,
+    "z": -1350,
+    "time": 0.71,
+    "yaw": 0.6,
+    "pitch": 0.12,
+    "settle": 10.5,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}const NAME='sand-perf-high-dunes';const Q='high';if(ctx.settings.get('quality')!==Q)ctx.settings.set('quality',Q);const gl=ctx.renderer.getContext();const ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');if(!ext)console.warn('[sand-perf] no GPU timer query');else{const R=ctx.renderer;const orig=R.render;const pending=[];const frames=new Map();let fid=0;let live=true;const tick=()=>{fid++;if(live)requestAnimationFrame(tick);};requestAnimationFrame(tick);R.render=function(s,c){const q=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,q);orig.call(R,s,c);gl.endQuery(ext.TIME_ELAPSED_EXT);pending.push([q,fid]);};const poll=()=>{while(pending.length){const[q,f]=pending[0];if(!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))break;pending.shift();const ns=gl.getQueryParameter(q,gl.QUERY_RESULT);gl.deleteQuery(q);frames.set(f,(frames.get(f)||0)+ns/1e6);}};const stat=()=>{const v=[...frames.values()].sort((a,b)=>a-b);frames.clear();if(!v.length)return 'n/a';return 'p10 '+v[Math.floor(v.length*0.1)].toFixed(2)+' ms median '+v[v.length>>1].toFixed(2)+' ms ('+v.length+' frames)';};const iv=setInterval(poll,30);const terrain=ctx.scene.getObjectByName('terrain');let withT='';setTimeout(()=>{poll();frames.clear();},2500);setTimeout(()=>{poll();withT=stat();terrain.visible=false;},7000);setTimeout(()=>{poll();frames.clear();},7600);setTimeout(()=>{poll();const noT=stat();terrain.visible=true;clearInterval(iv);R.render=orig;live=false;const fs=ctx.systems.world.terrain.farShadow;const st=fs&&fs.stats?JSON.stringify(fs.stats(),(k,v)=>typeof v==='number'?Math.round(v*1000)/1000:v):'';console.warn('[sand-perf] '+NAME+' quality '+ctx.quality.name+': GPU frame with terrain '+withT+'; without terrain '+noT+'; far shadow '+st);},12000);}"
+  },
+  {
+    "name": "sand-perf-restore",
+    "x": 0,
+    "z": 0,
+    "time": 0.5,
+    "yaw": 2.2,
+    "pitch": 0.18,
+    "settle": 0,
+    "js": "const U=ctx.systems.world.terrain.material.uniforms;if(U.uSwDebug)U.uSwDebug.value=0;ctx.__sandClear=null;ctx.__sandWind=null;ctx.__sandCam=null;const cs=ctx.systems.camera;if(!cs.__sandOrig){ctx.__sandFov0=ctx.camera.fov;cs.__sandOrig=cs.update;cs.update=function(dt,t){cs.__sandOrig(dt,t);const o=ctx.__sandCam;if(o){const H=ctx.world.heightAt;const ey=o.e[3]?o.e[1]:H(o.e[0],o.e[2])+o.e[1];const ly=o.l[3]?o.l[1]:H(o.l[0],o.l[2])+o.l[1];ctx.camera.position.set(o.e[0],ey,o.e[2]);ctx.camera.lookAt(o.l[0],ly,o.l[2]);ctx.camera.fov=o.f||ctx.__sandFov0;ctx.camera.updateProjectionMatrix();}};}const T=ctx.systems.world.terrain;if(!T.__sandClr){const o=T.update;T.update=function(dt,t){if(ctx.__sandWind!=null)ctx.world.wind.strength=ctx.__sandWind;o.call(T,dt,t);if(ctx.__sandClear){const g=ctx.scene.getObjectByName('terrain');for(const m of g.children){const sh=m.material.userData.shader;if(sh&&sh.uniforms.swFogParams){sh.uniforms.swFogParams.value.x*=ctx.__sandClear;break;}}}};T.__sandClr=1;}ctx.settings.set('quality','high');"
+  }
+]

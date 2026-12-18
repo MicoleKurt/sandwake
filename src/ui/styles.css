@@ -1,0 +1,1234 @@
+/* SANDWAKE interface: title, HUD, pause and settings (WP3 spec 5 and 6).
+   Hairlines, tracked small capitals, one accent (the Waker's seam teal). No panels during
+   play: legibility over bright sand comes from a three-layer text shadow (tight dark edge,
+   soft drop, wide halo) plus feathered radial under-glows, never boxes. Only opacity,
+   transform and stroke-dashoffset animate. Web-safe font stacks only. */
+
+:root {
+  --ink: #f3ead8;
+  --ink-dim: rgba(243, 234, 216, 0.8);
+  --line: rgba(243, 234, 216, 0.42);
+  --under: rgba(14, 10, 7, 0.45);
+  /* Feathered under-glow behind HUD text: a soft dark pool, no edges. */
+  --glow: radial-gradient(closest-side, rgba(14, 10, 7, 0.32), rgba(14, 10, 7, 0.19) 40%, rgba(14, 10, 7, 0.06) 75%, rgba(14, 10, 7, 0));
+  --sand: #d9b77e;
+  --teal: #58d6c4;
+  --ember: #d8744a;
+  --sash: #a8322a;
+  --shade: #0e0a07;
+  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', 'URW Palladio L', P052, Georgia, serif;
+  --sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif;
+  --m: clamp(16px, 2.6vh, 34px);
+  --shadow: 0 0 1px rgba(14, 10, 7, 0.9), 0 1px 3px rgba(14, 10, 7, 0.75), 0 0 18px rgba(14, 10, 7, 0.5);
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--shade);
+  color: var(--ink);
+  font: 400 14px/1.4 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.label {
+  font: 500 12px/1.3 var(--sans);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+#ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+/* ---------------------------------------------------------------- HUD */
+
+#hud {
+  --hud-scale: 1;
+  position: fixed;
+  inset: 0;
+  color: var(--ink);
+  font: 500 13px/1.3 var(--sans);
+  text-shadow: var(--shadow);
+  font-variant-numeric: tabular-nums;
+  transition: opacity 0.25s linear, visibility 0s linear 0s;
+}
+
+#ui:not([data-mode='foot']):not([data-mode='riding']):not([data-mode='mounting']) #hud {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s linear, visibility 0s linear 0.2s;
+}
+
+#ui[data-photo] #hud > *:not(#hud-photo-hint) {
+  opacity: 0 !important;
+  transition: opacity 0.25s linear;
+}
+
+.hud-group {
+  transition: opacity 0.2s linear;
+}
+
+.hud-group.idle {
+  opacity: 0.25;
+  transition-duration: 1.5s;
+}
+
+#hud.hide-nav .hud-nav {
+  opacity: 0;
+  transition-duration: 0.4s;
+}
+
+/* Compass strip */
+#hud-compass {
+  position: absolute;
+  top: var(--m);
+  left: 50%;
+  transform: translateX(-50%) scale(var(--hud-scale));
+  transform-origin: 50% 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+}
+
+#hud-compass canvas {
+  display: block;
+}
+
+/* Beacon tally */
+#hud-objective {
+  position: absolute;
+  top: calc(var(--m) + 4px);
+  left: var(--m);
+  transform: scale(var(--hud-scale));
+  transform-origin: 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#hud-objective .label {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.26em;
+}
+
+#hud-objective .diamonds {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 2px;
+}
+
+.dia {
+  display: block;
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  box-sizing: border-box;
+  filter: drop-shadow(0 0 1px rgba(14, 10, 7, 0.9)) drop-shadow(0 1px 2px rgba(14, 10, 7, 0.6));
+}
+
+.dia.lit {
+  background: var(--ink);
+}
+
+.dia.known {
+  border: 1.5px solid var(--ink);
+}
+
+.dia.unknown {
+  width: 4px;
+  height: 4px;
+  margin: 2px;
+  background: var(--ink-dim);
+}
+
+.dia.none {
+  display: none;
+}
+
+/* Minimap slot (the map package mounts its canvas inside) */
+#hud-minimap {
+  position: absolute;
+  top: var(--m);
+  right: var(--m);
+  width: 176px;
+  height: 176px;
+  transform: scale(var(--hud-scale));
+  transform-origin: 100% 0;
+}
+
+#hud-minimap.off {
+  display: none;
+}
+
+#minimap-slot {
+  position: absolute;
+  inset: 0;
+}
+
+/* Until the map package mounts its canvas: a 1 px ring and a north tick (spec 5.2). */
+#hud-minimap::before,
+#hud-minimap::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+}
+
+#hud-minimap::before {
+  inset: 4px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(14, 10, 7, 0.25), inset 0 0 0 1px rgba(14, 10, 7, 0.25);
+}
+
+#hud-minimap::after {
+  left: calc(50% - 0.5px);
+  top: 0;
+  width: 1px;
+  height: 10px;
+  background: var(--ember);
+  box-shadow: 0 0 2px rgba(14, 10, 7, 0.8);
+}
+
+#hud-minimap:has(#minimap-slot > *)::before,
+#hud-minimap:has(#minimap-slot > *)::after {
+  display: none;
+}
+
+/* Vigor arch */
+#hud-gauge {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--m) + 8px);
+  width: 200px;
+  height: 120px;
+  overflow: visible;
+  transform: translateX(-50%) scale(var(--hud-scale));
+  transform-origin: 50% 100%;
+  opacity: 0;
+  transition: opacity 0.4s linear;
+  filter: drop-shadow(0 0 1px rgba(14, 10, 7, 0.7)) drop-shadow(0 1px 3px rgba(14, 10, 7, 0.55));
+}
+
+#hud-gauge.on {
+  opacity: 1;
+}
+
+#hud-gauge path {
+  fill: none;
+}
+
+#hud-gauge .under {
+  stroke: var(--under);
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+
+#hud-gauge .track {
+  stroke: var(--line);
+  stroke-width: 2;
+}
+
+/* Low vigor: the empty part of the arch turns to dashes, the fill to ember. */
+#hud-gauge.low .track {
+  stroke: var(--ink-dim);
+  stroke-dasharray: 1.2 1.6;
+}
+
+#hud-gauge .fill {
+  stroke: var(--teal);
+  stroke-width: 3;
+  stroke-linecap: round;
+  transition: stroke 0.3s linear;
+}
+
+#hud-gauge.low .fill {
+  stroke: var(--ember);
+  stroke-width: 4;
+}
+
+#hud-gauge.surge .fill {
+  filter: drop-shadow(0 0 6px var(--teal));
+  animation: pulse 0.833s ease-in-out infinite alternate;
+}
+
+#hud-gauge.flash .fill {
+  animation: flash 0.3s linear;
+}
+
+#hud-gauge .notch {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+#hud-gauge text {
+  paint-order: stroke;
+  stroke: rgba(14, 10, 7, 0.55);
+  stroke-linejoin: round;
+}
+
+#hud-gauge .speed {
+  fill: var(--ink);
+  font: 400 32px var(--sans);
+  letter-spacing: 0.02em;
+  stroke-width: 3px;
+}
+
+#hud-gauge .unit {
+  fill: var(--ink);
+  font: 600 10px var(--sans);
+  letter-spacing: 0.3em;
+  stroke-width: 2.5px;
+}
+
+@keyframes pulse {
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes flash {
+  0%,
+  60% {
+    stroke: var(--ink);
+  }
+}
+
+/* Stamina ring */
+#hud-stamina {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--m) + 28px);
+  width: 40px;
+  height: 40px;
+  transform: translateX(-50%) scale(var(--hud-scale));
+  transform-origin: 50% 100%;
+  opacity: 0;
+  transition: opacity 0.15s linear;
+  filter: drop-shadow(0 0 1px rgba(14, 10, 7, 0.7)) drop-shadow(0 1px 2px rgba(14, 10, 7, 0.55));
+}
+
+#hud-stamina.on {
+  opacity: 1;
+}
+
+#hud-stamina circle {
+  fill: none;
+}
+
+#hud-stamina .under {
+  stroke: var(--under);
+  stroke-width: 6;
+}
+
+#hud-stamina .track {
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+
+#hud-stamina .fill {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+#hud-stamina.low .fill {
+  stroke: var(--ember);
+}
+
+/* Context prompt */
+#hud-prompt {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--m) + 148px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 56px;
+  white-space: nowrap;
+  background: var(--glow);
+  transform: translateX(-50%) scale(var(--hud-scale));
+  transform-origin: 50% 100%;
+  opacity: 0;
+  transition: opacity 0.12s linear;
+}
+
+#hud-prompt.on {
+  opacity: 1;
+}
+
+#hud-prompt .keys {
+  position: relative;
+  display: flex;
+  gap: 4px;
+}
+
+#hud-prompt kbd {
+  box-sizing: border-box;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ink);
+  border-radius: 5px;
+  font: 600 13px/1 var(--sans);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(14, 10, 7, 0.55), 0 0 0 1px rgba(14, 10, 7, 0.35);
+  background: rgba(14, 10, 7, 0.5);
+}
+
+#hud-prompt kbd.wide {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+#hud-prompt .ptext {
+  font: 600 16px/1 var(--sans);
+  letter-spacing: 0.06em;
+}
+
+#hud-prompt.nokey .ptext {
+  font-size: 14px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+#hud-prompt .hold {
+  position: absolute;
+  left: -7px;
+  filter: drop-shadow(0 0 1px rgba(14, 10, 7, 0.8));
+  top: -7px;
+  width: 40px;
+  height: 40px;
+  opacity: 0;
+  transition: opacity 0.12s linear;
+}
+
+#hud-prompt .hold.on {
+  opacity: 1;
+}
+
+#hud-prompt .hold circle {
+  fill: none;
+  stroke: var(--teal);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* Toast */
+#hud-toast {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--m) + 52px + 6px);
+  transform: translateX(-50%);
+  max-width: 70vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 600 15px/1.3 var(--sans);
+  letter-spacing: 0.05em;
+  padding: 34px 110px;
+  background: var(--glow);
+  opacity: 0;
+  transition: opacity 0.3s linear;
+}
+
+#hud-toast::before,
+#hud-toast::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  height: 1px;
+  background: var(--ink-dim);
+  box-shadow: 0 0 2px rgba(14, 10, 7, 0.8);
+}
+
+#hud-toast::before {
+  left: 90px;
+}
+
+#hud-toast::after {
+  right: 90px;
+}
+
+#hud-toast.on {
+  opacity: 1;
+}
+
+/* Region and beacon title cards */
+#hud-card {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 30%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 34px 0;
+  /* Feathered pool under title and subtitle; fades out well before the screen edges. */
+  background: radial-gradient(ellipse 38% 50% at 50% 50%, rgba(14, 10, 7, 0.42), rgba(14, 10, 7, 0.26) 45%, rgba(14, 10, 7, 0.08) 78%, rgba(14, 10, 7, 0));
+  opacity: 0;
+}
+
+#hud-card .card-title {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  font: 400 clamp(26px, 3.4vw, 44px) / 1.1 var(--serif);
+  text-transform: uppercase;
+  letter-spacing: 0.32em;
+  margin-right: -0.32em;
+  text-shadow: 0 0 1px rgba(14, 10, 7, 0.9), 0 1px 3px rgba(14, 10, 7, 0.7), 0 0 24px rgba(14, 10, 7, 0.55);
+}
+
+#hud-card .card-title::before,
+#hud-card .card-title::after {
+  content: '';
+  width: 120px;
+  height: 1px;
+  background: var(--ink-dim);
+  box-shadow: 0 0 2px rgba(14, 10, 7, 0.8);
+}
+
+#hud-card .card-label {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-shadow: var(--shadow);
+  letter-spacing: 0.34em;
+}
+
+#hud-card.beacon .card-label {
+  color: var(--teal);
+  opacity: 1;
+}
+
+#hud-card.in {
+  animation: card-in 1.2s var(--ease) forwards;
+}
+
+#hud-card.in .card-title {
+  animation: card-track 1.2s var(--ease) both;
+}
+
+#hud-card.out {
+  opacity: 1;
+  animation: card-out 1.4s ease-in forwards;
+}
+
+#hud-card.out.quick {
+  animation-duration: 0.5s;
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes card-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes card-track {
+  from {
+    letter-spacing: 0.5em;
+  }
+  to {
+    letter-spacing: 0.32em;
+  }
+}
+
+/* Player-music credit */
+#hud-credit {
+  position: absolute;
+  left: var(--m);
+  bottom: var(--m);
+  max-width: 46vw;
+  font-size: 12px;
+  color: var(--ink-dim);
+  opacity: 0;
+  transition: opacity 0.6s linear;
+}
+
+#hud-credit.on {
+  opacity: 1;
+}
+
+#hud-photo-hint {
+  position: absolute;
+  left: 50%;
+  bottom: var(--m);
+  transform: translateX(-50%);
+  font: 500 11px var(--sans);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  opacity: 0;
+  transition: opacity 0.4s linear;
+}
+
+#hud-photo-hint.on {
+  opacity: 0.85;
+}
+
+/* ---------------------------------------------------------------- Title */
+
+#title {
+  position: fixed;
+  inset: 0;
+  pointer-events: auto;
+  user-select: none;
+}
+
+#title[hidden] {
+  display: none;
+}
+
+#title::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  /* Spec 6.5 scrim: a light veil for the logo, clear through the middle, at most 0.45 at
+     the bottom, so the lit foreground sand and its long shadows stay alive. The menu's own
+     feathered backdrop (below) carries the >= 0.62 contrast, only where the labels are. */
+  background: linear-gradient(180deg, rgba(14, 10, 7, 0.25) 0%, rgba(14, 10, 7, 0) 30%, rgba(14, 10, 7, 0) 62%, rgba(14, 10, 7, 0.45) 100%);
+}
+
+#title::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--shade);
+  opacity: 1;
+  transition: opacity 2.4s ease-out;
+}
+
+#title.ready::after {
+  opacity: 0;
+}
+
+#title.no-veil::after {
+  transition: none;
+}
+
+#title .brand {
+  position: absolute;
+  top: 22vh;
+  left: 50%;
+  width: min(72vw, 1100px);
+  transform: translateX(-50%);
+  text-align: center;
+  z-index: 1;
+}
+
+.logo {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35)) drop-shadow(0 0 30px rgba(14, 10, 7, 0.35));
+}
+
+.logo .word {
+  font-family: var(--serif);
+}
+
+.logo .wake {
+  animation: draw 2.4s var(--ease) 0.8s forwards;
+}
+
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+#title .tagline {
+  width: fit-content;
+  margin: calc(-5.2% - 32px) auto 0;
+  /* Right padding is short by one letter-space so the tracked text stays optically centred. */
+  padding: 32px calc(170px - 0.6em) 32px 170px;
+  background: radial-gradient(closest-side, rgba(14, 10, 7, 0.34), rgba(14, 10, 7, 0.2) 40%, rgba(14, 10, 7, 0.07) 75%, rgba(14, 10, 7, 0));
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.6em;
+  text-shadow: 0 0 1px rgba(14, 10, 7, 0.95), 0 1px 3px rgba(14, 10, 7, 0.8), 0 0 14px rgba(14, 10, 7, 0.6);
+}
+
+#title .tagline span {
+  color: var(--teal);
+  margin: 0 0.3em;
+}
+
+/* Menu in the lower-left third, so the crest and the long shadows in the centre stay clear.
+   Its feathered backdrop (spec 6.5) is a wide soft pool, densest (>= 0.62) under the labels
+   and fading out over a long distance, so it never reads as a shape. */
+#title nav {
+  position: absolute;
+  top: calc(54vh - 40px);
+  left: calc(8vw - 150px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 110px 170px 110px 150px;
+  background: radial-gradient(closest-side, rgba(14, 10, 7, 0.66), rgba(14, 10, 7, 0.62) 42%, rgba(14, 10, 7, 0.34) 68%, rgba(14, 10, 7, 0.1) 88%, rgba(14, 10, 7, 0));
+  z-index: 1;
+}
+
+#title nav button,
+#pause .side nav button {
+  position: relative;
+  display: block;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: var(--ink-dim);
+  font: 500 15px/44px var(--sans);
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  text-shadow: var(--shadow);
+  transition: color 0.18s linear;
+}
+
+#title nav button {
+  margin-right: -0.26em;
+}
+
+#title nav button::after,
+#pause .side nav button::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  right: calc(14px + 0.26em);
+  bottom: 9px;
+  height: 1px;
+  background: var(--ink);
+  transform: scaleX(0);
+  transition: transform 0.18s var(--ease);
+}
+
+#title nav button:hover,
+#title nav button:focus-visible,
+#pause .side nav button:hover,
+#pause .side nav button:focus-visible {
+  color: var(--ink);
+}
+
+#title nav button:hover::after,
+#title nav button:focus-visible::after,
+#pause .side nav button:hover::after,
+#pause .side nav button:focus-visible::after {
+  transform: scaleX(1);
+}
+
+#title nav button:focus-visible,
+#pause .side nav button:focus-visible {
+  outline: none;
+}
+
+#title nav button[disabled] {
+  opacity: 0.35;
+  cursor: default;
+}
+
+#title nav button[hidden],
+#title nav .status[hidden] {
+  display: none;
+}
+
+#title .status {
+  margin: 0 0 10px;
+  animation: breathe 2.4s ease-in-out infinite alternate;
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+#title .foot-note {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--m);
+  margin: 0;
+  text-align: center;
+  font-size: 10px;
+  color: rgba(243, 234, 216, 0.72);
+  text-shadow: var(--shadow);
+  z-index: 1;
+}
+
+.confirm {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.confirm p {
+  margin: 0 0 4px;
+  font: 400 17px/1.4 var(--serif);
+  color: var(--ink);
+  text-shadow: var(--shadow);
+}
+
+.confirm .row {
+  display: flex;
+  gap: 12px;
+}
+
+.confirm button {
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: rgba(14, 10, 7, 0.35);
+  color: var(--ink);
+  cursor: pointer;
+  font: 500 12px var(--sans);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+.confirm button:hover,
+.confirm button:focus-visible {
+  border-color: var(--ink);
+}
+
+/* The safe choice reads as selected even when the confirm was opened with the mouse. */
+.confirm button.is-default {
+  border-color: var(--ink);
+  background: rgba(243, 234, 216, 0.14);
+  box-shadow: inset 0 -2px 0 var(--teal);
+}
+
+.confirm button.danger,
+#title nav .confirm button.danger {
+  color: var(--ember);
+}
+
+#title nav .confirm button.is-default {
+  color: var(--ink);
+}
+
+.nogl {
+  max-width: 28em;
+  text-align: center;
+  font: 400 17px/1.5 var(--serif);
+}
+
+/* ---------------------------------------------------------------- Pause and settings */
+
+#pause {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(240px, 30vw) minmax(0, 560px);
+  align-items: start;
+  gap: 4vw;
+  padding: 11vh 6vw 6vh;
+  box-sizing: border-box;
+  background: rgba(14, 10, 7, 0.72);
+  pointer-events: auto;
+  overflow: hidden;
+}
+
+#ui:not([data-reduced]) #pause {
+  -webkit-backdrop-filter: blur(6px) saturate(0.8);
+  backdrop-filter: blur(6px) saturate(0.8);
+}
+
+#pause[hidden] {
+  display: none;
+}
+
+#pause[data-context='title'] {
+  background: rgba(14, 10, 7, 0.78);
+}
+
+#pause .side {
+  justify-self: end;
+  text-align: right;
+}
+
+#pause h2 {
+  margin: 0 0 22px;
+  font: 400 44px/1 var(--serif);
+  letter-spacing: 0.04em;
+}
+
+#pause .side nav {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  border-right: 1px solid var(--line);
+  padding-right: 18px;
+}
+
+#pause .lock-note {
+  margin-top: 16px;
+  color: var(--teal);
+}
+
+#pause .panel {
+  max-height: 76vh;
+  padding-bottom: 32px;
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(180deg, #000 calc(100% - 48px), transparent);
+  overflow-y: auto;
+  padding-right: 12px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+#pause .panel[hidden] {
+  display: none;
+}
+
+#pause .panel h3 {
+  margin: 4px 0 18px;
+  font: 400 24px/1.1 var(--serif);
+  letter-spacing: 0.04em;
+}
+
+#pause .panel p {
+  max-width: 34em;
+  margin: 0 0 12px;
+  color: var(--ink-dim);
+  line-height: 1.6;
+}
+
+#pause .panel section {
+  margin: 0 0 18px;
+}
+
+#pause .panel h4 {
+  margin: 0 0 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+  color: var(--teal);
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 11em 1fr 3.6em;
+  align-items: center;
+  gap: 14px;
+  min-height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.field > label,
+.field legend {
+  color: var(--ink);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+
+.field.radio {
+  display: grid;
+  grid-template-columns: 11em 1fr;
+}
+
+.field.radio legend {
+  float: left;
+  padding: 0;
+}
+
+.field.check,
+.field.action {
+  grid-template-columns: 11em auto 1fr;
+}
+
+.field output {
+  text-align: right;
+  color: var(--ink-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.seg label {
+  position: relative;
+  cursor: pointer;
+}
+
+.seg input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.seg span {
+  display: block;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--ink-dim);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.seg input:checked + span {
+  color: var(--shade);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.seg input:focus-visible + span {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.seg input:disabled + span {
+  opacity: 0.35;
+}
+
+input[type='range'] {
+  --p: 50%;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type='range']::-webkit-slider-runnable-track {
+  height: 2px;
+  background: linear-gradient(90deg, var(--ink) var(--p), var(--line) var(--p));
+}
+
+input[type='range']::-moz-range-track {
+  height: 2px;
+  background: var(--line);
+}
+
+input[type='range']::-moz-range-progress {
+  height: 2px;
+  background: var(--ink);
+}
+
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 10px;
+  height: 10px;
+  margin-top: -4px;
+  background: var(--ink);
+  transform: rotate(45deg);
+  border: 0;
+}
+
+input[type='range']::-moz-range-thumb {
+  width: 9px;
+  height: 9px;
+  background: var(--ink);
+  border: 0;
+  border-radius: 0;
+  transform: rotate(45deg);
+}
+
+input.toggle {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  width: 38px;
+  height: 20px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+input.toggle::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ink-dim);
+  transition: transform 0.15s var(--ease), background 0.15s;
+}
+
+input.toggle:checked {
+  border-color: var(--teal);
+  background: rgba(88, 214, 196, 0.18);
+}
+
+input.toggle:checked::after {
+  transform: translateX(18px);
+  background: var(--ink);
+}
+
+button.ghost {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: none;
+  cursor: pointer;
+  color: var(--ink);
+  font: 500 12px var(--sans);
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+
+button.ghost:hover,
+button.ghost:focus-visible {
+  border-color: var(--ink);
+}
+
+button.ghost:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+button.ghost.small {
+  justify-self: start;
+}
+
+.field .file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: 0.08em;
+  text-transform: none;
+}
+
+.field.action .confirm {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.field.action .confirm p {
+  font-size: 14px;
+  margin: 0 8px 0 0;
+}
+
+#pause .music-credit {
+  grid-column: 1 / -1;
+  justify-self: center;
+  align-self: end;
+  letter-spacing: 0.12em;
+  text-transform: none;
+}
+
+#pause .music-credit[hidden] {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- Fade */
+
+#fade {
+  position: fixed;
+  inset: 0;
+  background: var(--shade);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 1.2s ease-out;
+  z-index: 20;
+}
+
+#fade.on {
+  opacity: 1;
+  transition: opacity 0.6s ease-in;
+}
+
+/* ---------------------------------------------------------------- Reduced motion */
+
+#ui[data-reduced] *,
+#ui[data-reduced] *::before,
+#ui[data-reduced] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  transition-duration: 0.15s !important;
+}
+
+#ui[data-reduced] #fade,
+#ui[data-reduced] #title::after {
+  transition-duration: 0.15s !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.15s !important;
+  }
+}

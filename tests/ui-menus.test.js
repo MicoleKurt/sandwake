@@ -48,3 +48,12 @@ describe('menu helpers', () => {
     expect(eye.y).toBe(c.y + 26);
   });
 });
+
+describe('credits', () => {
+  it('keeps the acknowledgement line exactly', async () => {
+    const { CREDITS_HTML } = await import('../src/ui/menus.js');
+    const ack = "Inspired by classic desert science fiction, including Frank Herbert's Dune. Sandwake is an original work and is not affiliated with or endorsed by the Dune franchise.";
+    expect(CREDITS_HTML.some(([tag, txt]) => tag === 'p' && txt === ack)).toBe(true);
+    expect(CREDITS_HTML[0]).toEqual(['h3', 'Credits']);
+  });
+});

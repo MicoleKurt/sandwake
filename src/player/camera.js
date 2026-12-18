@@ -3,16 +3,15 @@
  *
  * Modes:
  * - 'foot': spring arm behind the player with pointer-lock orbit and terrain collision.
- * - 'ride': heavy chase camera on the Waker (spec wp1-waker 8.1, values revised after the
- *   art review, docs/notes/worm-sim.md): 28-34 m behind the saddle, 18-14 degrees elevation
- *   (high enough to see the saddle over the sails), offset 6 m to the outside of the turn,
- *   looking ~32 m ahead of the saddle so the head and the leading curve sit in the frame
- *   and the rider reads at ~35-40 px on a 900 px frame; FOV 62 at cruise to 76 at surge.
- *   The mouse wheel zooms out to the old 40-55 m framing. Mount/exit blends swing up
- *   through a 14 m arc. Critically damped heading follow (wn 2.4), position springs
+ * - 'ride': heavy chase camera on the Waker (spec wp1-waker 8.1, rough values for the
+ *   420 m animal, docs/specs/waker-scale.md; track (b) refines them and adds the saddle
+ *   view): 64-74 m behind the saddle, 24-21 degrees elevation (26-30 m above it), offset
+ *   12 m to the outside of the turn, looking ~70 m ahead of the saddle toward the head;
+ *   FOV about 62 at cruise to 80 at surge. The mouse wheel zooms out to a 125-150 m wide
+ *   framing. Mount/exit blends swing up through a 30 m arc. Critically damped heading follow (wn 2.4), position springs
  *   (3.5 horizontal, 2.0 vertical) with velocity feed-forward, roll into turns, mouse orbit
  *   that recentres, terrain-aware arm.
- * - 'mount': ride camera blended in from the pose at mount start over 1.6 s
+ * - 'mount': ride camera blended in from the pose at mount start over the tether time
  *   (smootherstep, quaternion slerp). Leaving the ride blends back to the foot camera.
  * While `ctx.state.mode === 'title'` the camera slowly orbits a vista over First Camp.
  *
@@ -22,6 +21,8 @@
  */
 import * as THREE from 'three';
 import { FIRST_CAMP, WATER_LEVEL } from '../world/heightfield.js';
+import { WORM, speed01 } from '../worm/wormSim.js';
+import { MOUNT_TIME } from '../game/ride.js';
 
 const SENSITIVITY = 0.0022;
 const FOOT_ARM = 5.4;
@@ -30,10 +31,12 @@ const PITCH_MIN = -1.2;
 const PITCH_MAX = 0.75;
 const CLEARANCE = 0.45;
 const DEG = Math.PI / 180;
-const MOUNT_BLEND = 1.6;
+const MOUNT_BLEND = MOUNT_TIME;
 const EXIT_BLEND = 1.2;
 /** Peak height (metres) of the arc the camera swings through during a mount/exit blend. */
-const BLEND_ARC = 14;
+const BLEND_ARC = 30;
+/** Extra arm length while breaching, metres. */
+const BREACH_ARM = 20;
 
 function smoothstep(a, b, x) {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -245,7 +248,7 @@ export function createCameraSystem(ctx) {
   function updateRide(dt, lookDx, lookDy) {
     const w = /** @type {any} */ (ctx.state.worm);
     const v = w.speed || 0;
-    const s01 = smoothstep(6, 55, v);
+    const s01 = speed01(v);
     const saddle = w.saddle;
     const sf = w.saddleFwd;
 
@@ -262,19 +265,19 @@ export function createCameraSystem(ctx) {
 
     // Close chase framing by default; the wheel blends to the wide framing.
     const z = ride.zoom;
-    const baseEl = ((18 + (14 - 18) * s01) * (1 - z) + (18 + (13 - 18) * s01) * z) * DEG;
+    const baseEl = ((24 + (21 - 24) * s01) * (1 - z) + (22 + (18 - 22) * s01) * z) * DEG;
     ride.orbitPitch = Math.max(-5 * DEG - baseEl, Math.min(55 * DEG - baseEl, ride.orbitPitch));
     const el = baseEl + ride.orbitPitch;
     const breach = w.phase === 'breach';
-    ride.breachExtra += ((breach ? 8 : 0) - ride.breachExtra) * (1 - Math.exp(-dt / 0.6));
-    const dist = (28 + 6 * s01) * (1 - z) + (40 + 15 * s01) * z + ride.breachExtra;
+    ride.breachExtra += ((breach ? BREACH_ARM : 0) - ride.breachExtra) * (1 - Math.exp(-dt / 0.6));
+    const dist = (64 + 10 * s01) * (1 - z) + (125 + 25 * s01) * z + ride.breachExtra;
 
     // Lateral offset to the outside of the turn (screen-right when the heading increases,
     // which turns the animal screen-left); keeps its side when running straight.
     const yr = w.yawRate || 0;
     if (yr > 0.04) ride.latSide = 1;
     else if (yr < -0.04) ride.latSide = -1;
-    const latT = ride.latSide * (6 - 2 * z) * (1 - Math.min(1, Math.abs(ride.orbitYaw) / 0.6));
+    const latT = ride.latSide * (12 - 4 * z) * (1 - Math.min(1, Math.abs(ride.orbitYaw) / 0.6));
     const wl = 1.6;
     if (ride.snap) {
       ride.lat = latT;
@@ -307,7 +310,7 @@ export function createCameraSystem(ctx) {
       const px = pivot.x + dir.x * s;
       const pz = pivot.z + dir.z * s;
       if (pivot.y + dir.y * s < floorAt(px, pz) + 2.05) {
-        want = Math.max(14, s - dist / 8);
+        want = Math.max(18, s - dist / 8);
         break;
       }
     }
@@ -333,7 +336,7 @@ export function createCameraSystem(ctx) {
     ride.prevDesired.copy(desired);
     const wh = 3.5;
     // In a breach the vertical spring loosens so the animal climbs in frame.
-    const breachK = ride.breachExtra / 8;
+    const breachK = ride.breachExtra / BREACH_ARM;
     const wv = 2.0 - 1.2 * breachK;
     ride.vel.x += (wh * wh * (desired.x - ride.pos.x) + 2 * wh * (tvx - ride.vel.x)) * dt;
     ride.vel.z += (wh * wh * (desired.z - ride.pos.z) + 2 * wh * (tvz - ride.vel.z)) * dt;
@@ -347,8 +350,8 @@ export function createCameraSystem(ctx) {
 
     // Look-at point ahead of the saddle, below the body line so the head and the leading
     // curve sit in the upper part of the frame; vertical low-passed to keep dune bob out.
-    const ahead = (32 + 4 * s01) * (1 - z) + (14 + 12 * s01) * z;
-    const below = -3.5 * (1 - z) + 4 * z;
+    const ahead = (70 + 10 * s01) * (1 - z) + (60 + 20 * s01) * z;
+    const below = -8 * (1 - z) + 10 * z;
     ride.lookY += (saddle.y - ride.lookY) * (1 - Math.exp(-dt / 0.25));
     ride.look.set(saddle.x + sf.x * ahead, ride.lookY + sf.y * ahead + below, saddle.z + sf.z * ahead);
     // ... and the view tips up toward the head.
@@ -364,8 +367,8 @@ export function createCameraSystem(ctx) {
 
     // FOV spring.
     ride.fovKick = Math.max(0, ride.fovKick - (2 / 0.6) * dt);
-    const fovNear = 60 + 2 * smoothstep(6, 28, v) + 14 * smoothstep(28, 55, v);
-    const fovFar = 78 + 14 * smoothstep(10, 55, v);
+    const fovNear = 60 + 2 * smoothstep(WORM.V_MIN, WORM.V_CRUISE, v) + 18 * smoothstep(WORM.V_CRUISE, WORM.V_SURGE, v);
+    const fovFar = 78 + 14 * smoothstep(WORM.V_MIN, WORM.V_SURGE, v);
     const fovT = Math.min(92, fovNear * (1 - z) + fovFar * z + ride.fovKick);
     if (ride.snap) ride.fov = fovT;
     const wf = 3;
@@ -377,7 +380,7 @@ export function createCameraSystem(ctx) {
 
   function applyShake(dt, riding) {
     const w = /** @type {any} */ (ctx.state.worm);
-    const s01 = smoothstep(6, 55, w.speed || 0);
+    const s01 = speed01(w.speed || 0);
     trauma = Math.max(0, trauma - traumaDecay * dt);
     let floor = 0;
     let floorFreq = 3;

@@ -1,0 +1,289 @@
+/* Title screen (spec 2.3, build item 2): the vista is the hero; the interface takes a quiet
+   column on the dark left edge, on one grid line (--gx). */
+
+.sw-wordmark {
+  display: none;
+}
+
+:root[data-polish] #ui #title:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  box-sizing: border-box;
+  padding: 24vh 0 0 var(--gx);
+}
+
+/* Edge shade instead of pools: the left of the frame is the dark side of the picture. */
+:root[data-polish] #ui #title::before {
+  background:
+    linear-gradient(90deg,
+      rgb(var(--shade-rgb) / 0.66) 0,
+      rgb(var(--shade-rgb) / 0.66) 14vw,
+      rgb(var(--shade-rgb) / 0.6) 20vw,
+      rgb(var(--shade-rgb) / 0.5) 24vw,
+      rgb(var(--shade-rgb) / 0.36) 29vw,
+      rgb(var(--shade-rgb) / 0.21) 34vw,
+      rgb(var(--shade-rgb) / 0.1) 39vw,
+      rgb(var(--shade-rgb) / 0.03) 43vw,
+      rgb(var(--shade-rgb) / 0) 46vw),
+    linear-gradient(0deg,
+      rgb(var(--shade-rgb) / 0.5) 0,
+      rgb(var(--shade-rgb) / 0.3) 8vh,
+      rgb(var(--shade-rgb) / 0.12) 15vh,
+      rgb(var(--shade-rgb) / 0) 22vh),
+    linear-gradient(180deg,
+      rgb(var(--shade-rgb) / 0.3) 0,
+      rgb(var(--shade-rgb) / 0.12) 9vh,
+      rgb(var(--shade-rgb) / 0) 18vh);
+  transition: opacity var(--t-slow) var(--ease-out);
+}
+
+/* A confirm on the title: the scene steps back (left shade deepens, wordmark dims). */
+:root[data-polish] #ui #title:has(.confirm)::before {
+  background:
+    linear-gradient(rgb(var(--shade-rgb) / 0.2), rgb(var(--shade-rgb) / 0.2)),
+    linear-gradient(90deg,
+      rgb(var(--shade-rgb) / 0.66) 0,
+      rgb(var(--shade-rgb) / 0.66) 14vw,
+      rgb(var(--shade-rgb) / 0.6) 20vw,
+      rgb(var(--shade-rgb) / 0.5) 24vw,
+      rgb(var(--shade-rgb) / 0.36) 29vw,
+      rgb(var(--shade-rgb) / 0.21) 34vw,
+      rgb(var(--shade-rgb) / 0.1) 39vw,
+      rgb(var(--shade-rgb) / 0.03) 43vw,
+      rgb(var(--shade-rgb) / 0) 46vw),
+    linear-gradient(0deg, rgb(var(--shade-rgb) / 0.5) 0, rgb(var(--shade-rgb) / 0.3) 8vh, rgb(var(--shade-rgb) / 0.12) 15vh, rgb(var(--shade-rgb) / 0) 22vh),
+    linear-gradient(180deg, rgb(var(--shade-rgb) / 0.3) 0, rgb(var(--shade-rgb) / 0.12) 9vh, rgb(var(--shade-rgb) / 0) 18vh);
+}
+
+:root[data-polish] #ui #title:has(.confirm) .brand {
+  opacity: 0.6;
+}
+
+/* ---- Lockup */
+:root[data-polish] #ui #title .brand {
+  position: relative;
+  top: auto;
+  left: auto;
+  width: min(46vw, calc(760 * var(--u)));
+  transform: none;
+  text-align: left;
+  z-index: 1;
+  transition: opacity var(--t-base) var(--ease-out);
+}
+
+:root[data-polish] #ui #title .brand .logo:not(.sw-wordmark) {
+  display: none;
+}
+
+:root[data-polish] #ui #title .sw-wordmark {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  /* The S stands on the grid line (the text starts 70 of 1200 units in). */
+  margin-left: -5.4%;
+  /* One 1 px contact shadow, no glow. */
+  filter: drop-shadow(0 1px 1px rgb(14 10 7 / 0.55));
+}
+
+:root[data-polish] #ui #title .sw-wordmark .word {
+  font-family: var(--serif);
+}
+
+:root[data-polish] #ui #title .tagline {
+  width: auto;
+  margin: calc(10 * var(--u)) 0 0;
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  font: 600 var(--label-size) / 1.2 var(--sans);
+  letter-spacing: 0.42em;
+  text-align: left;
+  text-shadow: var(--edge);
+}
+
+:root[data-polish] #ui #title .tagline span {
+  margin: 0 0.2em;
+  color: var(--ink-2);
+}
+
+/* ---- Menu: a list with a hanging 20u gutter for the cursor diamond, labels on --gx. */
+:root[data-polish] #ui #title nav {
+  position: relative;
+  top: auto;
+  left: auto;
+  margin: 9vh 0 0 calc(-20 * var(--u));
+  padding: 0;
+  gap: 0;
+  background: none;
+  align-items: flex-start;
+  z-index: 1;
+}
+
+:root[data-polish] #ui :is(#title nav, #pause .side nav) > button {
+  position: relative;
+  display: block;
+  min-height: calc(44 * var(--u));
+  margin: 0;
+  padding: 0 0 0 calc(20 * var(--u));
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: 500 max(12px, calc(16 * var(--u))) / calc(44 * var(--u)) var(--sans);
+  letter-spacing: 0.22em;
+  text-align: left;
+  text-transform: uppercase;
+  text-shadow: var(--edge);
+  cursor: pointer;
+  transition: color var(--t-base) var(--ease-out), transform 80ms var(--ease-out);
+}
+
+:root[data-polish] #ui :is(#title nav, #pause .side nav) > [hidden] {
+  display: none;
+}
+
+/* Cursor diamond in the gutter. */
+:root[data-polish] #ui :is(#title nav, #pause .side nav) > button::before {
+  content: '';
+  position: absolute;
+  left: calc(3 * var(--u));
+  top: 50%;
+  width: calc(7 * var(--u));
+  height: calc(7 * var(--u));
+  margin-top: calc(-3.5 * var(--u));
+  box-sizing: border-box;
+  background: var(--ink);
+  box-shadow: 0 0 1px rgb(14 10 7 / 0.9);
+  opacity: 0;
+  transform: translateX(calc(-6 * var(--u))) rotate(45deg);
+  transition: opacity var(--t-base) var(--ease-out), transform var(--t-base) var(--ease-out);
+  pointer-events: none;
+}
+
+/* Underline from the start of the text to the end of the last letter (tracking excluded). */
+:root[data-polish] #ui :is(#title nav, #pause .side nav) > button::after {
+  left: calc(20 * var(--u));
+  right: 0.22em;
+  bottom: calc(10 * var(--u));
+  height: 1px;
+  transform-origin: 0 50%;
+  box-shadow: 0 0 1px rgb(14 10 7 / 0.8);
+  transition: transform var(--t-base) var(--ease-out);
+}
+
+:root[data-polish] #ui :is(#title nav, #pause .side nav) > button:is(:focus, :hover):not([disabled]) {
+  color: var(--ink);
+  outline: none;
+}
+
+:root[data-polish] #ui :is(#title nav, #pause .side nav) > button:is(:focus, :hover):not([disabled])::before {
+  opacity: 1;
+  transform: rotate(45deg);
+}
+
+:root[data-polish] #ui :is(#title nav, #pause .side nav) > button:is(:focus, :hover):not([disabled])::after {
+  transform: scaleX(1);
+}
+
+:root[data-polish] #ui :is(#title nav, #pause .side nav) > button:active:not([disabled]) {
+  color: rgb(243 234 216 / 0.85);
+}
+
+:root[data-polish] #ui :is(#title nav, #pause .side nav) > button:active:not([disabled])::before {
+  transform: translateX(calc(2 * var(--u))) rotate(45deg);
+  transition-duration: 80ms;
+}
+
+:root[data-polish] #ui #title nav > button[disabled] {
+  opacity: 0.38;
+  cursor: default;
+}
+
+/* ---- Legend and foot note */
+:root[data-polish] #ui #title .title-legend {
+  margin-top: calc(28 * var(--u));
+  z-index: 1;
+}
+
+:root[data-polish] #ui #title .foot-note {
+  left: var(--gx);
+  right: auto;
+  bottom: var(--m);
+  text-align: left;
+  font-size: var(--label-size);
+  color: var(--ink-2);
+  text-shadow: var(--edge);
+}
+
+/* ---- Loading: wordmark, a status label and a hairline with a sliding segment. No dead menu. */
+:root[data-polish] #ui #title:not(.ready) nav > button {
+  display: none;
+}
+
+:root[data-polish] #ui #title:not(.ready) .title-legend {
+  display: none;
+}
+
+:root[data-polish] #ui #title .status {
+  position: relative;
+  margin: 0;
+  padding: 0 0 calc(16 * var(--u)) calc(20 * var(--u));
+  color: var(--ink-2);
+  text-shadow: var(--edge);
+}
+
+:root[data-polish] #ui #title .status::before,
+:root[data-polish] #ui #title .status::after {
+  content: '';
+  position: absolute;
+  left: calc(20 * var(--u));
+  bottom: 0;
+  height: 1px;
+}
+
+:root[data-polish] #ui #title .status::before {
+  width: calc(120 * var(--u));
+  background: var(--hair);
+}
+
+:root[data-polish] #ui #title .status::after {
+  width: calc(24 * var(--u));
+  background: var(--ink);
+  animation: lui-load 1.6s var(--ease-out) infinite;
+}
+
+/* ---- Leaving: the lockup fades before the fade to black, so the last thing seen is the world. */
+:root[data-polish] #ui #title.leaving :is(.brand, nav, .legend, .foot-note) {
+  opacity: 0;
+  transition: opacity var(--t-base) var(--ease-in);
+}
+
+/* ---- Confirm inside the title menu: on the label line, one frame style. */
+:root[data-polish] #ui #title nav .confirm {
+  padding-left: calc(20 * var(--u));
+}
+
+/* ---- Compact (small windows, high zoom) */
+:root[data-polish][data-compact] #ui #title:not([hidden]) {
+  padding-top: 12vh;
+}
+
+:root[data-polish][data-compact] #ui #title .brand {
+  width: min(52vw, calc(620 * var(--u)));
+}
+
+:root[data-polish][data-compact] #ui #title nav {
+  margin-top: 6vh;
+}
+
+:root[data-polish][data-compact] #ui :is(#title nav, #pause .side nav) > button {
+  min-height: calc(40 * var(--u));
+  line-height: calc(40 * var(--u));
+}
+
+@media (max-height: 520px) {
+  :root[data-polish] #ui #title .foot-note {
+    display: none;
+  }
+}

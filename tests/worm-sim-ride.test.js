@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createRideMachine, HORN_TIME, MOUNT_TIME } from '../src/game/ride.js';
+import { createRideMachine, HORN_TIME, MOUNT_TIME, DISMOUNT_TIME, MOUNT_RANGE } from '../src/game/ride.js';
 
 const DT = 1 / 100;
 
@@ -75,7 +75,7 @@ describe('ride machine: mount, ride, dismount', () => {
 
   it('mount needs every condition', () => {
     for (const bad of [
-      { saddleDist: 30 },
+      { saddleDist: MOUNT_RANGE + 1 },
       { wormPhase: 'leaving' },
       { wormPhase: 'approach', wormSub: 'far' },
       { emergence: 0.2 },
@@ -91,13 +91,13 @@ describe('ride machine: mount, ride, dismount', () => {
     expect(m.state.phase).toBe('mounting');
   });
 
-  it('mount lasts 1.6 s, start then done', () => {
+  it('mount lasts MOUNT_TIME, start then done', () => {
     const m = waiting();
     const types = [];
     let tStart = -1;
     let tDone = -1;
     let t = 0;
-    for (let i = 0; i < 300; i++) {
+    for (let i = 0; i < Math.round((MOUNT_TIME + 1.4) / DT); i++) {
       t += DT;
       for (const e of m.update(DT, inp({ ...READY, use: i === 0 }))) {
         types.push(e.type);
@@ -120,7 +120,7 @@ describe('ride machine: mount, ride, dismount', () => {
     expect(m.state.phase).toBe('riding');
     const evs = run(m, DT, { ...READY, wormPhase: 'ridden', speed: 8, use: true }).map((e) => e.type);
     expect(evs).toContain('ride:dismount');
-    const done = run(m, 1, { ...READY, wormPhase: 'ridden', speed: 8 }).map((e) => e.type);
+    const done = run(m, DISMOUNT_TIME + 0.1, { ...READY, wormPhase: 'ridden', speed: 8 }).map((e) => e.type);
     expect(done).toContain('_dismounted');
     expect(m.state.phase).toBe('waiting');
     run(m, DT, { ...READY, wormPhase: 'idle', speed: 0, use: true });

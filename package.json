@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "shots": "node tools/shots.mjs",
-    "playtest": "node tools/playtest.mjs"
+    "playtest": "node tools/playtest.mjs",
+    "check-release": "node tools/check-release.mjs",
+    "perf": "node tools/perf.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"

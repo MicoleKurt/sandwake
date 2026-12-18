@@ -22,6 +22,7 @@ import { chromium } from 'playwright-core';
 import { mkdir, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { WORM, AI, SCALE, DISMOUNT_OUT, turnRateAt } from '../src/worm/wormSim.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = path.join(root, 'shots', 'playtest');
@@ -96,10 +97,18 @@ async function until(fn, arg, timeoutMs, what) {
 
 /** Install the event recorder (again after a reload). */
 async function installRecorder() {
-  await page.waitForFunction(() => !!window.__sandwake, null, { timeout: 30000 });
+  await page.waitForFunction(() => !!window.__sandwake, null, { timeout: 120000 });
   await ev((ctx) => {
     if (window.__pt) return;
-    window.__pt = { events: [], marks: { map: [], mini: [] } };
+    window.__pt = { events: [], marks: { map: [], mini: [] }, gameT: 0 };
+    // Game clock (the loop clamps dt, so on a loaded machine game time runs slower than the
+    // wall clock): holds that the game times (horn, wake, steering) wait on this.
+    const ride = ctx.systems.ride;
+    const upd = ride.update;
+    ride.update = (dt, el) => {
+      window.__pt.gameT = el;
+      return upd.call(ride, dt, el);
+    };
     const emit = ctx.events.emit;
     ctx.events.emit = (name, payload) => {
       if (!name.startsWith('beacon:wake:progress') && name !== 'player:step') {
@@ -340,6 +349,22 @@ async function hold(key, ms) {
   await page.keyboard.up(key);
 }
 
+/** Game seconds elapsed (see installRecorder). */
+const gameNow = () => page.evaluate(() => window.__pt?.gameT ?? 0);
+
+/** Wait until `secs` of game time have passed since `from` (wall-clock cap `maxMs`). */
+async function untilGame(from, secs, maxMs = 30000) {
+  const t0 = Date.now();
+  while ((await gameNow()) - from < secs && Date.now() - t0 < maxMs) await sleep(50);
+}
+
+/** Hold `key` for `secs` of game time. */
+async function holdGame(key, secs, maxMs) {
+  await page.keyboard.down(key);
+  await untilGame(await gameNow(), secs, maxMs);
+  await page.keyboard.up(key);
+}
+
 /**
  * Wait for terrain tiles to finish streaming (`terrain.stats.ready`) and the far terrain
  * shadow bakes to land (wp/sand: `farShadow.state.near/far.busy` false).
@@ -448,7 +473,7 @@ async function step(name, fn) {
 const memo = {};
 
 try {
-  await page.goto(url, { waitUntil: 'load' });
+  await page.goto(url, { waitUntil: 'load', timeout: 120000 });
   await installRecorder();
   await page.addStyleTag({ content: '#sandwake-debug{display:none!important}' });
 
@@ -547,10 +572,11 @@ try {
    */
   async function hornAndWatch() {
     const since = await pageNow();
+    const g0 = await gameNow();
     await page.keyboard.down('KeyF');
-    await sleep(1000);
+    await untilGame(g0, 1.0);
     const mid = await domPrompt();
-    await sleep(1300);
+    await untilGame(g0, 2.3);
     await page.keyboard.up('KeyF');
     const sound = await waitEvent('horn:sound', since, 2000);
     const ring = (await domSince('ring', since)).length;
@@ -650,7 +676,9 @@ try {
     await waitEvent('worm:arrive', h.since, limit);
     const s2 = await snap();
     const d1 = Math.hypot(s2.worm.x - s2.x, s2.worm.z - s2.z);
-    expect(d1 < 80, `worm:arrive with the Waker ${d1.toFixed(0)} m away`);
+    // worm:arrive fires as the head comes within AI.ARRIVE on its pass (45 m beside the Caller).
+    expect(d1 < AI.ARRIVE + 40, `worm:arrive with the Waker ${d1.toFixed(0)} m away`);
+    expect(d0 >= AI.SPAWN_MIN - 50, `spawned only ${d0.toFixed(0)} m away (spawn ring ${AI.SPAWN_MIN}-${AI.SPAWN_MAX} m)`);
     // Look at it for the capture.
     await faceToward(s2.worm.x, s2.worm.z);
     await sleep(500);
@@ -672,11 +700,28 @@ try {
     let promptAt = 0;
     try {
       while (Date.now() - t0 < timeoutMs) {
-        const s = await ev((ctx) => {
+        const s = await ev((ctx, a) => {
           const p = ctx.state.player.position;
           const w = ctx.state.worm;
-          return { d: w.present ? p.distanceTo(w.saddle) : Infinity, sx: w.saddle.x, sz: w.saddle.z, mode: ctx.state.mode, present: w.present };
-        });
+          // Walk for the sand beside the saddle on the Caller's side (the saddle is on top of a
+          // 38 m wide body: heading straight for it walks into the flank behind it).
+          const f = w.saddleFwd || { x: Math.sin(w.heading), z: Math.cos(w.heading) };
+          let rx = f.z;
+          let rz = -f.x;
+          const rl = Math.hypot(rx, rz) || 1;
+          rx /= rl;
+          rz /= rl;
+          const side = (p.x - w.saddle.x) * rx + (p.z - w.saddle.z) * rz >= 0 ? 1 : -1;
+          return {
+            d: w.present ? p.distanceTo(w.saddle) : Infinity,
+            sx: w.saddle.x + rx * side * a.out,
+            sz: w.saddle.z + rz * side * a.out,
+            px: p.x,
+            pz: p.z,
+            mode: ctx.state.mode,
+            present: w.present,
+          };
+        }, { out: DISMOUNT_OUT });
         minD = Math.min(minD, s.d);
         if (s.mode === 'mounting' || s.mode === 'riding') {
           mounted = true;
@@ -695,10 +740,12 @@ try {
           continue;
         }
         await faceToward(s.sx, s.sz);
-        if (s.d > 12 && !wDown) {
+        // The prompt shows within tether range; keep walking until it does.
+        const gap = Math.hypot(s.sx - s.px, s.sz - s.pz);
+        if (gap > 4 && !wDown) {
           await page.keyboard.down('KeyW');
           wDown = true;
-        } else if (s.d <= 12 && wDown) {
+        } else if (gap <= 4 && wDown) {
           await page.keyboard.up('KeyW');
           wDown = false;
         }
@@ -717,7 +764,10 @@ try {
       if (done) break;
       if (Date.now() - t0 > timeoutMs + 5000) throw new StepFail('mount never completed');
     }
-    for (let i = 0; i < 8; i++) {
+    // Stray taps over the first 1.5 s of game time on the saddle (E arms after 2 s of game
+    // time; on a loaded machine eight wall-clock taps could run past that).
+    const gDone = await gameNow();
+    for (let i = 0; i < 8 && (await gameNow()) - gDone < 1.5; i++) {
       await page.keyboard.press('KeyE');
       await sleep(120);
     }
@@ -770,33 +820,52 @@ try {
     }
     await page.keyboard.up('KeyW');
     const cruise = s.worm.speed;
-    expect(cruise >= 24, `holding W for 6 s reached only ${cruise.toFixed(1)} m/s (cruise is 28)`);
+    expect(cruise >= 0.85 * WORM.V_CRUISE, `holding W for 6 s reached only ${cruise.toFixed(1)} m/s (cruise is ${WORM.V_CRUISE})`);
     const travelled = Math.hypot(s.worm.x - a.worm.x, s.worm.z - a.worm.z);
     expect(travelled > 60, `the Waker covered only ${travelled.toFixed(0)} m`);
-    // Over the dunes: the head stays near the sand surface.
+    // Over the dunes: the head stays near the sand surface (the old 12 m, scaled with the head).
     const off = Math.max(...ys.map(Math.abs));
-    expect(off < 12, `head strayed ${off.toFixed(1)} m from the dune surface`);
-    // Steer: A then D (full lock settles to 0.38 rad/s at cruise, spec wp1 section 13.5).
+    expect(off < 12 * SCALE.HEAD_K, `head strayed ${off.toFixed(1)} m from the dune surface`);
+    // Steer one way then the other (full lock settles to the 95 m minimum radius at cruise, 32 / 95 rad/s;
+    // the thresholds are the old ones for 0.38 rad/s, scaled by the new full-lock rate).
+    const lock = turnRateAt(WORM.V_CRUISE) / 0.38;
+    // At 420 m the Waker's rock feelers reach hundreds of metres: turn first toward the side
+    // with more open sand, then back, so rock avoidance does not overrule the second key.
+    // A turns toward rightH = (cos h, 0, -sin h) (heading increases).
+    const clear = await ev((ctx) => {
+      const w = ctx.state.worm;
+      const h = w.heading;
+      const rx = Math.cos(h);
+      const rz = -Math.sin(h);
+      const at = (k) => ctx.world.rockDistance(w.position.x + (rx * k + Math.sin(h) * 150) , w.position.z + (rz * k + Math.cos(h) * 150));
+      return { right: at(300), left: at(-300) };
+    });
+    const [k1, k2] = clear.right >= clear.left ? ['KeyA', 'KeyD'] : ['KeyD', 'KeyA'];
     const h0 = s.worm.heading;
-    await page.keyboard.down('KeyA');
-    let rateA = 0;
-    for (let i = 0; i < 20; i++) {
+    const g1 = await gameNow();
+    await page.keyboard.down(k1);
+    let rate1 = 0;
+    const w1 = Date.now();
+    while ((await gameNow()) - g1 < 3 && Date.now() - w1 < 20000) {
       await sleep(150);
-      rateA = Math.max(rateA, Math.abs(await ev((ctx) => ctx.state.worm.yawRate || 0)));
+      rate1 = Math.max(rate1, Math.abs(await ev((ctx) => ctx.state.worm.yawRate || 0)));
       maxSeat = Math.max(maxSeat, await seatGap());
     }
-    await page.keyboard.up('KeyA');
-    const sa = await sample();
-    const dA = wrap(sa.worm.heading - h0);
-    await hold('KeyD', 3500);
-    const sd = await sample();
-    const dD = wrap(sd.worm.heading - sa.worm.heading);
-    expect(Math.abs(dA) > 0.35, `A for 3 s turned the Waker only ${dA.toFixed(2)} rad`);
-    expect(rateA > 0.3, `A reached a yaw rate of only ${rateA.toFixed(2)} rad/s`);
-    expect(Math.abs(dD) > 0.25 && Math.sign(dD) === -Math.sign(dA), `D did not turn the other way (A ${dA.toFixed(2)}, D ${dD.toFixed(2)} rad)`);
+    await page.keyboard.up(k1);
+    const s1 = await sample();
+    const d1 = wrap(s1.worm.heading - h0);
+    await holdGame(k2, 3.5);
+    const s2 = await sample();
+    const d2 = wrap(s2.worm.heading - s1.worm.heading);
+    expect(Math.abs(d1) > 0.35 * lock, `${k1} for 3 s turned the Waker only ${d1.toFixed(2)} rad`);
+    expect(rate1 > 0.3 * lock, `${k1} reached a yaw rate of only ${rate1.toFixed(2)} rad/s`);
+    expect(Math.abs(d2) > 0.25 * lock && Math.sign(d2) === -Math.sign(d1), `${k2} did not turn the other way (${k1} ${d1.toFixed(2)}, ${k2} ${d2.toFixed(2)} rad)`);
+    const dA = k1 === 'KeyA' ? d1 : d2;
+    const dD = k1 === 'KeyA' ? d2 : d1;
+    const rateA = rate1;
     memo.steerSignA = Math.sign(dA);
     expect(maxSeat < 0.6, `rider left the saddle by ${maxSeat.toFixed(2)} m`);
-    return `cruise ${cruise.toFixed(1)} m/s, ${travelled.toFixed(0)} m covered, A ${dA.toFixed(2)} (${rateA.toFixed(2)} rad/s) / D ${dD.toFixed(2)} rad, rider within ${maxSeat.toFixed(2)} m of the seat`;
+    return `cruise ${cruise.toFixed(1)} m/s, ${travelled.toFixed(0)} m covered, ${k1} first; A ${dA.toFixed(2)} (${k1} peak ${rateA.toFixed(2)} rad/s) / D ${dD.toFixed(2)} rad, rider within ${maxSeat.toFixed(2)} m of the seat`;
   });
 
   await step('ride-surge', async () => {
@@ -815,7 +884,7 @@ try {
     await page.keyboard.up('KeyW');
     await waitEvent('worm:surge:start', since, 500);
     const s = await snap();
-    expect(peak > 34, `surge peaked at ${peak.toFixed(1)} m/s`);
+    expect(peak > WORM.V_CRUISE + 6, `surge peaked at ${peak.toFixed(1)} m/s`);
     expect(s.worm.vigor < 100, 'surge did not spend vigor');
     expect(maxSeat < 0.6, `rider left the saddle by ${maxSeat.toFixed(2)} m during the surge`);
     return `surge peak ${peak.toFixed(1)} m/s, vigor ${s.worm.vigor.toFixed(0)}`;
@@ -890,12 +959,14 @@ try {
     const rock = await ev((ctx) => {
       const w = ctx.state.worm;
       let best = null;
-      for (let r = 100; r <= 1500 && !best; r += 50) {
+      // From 300 m (beyond the feelers of a 420 m animal at rest) out to 1.2 km.
+      for (let r = 300; r <= 1200 && !best; r += 50) {
         for (let i = 0; i < 72; i++) {
           const a = (i / 72) * Math.PI * 2;
           const x = w.position.x + Math.sin(a) * r;
           const z = w.position.z + Math.cos(a) * r;
-          if (ctx.world.surfaceAt(x, z) === 'rock') {
+          // Blocking rock (what the Waker senses), not just a rock-coloured surface.
+          if (ctx.world.rockDistance(x, z) < 2) {
             best = { x, z, r, a };
             break;
           }
@@ -903,28 +974,31 @@ try {
       }
       return best;
     });
-    expect(rock, 'no rock within 1.5 km to test avoidance');
+    expect(rock, 'no rock within 1.2 km to test avoidance');
     const since = await pageNow();
     let minRock = Infinity;
     let nearSince = 0;
+    // "Near" is the old 50 m scaled with the turn radius (rock sensing distances are).
+    const NEAR = 50 * SCALE.TURN_K;
     await rideToward(
       rock.x,
       rock.z,
       (s) => {
         minRock = Math.min(minRock, s.rd);
-        if (s.rd < 50 && !nearSince) nearSince = Date.now();
-        // Keep pressing on toward the rock for 8 s once within 50 m of it.
+        if (s.rd < NEAR && !nearSince) nearSince = Date.now();
+        // Keep pressing on toward the rock for 8 s once within NEAR of it.
         return nearSince && Date.now() - nearSince > 8000;
       },
-      50000,
+      // Up to 1.2 km at cruise plus the turn onto the line (game time runs slow on a loaded GPU).
+      90000,
     );
     const hits = await eventsSince(since, 'worm:collide');
     const s = await snap();
-    expect(minRock < 50, `never got near the rock (closest ${minRock.toFixed(0)} m)`);
+    expect(minRock < NEAR, `never got near the rock (closest ${minRock.toFixed(0)} m)`);
     expect(hits.length === 0, `the Waker hit rock ${hits.length} time(s)`);
-    expect(minRock > 5, `the head came within ${minRock.toFixed(1)} m of rock`);
+    expect(minRock > AI.COLLIDE, `the head came within ${minRock.toFixed(1)} m of rock`);
     expect(s.mode === 'riding', `mode ${s.mode} after the rock run`);
-    return `aimed at rock ${rock.r} m away and held course for 8 s at under 50 m; closest head-to-rock ${minRock.toFixed(1)} m, no collision`;
+    return `aimed at rock ${rock.r} m away and held course for 8 s at under ${NEAR.toFixed(0)} m; closest head-to-rock ${minRock.toFixed(1)} m, no collision`;
   });
 
   await step('ride-map-pause', async () => {
@@ -972,12 +1046,12 @@ try {
           }
           const sand = ctx.world.surfaceAt(x, z) === 'sand' ? 0 : 1;
           const rd = ctx.world.rockDistance(x, z);
-          const score = rise + sand + (rd < 50 ? 1 : 0);
+          const score = rise + sand + (rd < a.rock ? 1 : 0);
           if (!best || score < best.score) best = { x, z, rise, score, rd };
         }
         return best;
       },
-      { ...spire, r },
+      { ...spire, r, rock: r > 100 ? 2 * WORM.R_TRUNK + 20 : 50 },
     );
 
   await step('ride-to-spire', async () => {
@@ -989,8 +1063,11 @@ try {
     // spire they can reach).
     let spire = spires[0];
     let ap = null;
+    // Stop about 300 m out (the old 150 m, with room for the 420 m body to slow and the flank
+    // to clear the plinth); the walk in stays under the 400 m legal-dismount distance.
+    const STOP_R = 300;
     for (const sp of spires.slice(0, 3)) {
-      const p = await approachPoint(sp, 150);
+      const p = await approachPoint(sp, STOP_R);
       if (!ap || p.rd > ap.rd) {
         spire = sp;
         ap = p;
@@ -999,10 +1076,10 @@ try {
     memo.firstSpire = spire;
     memo.approach = ap;
     const t0 = Date.now();
-    const s = await rideToward(ap.x, ap.z, (q) => Math.hypot(q.sx - ap.x, q.sz - ap.z) < 90, 240000, true);
+    const s = await rideToward(ap.x, ap.z, (q) => Math.hypot(q.sx - ap.x, q.sz - ap.z) < 150, 240000, true);
     const d = Math.hypot(s.sx - spire.x, s.sz - spire.z);
     expect(s.mode === 'riding', `mode ${s.mode} on the way`);
-    expect(d < 260, `rode for ${((Date.now() - t0) / 1000).toFixed(0)} s and is still ${d.toFixed(0)} m from ${spire.id}`);
+    expect(d < 460, `rode for ${((Date.now() - t0) / 1000).toFixed(0)} s and is still ${d.toFixed(0)} m from ${spire.id}`);
     return `rode ${Math.hypot(spire.x - s0.worm.x, spire.z - s0.worm.z).toFixed(0)} m toward ${spire.id} in ${((Date.now() - t0) / 1000).toFixed(0)} s; saddle ${d.toFixed(0)} m from the spire`;
   });
 
@@ -1023,7 +1100,8 @@ try {
     const s = await snap();
     const fromSaddle = Math.hypot(s.x - at.worm.saddle[0], s.z - at.worm.saddle[2]);
     expect(s.onGround && Math.abs(s.y - s.groundTop) < 0.35, `not standing on the ground (y ${s.y.toFixed(2)}, ground ${s.groundTop.toFixed(2)})`);
-    expect(fromSaddle < 25, `${fromSaddle.toFixed(1)} m from where the Waker stopped`);
+    // Lands at saddle + right * (R + 6), plus what the slide and the last of the Waker's speed add.
+    expect(fromSaddle < DISMOUNT_OUT + 15, `${fromSaddle.toFixed(1)} m from where the Waker stopped`);
     expect(s.camDist < 9, `camera ${s.camDist.toFixed(1)} m from the Caller after dismount`);
     // Still controllable on foot.
     const a = await snap();
@@ -1041,7 +1119,7 @@ try {
     expect(pr.on && pr.keys === 'E' && /wake the spire/i.test(pr.text), `prompt at the spire: ${JSON.stringify(pr)}`);
     expect(!/\bE\b/.test(pr.text), `the key is named twice: "[${pr.keys}] ${pr.text}"`);
     const since = await pageNow();
-    await hold('KeyE', 3200);
+    await holdGame('KeyE', 3.2);
     const lit = await waitEvent('beacon:lit', since, 2000);
     return lit.p?.id;
   }
@@ -1059,8 +1137,9 @@ try {
     const s0 = await snap();
     const dist = Math.hypot(spire.x - s0.x, spire.z - s0.z);
     // First the easy approach point, then straight in.
-    if (memo.approach && dist > 60) await walkTo(memo.approach.x, memo.approach.z, 6, 120000, true);
-    const id = await wakeAt(spire, 120000);
+    // (The Waker now idles on the approach point: only walk there if not already beside it.)
+    if (memo.approach && dist > 60) await walkTo(memo.approach.x, memo.approach.z, DISMOUNT_OUT + 10, 180000, true);
+    const id = await wakeAt(spire, 180000);
     expect(id === spire.id, `lit ${id}, expected ${spire.id}`);
     await sleep(1500);
     const s = await snap();
@@ -1137,13 +1216,14 @@ try {
   await step('ride-reload', async () => {
     // Mount the called Waker, then reload mid-ride and Continue.
     await until((ctx) => ctx.state.worm.present && ['circle', 'idle', 'approach'].includes(ctx.state.worm.phase), null, 60000, 'the Waker to come');
-    await chaseAndMount(90000);
+    // From the horn: a 900-1400 m approach at cruise, the pass, then the circle.
+    await chaseAndMount(180000);
     await page.keyboard.down('KeyW');
     await sleep(3000);
     await page.keyboard.up('KeyW');
     await ev((ctx) => ctx.systems.save.saveNow('pagehide'));
     const before = await snap();
-    await page.reload({ waitUntil: 'load' });
+    await page.reload({ waitUntil: 'load', timeout: 120000 });
     cursorX = W / 2;
     await installRecorder();
     await page.addStyleTag({ content: '#sandwake-debug{display:none!important}' });
@@ -1251,8 +1331,11 @@ try {
     await click('#pause .side nav button:has-text("Settings")');
     await page.waitForSelector('#pause .panel[data-panel=settings]:not([hidden])', { timeout: 2000 });
     // Invert Y (checkbox) and Master volume (slider, keyboard) changed with real input.
+    // Settings are in tabs (src/ui/polish/tabs.js).
+    await page.locator('#pause [role=tab]', { hasText: 'Controls' }).first().click();
     const invert = page.locator('#pause .panel .field.check', { hasText: 'Invert Y' }).locator('input');
     await invert.click();
+    await page.locator('#pause [role=tab]', { hasText: 'Sound' }).first().click();
     const vol = page.locator('#pause .panel .field.range', { hasText: 'Master volume' }).locator('input');
     await vol.focus();
     for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowLeft');
@@ -1289,7 +1372,7 @@ try {
     await hold('KeyW', 600);
     await sleep(300);
     const before = await snap();
-    await page.reload({ waitUntil: 'load' });
+    await page.reload({ waitUntil: 'load', timeout: 120000 });
     cursorX = W / 2;
     await installRecorder();
     await page.addStyleTag({ content: '#sandwake-debug{display:none!important}' });
@@ -1418,7 +1501,8 @@ try {
     await page.keyboard.press('Escape');
     await until((ctx) => ctx.state.mode === 'paused', null, 2000, 'pause');
     await click('#pause .side nav button:has-text("Settings")');
-    const btn = await page.waitForSelector('#pause .panel .field.music button', { timeout: 2000 });
+    await page.locator('#pause [role=tab]', { hasText: 'Sound' }).first().click();
+    const btn = await page.waitForSelector('#pause .panel .field.music button:visible', { timeout: 2000 });
     const info = await btn.evaluate((b) => ({ text: b.textContent, disabled: b.disabled }));
     expect(/own music/i.test(info.text) && !info.disabled, `music control "${info.text}" disabled=${info.disabled}`);
     await page.screenshot({ path: path.join(outDir, `${String(stepNo).padStart(2, '0')}-audio-settings.png`) });
@@ -1438,7 +1522,7 @@ try {
       if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errs.push(`console: ${m.text()}`);
     });
     try {
-      await p2.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'load' });
+      await p2.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'load', timeout: 120000 });
       await p2.waitForSelector('#title.ready', { timeout: 40000 });
       const dbg = await p2.evaluate(() => typeof window.__sandwake);
       expect(dbg === 'undefined', 'debug API exposed without ?debug=1');

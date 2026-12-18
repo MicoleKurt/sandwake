@@ -7,6 +7,8 @@
  * (x0, 0, z0). Attributes:
  *   position Float32 x3, normal Float32 x3,
  *   aSurf    Uint8 x4 normalised (rock, salt, red, dark),
+ *   aLook    Uint8 x4 normalised (look-terrain T1a / T3): x form height / 16 m (the shader
+ *            derives the 2-6 m gate and the 6-14 m big-dune weight), y interdune floor, z height on the dune (0.5 = neutral on pans), w lag gravel,
  *   aMisc    Uint8 x4 normalised (crest, wet zone, n170, n900):
  *            wet zone = oasis shore band within ~0.8 m of height above the water (the shader
  *            draws the crisp swash line inside it from the fragment height);
@@ -39,6 +41,7 @@ export const CREST_SNAP_SPACING = 2;
 /** Padding of the half-spacing sample grid (samples beyond the tile edge). */
 const PAD = 2;
 const toneNoise = createNoise(0x70e5);
+const lagNoise = createNoise(0x1a6e);
 
 /**
  * Vertex count of a tile with n segments per side (grid plus skirts).
@@ -64,6 +67,7 @@ export function tileIndexCount(n) {
  * @property {Float32Array} nor
  * @property {Uint8Array} surf
  * @property {Uint8Array} misc
+ * @property {Uint8Array} look
  * @property {Uint16Array} detail  half floats, detailSize(n)^2 * 4
  * @property {Uint16Array|Uint32Array} index
  */
@@ -75,11 +79,40 @@ function scratchFor(n) {
   let s = scratch.get(n);
   if (!s) {
     const W2 = 2 * n + 1 + 2 * PAD;
-    s = { H: new Float64Array(W2 * W2), R: new Float32Array(W2 * W2), V: new Float64Array((n + 1) * (n + 1)) };
+    s = {
+      H: new Float64Array(W2 * W2),
+      R: new Float32Array(W2 * W2),
+      V: new Float64Array((n + 1) * (n + 1)),
+      // look-terrain T1a: I1 form data per half-spacing sample, and smoothed heights.
+      F: new Float32Array(W2 * W2),
+      RL: new Float32Array(W2 * W2),
+      P: new Float32Array(W2 * W2),
+      LG: new Float32Array(W2 * W2),
+      HS: new Float64Array(W2 * W2),
+    };
     scratch.set(n, s);
   }
   return s;
 }
+
+function ss(e0, e1, v) {
+  const t = v <= e0 ? 0 : v >= e1 ? 1 : (v - e0) / (e1 - e0);
+  return t * t * (3 - 2 * t);
+}
+
+/** Vertex spacing (m) up to which cliff vertices slide onto riser edges (T8). */
+export const CLIFF_SPACING = 2;
+const CLIFF_STEPS = 8;
+const cliffH = new Float64Array(CLIFF_STEPS + 3);
+/** Vertices moved onto riser edges by the last build (tests and stats). */
+let cliffMoved = 0;
+/** @returns {number} vertices moved onto riser edges by the last buildTileData() call */
+export function lastCliffMoves() {
+  return cliffMoved;
+}
+
+/** Detail spacing (m) from which detail slopes come from [1 2 1]-smoothed heights. */
+export const SMOOTH_SLOPE_SPACING = 2;
 
 function q8(v) {
   return v <= 0 ? 0 : v >= 1 ? 255 : Math.round(v * 255);
@@ -118,16 +151,18 @@ export function buildTileData(x0, z0, size, n, reuse) {
   const nor = ok ? reuse.nor : new Float32Array(vc * 3);
   const surf = ok ? reuse.surf : new Uint8Array(vc * 4);
   const misc = ok ? reuse.misc : new Uint8Array(vc * 4);
+  const look = ok && reuse.look && reuse.look.length === vc * 4 ? reuse.look : new Uint8Array(vc * 4);
   const detail = ok ? reuse.detail : new Uint16Array(M * M * 4);
   const index = ok ? reuse.index : vc > 65535 ? new Uint32Array(ic) : new Uint16Array(ic);
 
   const e = size / n;
   const h2 = e / 2; // detail spacing
   const W2 = 2 * n + 1 + 2 * PAD; // padded detail grid
-  const { H, R, V } = scratchFor(n);
+  const { H, R, V, F, RL, P, LG, HS } = scratchFor(n);
   const snap = e >= CREST_SNAP_SPACING;
   let minY = Infinity;
   let maxY = -Infinity;
+  cliffMoved = 0;
 
   for (let j = 0; j < W2; j++) {
     const z = z0 + (j - PAD) * h2;
@@ -137,6 +172,10 @@ export function buildTileData(x0, z0, size, n, reuse) {
       const k = j * W2 + i;
       H[k] = s.h;
       R[k] = s.rock - s.sandTop;
+      F[k] = s.form;
+      RL[k] = s.relief;
+      P[k] = s.pot;
+      LG[k] = s.lag;
       // Vertices sit on the even detail samples.
       const di = i - PAD;
       const dj = j - PAD;
@@ -162,6 +201,21 @@ export function buildTileData(x0, z0, size, n, reuse) {
     }
   }
 
+  // Coarse tiles: detail slopes from heights smoothed with a [1 2 1] / 4 kernel per axis, so
+  // forms narrower than the sample spacing do not alias into beaded lines (look-terrain T1a).
+  const smooth = h2 >= SMOOTH_SLOPE_SPACING;
+  if (smooth) {
+    for (let j = 1; j < W2 - 1; j++) {
+      for (let i = 1; i < W2 - 1; i++) {
+        const k = j * W2 + i;
+        const r0 = H[k - W2 - 1] + 2 * H[k - W2] + H[k - W2 + 1];
+        const r1 = H[k - 1] + 2 * H[k] + H[k + 1];
+        const r2 = H[k + W2 - 1] + 2 * H[k + W2] + H[k + W2 + 1];
+        HS[k] = (r0 + 2 * r1 + r2) / 16;
+      }
+    }
+  }
+  const HD = smooth ? HS : H;
   // Detail texture: slopes and convexity from the padded half-spacing grid.
   for (let dj = 0; dj < M; dj++) {
     for (let di = 0; di < M; di++) {
@@ -171,9 +225,23 @@ export function buildTileData(x0, z0, size, n, reuse) {
       const hr = H[k + 1];
       const hu = H[k - W2];
       const hd = H[k + W2];
-      const sx = (hr - hl) / (2 * h2);
-      const sz = (hd - hu) / (2 * h2);
-      const lap = (4 * hc - hl - hr - hu - hd) / h2;
+      let sx = (HD[k + 1] - HD[k - 1]) / (2 * h2);
+      let sz = (HD[k + W2] - HD[k - W2]) / (2 * h2);
+      let lap = (4 * hc - hl - hr - hu - hd) / h2;
+      // Forms under ~6 m are swells in the shading: where the heightfield still creases
+      // them (the brink and narrow lee of a dune that tapers out) slope and convexity are
+      // taken over a 4-sample span, blurred [1 2 1] across it, so no winding hairline is
+      // shaded onto the sand. Uses only the padded grid, so tile borders agree.
+      // Sand only (rock steps and cliffs keep their edges).
+      const soft = (1 - ss(5, 9, F[k])) * (1 - ss(-1.0, -0.4, R[k]));
+      if (soft > 0) {
+        const wx = (H[k + 2 - W2] - H[k - 2 - W2] + 2 * (H[k + 2] - H[k - 2]) + H[k + 2 + W2] - H[k - 2 + W2]) / (16 * h2);
+        const wz = (H[k + 2 * W2 - 1] - H[k - 2 * W2 - 1] + 2 * (H[k + 2 * W2] - H[k - 2 * W2]) + H[k + 2 * W2 + 1] - H[k - 2 * W2 + 1]) / (16 * h2);
+        const wl = (4 * hc - H[k - 2] - H[k + 2] - H[k - 2 * W2] - H[k + 2 * W2]) / (4 * h2);
+        sx += (wx - sx) * soft;
+        sz += (wz - sz) * soft;
+        lap += (wl - lap) * soft;
+      }
       const o = (dj * M + di) * 4;
       detail[o] = toHalf(sx);
       detail[o + 1] = toHalf(sz);
@@ -191,7 +259,32 @@ export function buildTileData(x0, z0, size, n, reuse) {
     for (let gi = 0; gi <= n; gi++) {
       const k = (2 * gj + PAD) * W2 + (2 * gi + PAD);
       let hv = H[k];
-      if (snap) {
+      // Form gate: dunes over ~4 m (max form over the 3 x 3 half-spacing samples).
+      let fm = 0;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) fm = Math.max(fm, F[k + dz * W2 + dx]);
+      const gate = ss(2.0, 6.0, fm);
+      const v0 = gj * (n + 1) + gi;
+      {
+        const rl = RL[k];
+        const rockAmt = ss(-0.5, 0.3, R[k]);
+        const floorT = (1 - ss(0.4, 4.0, rl)) * (1 - rockAmt);
+        const pot = P[k];
+        const zr = Math.min(1, Math.max(0, rl / Math.max(0.6 * pot, 2)));
+        const zt = 0.5 + (zr - 0.5) * ss(4, 12, pot);
+        // Lag gravel: region base x floor x a wind-stretched sheet pattern.
+        const xw = x0 + gi * e;
+        const zw = z0 + gj * e;
+        const a = xw * 0.866 + zw * 0.5;
+        const c = -xw * 0.5 + zw * 0.866;
+        const pn = lagNoise.simplex(a / 240, c / 60) + 0.5 * lagNoise.simplex(a / 90 + 7.3, c / 24 - 2.1);
+        const lagT = LG[k] * floorT * ss(-0.1, 0.35, pn);
+        // Form height over 16 m (the shader derives the 2-6 m gate and a 6-14 m big-dune weight).
+        look[v0 * 4] = q8(fm / 16);
+        look[v0 * 4 + 1] = q8(floorT);
+        look[v0 * 4 + 2] = q8(zt);
+        look[v0 * 4 + 3] = q8(lagT);
+      }
+      if (snap && gate > 0.5) {
         const h0 = H[k];
         for (let dz = -1; dz <= 1; dz++) {
           for (let dx = -1; dx <= 1; dx++) {
@@ -235,6 +328,86 @@ export function buildTileData(x0, z0, size, n, reuse) {
     }
   }
 
+  // look-terrain T8: crisp terrain cliffs. On fine tiles an interior vertex on a riser
+  // (slope > 1.2) next to a tread (slope < 0.5 across the gradient) slides along the
+  // gradient onto the largest slope break within +-0.45 spacing, so risers run along
+  // triangle edges instead of sawing through them. Border vertices never move.
+  if (e <= CLIFF_SPACING) {
+    const row = n + 1;
+    for (let gj = 1; gj < n; gj++) {
+      for (let gi = 1; gi < n; gi++) {
+        const k = (2 * gj + PAD) * W2 + (2 * gi + PAD);
+        const gx = (H[k + 1] - H[k - 1]) / (2 * h2);
+        const gz = (H[k + W2] - H[k - W2]) / (2 * h2);
+        const sl = Math.sqrt(gx * gx + gz * gz);
+        if (sl <= 1.2) continue;
+        const ux = gx / sl;
+        const uz = gz / sl;
+        // Neighbouring vertices across the gradient (nearest grid direction).
+        const si = Math.round(ux);
+        const sj = Math.round(uz);
+        let flat = false;
+        for (let sgn = -1; sgn <= 1; sgn += 2) {
+          const kn = k + sgn * (2 * sj * W2 + 2 * si);
+          const nx = (H[kn + 1] - H[kn - 1]) / (2 * h2);
+          const nz = (H[kn + W2] - H[kn - W2]) / (2 * h2);
+          if (nx * nx + nz * nz < 0.25) flat = true;
+        }
+        if (!flat) continue;
+        const x = x0 + gi * e;
+        const z = z0 + gj * e;
+        const st = (0.9 * e) / (CLIFF_STEPS + 1);
+        for (let s = 0; s < CLIFF_STEPS + 3; s++) {
+          const t = (s - 1 - CLIFF_STEPS / 2) * st;
+          cliffH[s] = sampleTerrain(x + ux * t, z + uz * t).h;
+        }
+        let best = 0;
+        let bt = 0;
+        for (let s = 1; s < CLIFF_STEPS + 2; s++) {
+          const c = Math.abs(cliffH[s + 1] - 2 * cliffH[s] + cliffH[s - 1]);
+          if (c > best) {
+            best = c;
+            bt = (s - 1 - CLIFF_STEPS / 2) * st;
+          }
+        }
+        if (bt === 0) continue;
+        const v = gj * row + gi;
+        const nxp = x + ux * bt;
+        const nzp = z + uz * bt;
+        const sm = sampleTerrain(nxp, nzp);
+        pos[v * 3] = gi * e + ux * bt;
+        pos[v * 3 + 2] = gj * e + uz * bt;
+        pos[v * 3 + 1] = sm.h;
+        V[v] = sm.h;
+        if (sm.h < minY) minY = sm.h;
+        if (sm.h > maxY) maxY = sm.h;
+        surf[v * 4] = q8((sm.rock - sm.sandTop + 0.6) / 1.2);
+        surf[v * 4 + 1] = q8(sm.salt);
+        surf[v * 4 + 2] = q8(sm.red);
+        surf[v * 4 + 3] = q8(sm.dark);
+        // The look data and the normal follow the vertex too: stale riser values next to
+        // re-sampled ones showed as alternating triangles on the risers.
+        {
+          const rockAmt = ss(-0.5, 0.3, sm.rock - sm.sandTop);
+          const zr = Math.min(1, Math.max(0, sm.relief / Math.max(0.6 * sm.pot, 2)));
+          look[v * 4] = q8(sm.form / 16);
+          look[v * 4 + 1] = q8((1 - ss(0.4, 4.0, sm.relief)) * (1 - rockAmt));
+          look[v * 4 + 2] = q8(0.5 + (zr - 0.5) * ss(4, 12, sm.pot));
+          const above = (sm.h - WATER_LEVEL) / 0.8;
+          misc[v * 4 + 1] = q8(sm.tharn * (1 - (above <= 0 ? 0 : above >= 1 ? 1 : above * above * (3 - 2 * above))));
+        }
+        // (sm is the shared sample object: nothing of it is read below this line.)
+        const ndx = (sampleTerrain(nxp + h2, nzp).h - sampleTerrain(nxp - h2, nzp).h) / (2 * h2);
+        const ndz = (sampleTerrain(nxp, nzp + h2).h - sampleTerrain(nxp, nzp - h2).h) / (2 * h2);
+        const ninv = 1 / Math.sqrt(ndx * ndx + 1 + ndz * ndz);
+        nor[v * 3] = -ndx * ninv;
+        nor[v * 3 + 1] = ninv;
+        nor[v * 3 + 2] = -ndz * ninv;
+        cliffMoved++;
+      }
+    }
+  }
+
   // Skirts: copy each border vertex, dropped below the surface. The drop follows the local
   // relief along the edge: a coarser neighbour interpolates linearly between every other
   // border sample, so its edge can sit up to the along-edge height step away from ours.
@@ -273,6 +446,7 @@ export function buildTileData(x0, z0, size, n, reuse) {
       for (let c = 0; c < 4; c++) {
         surf[sv * 4 + c] = surf[v * 4 + c];
         misc[sv * 4 + c] = misc[v * 4 + c];
+        look[sv * 4 + c] = look[v * 4 + c];
       }
       sv++;
     }
@@ -307,7 +481,7 @@ export function buildTileData(x0, z0, size, n, reuse) {
     }
   }
   writeSkirtIndices(index, p, n);
-  return { buffers: { pos, nor, surf, misc, detail, index }, minY: minY - deepest, maxY };
+  return { buffers: { pos, nor, surf, misc, look, detail, index }, minY: minY - deepest, maxY };
 }
 
 function writeSkirtIndices(idx, start, n) {
@@ -395,7 +569,7 @@ export function buildWaterDepth(cx, cz, r, n) {
 
 /** Transferable buffers of a TileBuffers object. */
 export function tileTransfer(b) {
-  return [b.pos.buffer, b.nor.buffer, b.surf.buffer, b.misc.buffer, b.detail.buffer, b.index.buffer];
+  return [b.pos.buffer, b.nor.buffer, b.surf.buffer, b.misc.buffer, b.look.buffer, b.detail.buffer, b.index.buffer];
 }
 
 // Worker entry point (only when running as a worker).

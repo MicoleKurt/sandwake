@@ -115,8 +115,8 @@ try {
     console.log(`[page exception] ${e.message}`);
   });
 
-  await page.goto(`http://127.0.0.1:${port}/?debug=1&quality=high`, { waitUntil: 'load' });
-  await page.waitForFunction(() => !!window.__sandwake, null, { timeout: 30000 });
+  await page.goto(`http://127.0.0.1:${port}/?debug=1&quality=high`, { waitUntil: 'load', timeout: 120000 });
+  await page.waitForFunction(() => !!window.__sandwake, null, { timeout: 120000 });
   await page.addStyleTag({ content: '#sandwake-debug{display:none!important}' });
   // Nothing in src reads `?quality=`, and Auto drops to Low on slow headless frames: set the
   // preset through settings (views may still override it with their own `js`).

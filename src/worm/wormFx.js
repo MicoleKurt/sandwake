@@ -1,8 +1,12 @@
 /**
- * Waker sand effects (WP1 spec section 7): wake displacement on the terrain, bow wave,
- * flank spray, sand pouring off the plates, the towering dust cloud when it surfaces or
- * rears, breach and landing bursts, collision dust, the churned trail ribbon and the
- * sand-line skirt that blends the body into the dune.
+ * Waker sand effects (WP1 spec section 7, sized to the 420 m worm by waker-scale.md): wake
+ * displacement on the terrain (a bow swell about 30 m across and 4 m high, troughs beside the
+ * neck, berms along the flanks), bow wave, flank spray, sand pouring off the back as it
+ * surfaces, a dust plume rising to about 60 m at cruise and far higher at surge, breach and
+ * rear, a travelling dust front on approach, breach and landing bursts, collision dust, the
+ * churned 40 m furrow, the sand-line skirt, and the far shadow ribbon that carries the body's
+ * shadow beyond the sun's cascades. Dust spawned in a dune's shadow is dark
+ * (`farShadow.sampleAt`).
  *
  * Own GPU layers keep the big effects looking volumetric: `puffs` (lit, noise-eroded dust
  * billboards with per-puff opacity self-shadow toward the sun, sorted back to front) and
@@ -17,6 +21,13 @@
 import * as THREE from 'three';
 import { fogUniforms } from '../world/sky.js';
 import { SPINE_NODES, SPINE_DS, presetOf } from './wormMaterial.js';
+import { WORM, SCALE, speed01 as simSpeed01 } from './wormSim.js';
+
+const HK = SCALE.HEAD_K;
+const LK = SCALE.LEN_K;
+const RK = SCALE.RAD_K;
+/** Speed thresholds authored for the old 28 m/s cruise. */
+const VK = WORM.V_CRUISE / 28;
 
 const ROW = SPINE_NODES * 4;
 
@@ -33,8 +44,15 @@ export const FX_CAPACITY = {
 /** Fraction of the puff pool steady emitters (bow, flank, plume, rear) may use. */
 export const STEADY_SHARE = 0.6;
 
-/** Wake stations: arc lengths of wake points 1..15 (WP1 7.1). */
-export const WAKE_S = [9, 17, 26, 36, 47, 59, 72, 85, 98, 110, 121, 131, 140, 148, 155];
+/**
+ * Wake stations: arc lengths of the berm points along the body (wake points 3..15). Point 0
+ * is the bow swell, points 1 and 2 the troughs beside the neck.
+ */
+export const WAKE_S = Array.from({ length: 13 }, (_, k) => 15 + 28 * k);
+/** Bow swell size (waker-scale: about 30 m radius and 4 m high at cruise). */
+export const BOW = Object.freeze({ RADIUS: 30, HEIGHT: 4, AHEAD: 16 });
+/** Troughs beside the neck: arc position, clearance outside the flank, depth, radius. */
+export const TROUGH = Object.freeze({ S: 46, OUT: 15, DEPTH: 1.4, RADIUS: 16 });
 
 /** Trail cross-section samples (odd, so one sits on the centreline). */
 export const TRAIL_ACROSS = 9;
@@ -45,9 +63,9 @@ export function sstep(a, b, x) {
   return t * t * (3 - 2 * t);
 }
 
-/** speed01 = smoothstep(6, 55, v) (WP1 shorthand). */
+/** speed01 = smoothstep(V_MIN, V_SURGE, v) (WP1 shorthand; the simulation's). */
 export function speed01(v) {
-  return sstep(6, 55, v);
+  return simSpeed01(v);
 }
 
 /**
@@ -66,23 +84,39 @@ export function sandLineHalfWidth(R, dy) {
 export const FLANK_FALLOFF = Math.exp((-2 * 1.06 * 1.06) / (1.7 * 1.7));
 
 /**
- * Wake point for one body station (foundation Gaussian-bulge form of WP1 7.1): an exposed,
- * moving body throws a berm that shows beyond its flanks; a buried one pushes a swell.
- * Until the spec 7.1 ring-berm shader exists in `sandMaterial.js`, the berm is kept low: one
- * station lifts the flank sand line by `berm` (at most 0.38 m at R = 6), and the sum with the
- * neighbouring stations stays at or under 0.6 m, so the body does not sink into its bulge.
+ * Wake point for one body station (Gaussian-bulge form of WP1 7.1): an exposed, moving body
+ * throws a berm that shows beyond its flanks; a buried one pushes a swell. One station lifts
+ * the flank sand line by `berm` (at most 0.063 R, 1.2 m on the trunk), and with stations
+ * 28 m apart the sum stays near that, so the body does not sink into its own bulge. A buried
+ * station's mound is 0.21 R (4 m on the trunk: the travelling swell seen on approach).
  * @param {number} R body radius at the station
  * @param {number} e emergence at the station
  * @param {number} v speed m/s
  * @returns {{radius: number, strength: number, berm: number, mound: number}}
  */
 export function wakeShape(R, e, v) {
-  const berm = 0.38 * sstep(2, 40, v) * sstep(-0.1, 0.3, e) * (R / 6);
-  const mound = 1.8 * (R / 6) * (1 - sstep(0.05, 0.3, e));
+  const berm = 0.063 * R * sstep(2, 40 * VK, v) * sstep(-0.1, 0.3, e);
+  const mound = 0.21 * R * (1 - sstep(0.05, 0.3, e)) * sstep(1, 6, v);
   const bermStrength = berm / FLANK_FALLOFF;
   const strength = Math.max(bermStrength, mound);
-  const radius = mound > bermStrength ? 1.2 * R : 1.7 * R;
+  const radius = mound > bermStrength ? 1.3 * R : 1.7 * R;
   return { radius, strength, berm, mound };
+}
+
+/**
+ * Bow swell pushed ahead of the head: about 30 m radius and 4 m high at cruise, more at surge,
+ * a little more while buried (the approach swell).
+ * @param {number} v speed m/s
+ * @param {number} e emergence at the head
+ * @returns {{radius: number, strength: number}}
+ */
+export function bowSwell(v, e) {
+  const k = sstep(3, WORM.V_CRUISE, v);
+  const buried = 1 - sstep(0.2, 0.6, e);
+  return {
+    radius: BOW.RADIUS * (0.8 + 0.2 * k + 0.15 * sstep(WORM.V_CRUISE, WORM.V_SURGE, v)),
+    strength: BOW.HEIGHT * k * (0.8 + 0.25 * buried) + 0.8 * sstep(WORM.V_CRUISE, WORM.V_SURGE, v),
+  };
 }
 
 /**
@@ -382,7 +416,7 @@ function makeTrailNormal(w = 128, h = 256) {
 
 /**
  * @typedef {Object} FxSource  per-frame input from wormSystem
- * @property {Float32Array} spine   91 x 3 RGBA, world space (simulation layout)
+ * @property {Float32Array} spine   WORM.NODE x 3 RGBA, world space (simulation layout)
  * @property {number} speed         m/s
  * @property {number} emergence     0..1 at the head
  * @property {{x: number, y: number, z: number}} [velocity]  head velocity
@@ -526,9 +560,10 @@ export function createWormFx(ctx) {
   // ---- Trail ribbon -----------------------------------------------------------------
   // Churned furrow behind the body: damp dark centre, bright slumped berm crests. Its leading
   // section rides under the body (s = TRAIL_LEAD) so it never ends short of the tail.
-  const TRAIL_SECTIONS = 72;
-  const TRAIL_STEP = 4;
-  const TRAIL_LEAD = 100;
+  const TRAIL_STEP = 6;
+  const TRAIL_LEAD = Math.round(100 * LK);
+  // Enough sections to reach from under the body to 400 m behind the tail.
+  const TRAIL_SECTIONS = Math.ceil((WORM.LENGTH - TRAIL_LEAD + 400) / TRAIL_STEP);
   const NA = TRAIL_ACROSS;
   const crumbs = {
     p: new Float32Array(TRAIL_SECTIONS * NA * 3),
@@ -590,7 +625,7 @@ export function createWormFx(ctx) {
   const SK_STEP = 2;
   const SK_N = Math.ceil(SPINE_NODES / SK_STEP);
   const SK_ACROSS = 4;
-  const SK_OFF = [-0.45, 0.7, 2.0, 4.2];
+  const SK_OFF = [-0.45, 0.7, 2.0, 4.2].map((o) => o * RK);
   const SK_DARK = [0.52, 0.68, 0.86, 1.0];
   const SK_ALPHA = [1.0, 0.95, 0.6, 0.0];
   const skGeo = new THREE.BufferGeometry();
@@ -632,6 +667,52 @@ export function createWormFx(ctx) {
   skMesh.visible = false;
   scene.add(skMesh);
 
+  // ---- Far shadow ribbon ---------------------------------------------------------------
+  // The body's shadow beyond the sun's cascades (the proxy casts inside them): each spine
+  // section's silhouette projected along the sun onto the sand, multiplied onto the terrain,
+  // faded out where the outermost cascade already holds the shadow. No gap along 420 m.
+  const FS_STEP = 2;
+  const FS_N = Math.ceil(SPINE_NODES / FS_STEP);
+  const FS_ACROSS = 5;
+  const FS_PROFILE = [0.25, 0.8, 1, 0.8, 0.25];
+  const fsGeo = new THREE.BufferGeometry();
+  const fsPos = new Float32Array(FS_N * FS_ACROSS * 3);
+  const fsShade = new Float32Array(FS_N * FS_ACROSS);
+  fsGeo.setIndex(stripIndex(FS_N, FS_ACROSS));
+  fsGeo.setAttribute('position', new THREE.BufferAttribute(fsPos, 3).setUsage(THREE.DynamicDrawUsage));
+  fsGeo.setAttribute('aShade', new THREE.BufferAttribute(fsShade, 1).setUsage(THREE.DynamicDrawUsage));
+  const fsMat = new THREE.ShaderMaterial({
+    name: 'waker-far-shadow',
+    vertexShader: /* glsl */ `
+attribute float aShade;
+varying float vShade;
+void main() {
+	vShade = aShade;
+	gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+}`,
+    fragmentShader: /* glsl */ `
+varying float vShade;
+void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 ); }`,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.DstColorFactor,
+    blendDst: THREE.ZeroFactor,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -4,
+  });
+  const fsMesh = new THREE.Mesh(fsGeo, fsMat);
+  fsMesh.frustumCulled = false;
+  fsMesh.renderOrder = 4;
+  fsMesh.name = 'waker-far-shadow';
+  fsMesh.visible = false;
+  scene.add(fsMesh);
+  const fsLight = { right: new THREE.Vector3(), up: new THREE.Vector3(), dir: new THREE.Vector3(), c: new THREE.Vector3() };
+  const Y_UP = new THREE.Vector3(0, 1, 0);
+
   // ---- Shared particle types (flank spray, swell crest) ------------------------------
   const SPRAY = { count: 1, life: 1.1, size0: 0.8, size1: 2.4, speed: 1, up: 0, spread: 0.5, inherit: 1, drag: 1.5, gravity: -8, windFollow: 0.4, alpha: 0.45, color: [0.58, 0.37, 0.18] };
   const CREST = { count: 1, life: 2, size0: 2, size1: 6, speed: 1, up: 0, spread: 1, inherit: 1, drag: 1.0, gravity: -2, windFollow: 0.5, alpha: 0.35, color: [0.58, 0.37, 0.18] };
@@ -648,7 +729,7 @@ export function createWormFx(ctx) {
   const sandCol = new THREE.Color('#c8a474');
   const tmpV = { x: 0, y: 0, z: 0 };
   const tmpP = { x: 0, y: 0, z: 0 };
-  const acc = { bowDust: 0, bowWave: 0, bowGrain: 0, bowSheet: 0, flank: 0, flankGrain: 0, shed: 0, plume: 0, crest: 0, rear: 0, rearBig: 0, rearShed: 0 };
+  const acc = { bowDust: 0, bowWave: 0, bowGrain: 0, bowSheet: 0, flank: 0, flankGrain: 0, shed: 0, plume: 0, front: 0, crest: 0, rear: 0, rearBig: 0, rearShed: 0 };
   let shed = 0.15;
   let lastE = 0;
   let lastSpine = null;
@@ -688,7 +769,9 @@ export function createWormFx(ctx) {
   const sampleNode = (s) => Math.min(SPINE_NODES - 1, Math.max(0, Math.round(s / SPINE_DS)));
   /** Visible sand height at (x, z): terrain plus the current wake bulge. */
   const sandAt = (x, z) => world.heightAt(x, z) + wakeHeightAt(x, z);
+  const lerpN = (a, b, t) => a + (b - a) * Math.min(1, Math.max(0, t));
   const rnd = (a, b) => a + (b - a) * Math.random();
+  const farShadow = () => ctx.world?.farShadow ?? ctx.systems?.world?.terrain?.farShadow ?? null;
 
   /**
    * Take a puff slot. Steady emitters only get one while the pool is below its steady share;
@@ -725,8 +808,11 @@ export function createWormFx(ctx) {
     pu.gy[i] = groundY;
     pu.burst[i] = steady ? 0 : 1;
     pu.thin[i] = 0;
-    // The lit sand's own colour (linear), lightly varied: no fog or grey mixed in.
-    const k = rnd(0.95, 1.15);
+    // The lit sand's own colour (linear), lightly varied: no fog or grey mixed in. Dust raised
+    // in a dune's shadow starts dark (the far terrain shadow at the spawn point).
+    const fsh = farShadow();
+    const lit = fsh ? fsh.sampleAt(x, y, z) : 1;
+    const k = rnd(0.95, 1.15) * (0.42 + 0.58 * lit);
     const lum = 0.2126 * sandCol.r + 0.7152 * sandCol.g + 0.0722 * sandCol.b;
     pu.r[i] = (sandCol.r * 0.78 + lum * 0.22) * k;
     pu.g[i] = (sandCol.g * 0.78 + lum * 0.22) * k;
@@ -760,7 +846,7 @@ export function createWormFx(ctx) {
     acc.bowGrain += 320 * k * dt * gs;
     acc.bowSheet += 90 * k * dt * gs;
     const spawnPoint = (side, out) => {
-      const i = Math.floor(rnd(0, 5));
+      const i = sampleNode(rnd(0, 9 * HK));
       nodeRight(i, right);
       const dy = nSand(i) - ny(i);
       const hw = sandLineHalfWidth(nR(i), dy);
@@ -791,7 +877,7 @@ export function createWormFx(ctx) {
         (1.7 * vy) / 18, rnd(0.18, 0.4), 0.85, 0.3, -18, tmpP.y - 0.3);
     }
     // Bow dust grows with speed: at cruise and surge it billows well clear of the head.
-    const big = sstep(18, 50, v);
+    const big = sstep(18 * VK, 50 * VK, v);
     while (acc.bowDust >= 1) {
       acc.bowDust -= 1;
       const side = Math.random() < 0.5 ? -1 : 1;
@@ -803,7 +889,7 @@ export function createWormFx(ctx) {
     }
     // Bow wave above 20 m/s: a sheet of large low puffs thrown out to both sides of the
     // head, the dune parting ahead of the animal.
-    acc.bowWave += 26 * sstep(18, 32, v) * Math.min(1, e * 2) * dt * rs;
+    acc.bowWave += 26 * sstep(18 * VK, 32 * VK, v) * Math.min(1, e * 2) * dt * rs;
     while (acc.bowWave >= 1) {
       acc.bowWave -= 1;
       const side = Math.random() < 0.5 ? -1 : 1;
@@ -822,7 +908,7 @@ export function createWormFx(ctx) {
     acc.flank += (90 * s01 + 170 * s01 * s01) * dt * rateScale();
     acc.flankGrain += 260 * s01 * dt * grainScale();
     const at = (out) => {
-      const i = sampleNode(rnd(6, 110));
+      const i = sampleNode(rnd(6 * HK, 110 * LK));
       nodeRight(i, right);
       const hw = sandLineHalfWidth(nR(i), nSand(i) - ny(i));
       if (hw <= 0) return 0;
@@ -877,28 +963,57 @@ export function createWormFx(ctx) {
       const fall = Math.sqrt((2 * Math.max(0.5, py - nSand(i))) / 14);
       const sheet = Math.random() < 0.25 ? 1 : 0;
       grain(px, py, pz, 0.6 * bvx + ox * rnd(0.6, 1.6), -rnd(1, 3), 0.6 * bvz + oz * rnd(0.6, 1.6),
-        Math.min(4, fall + 0.2), sheet ? rnd(0.5, 1.1) : rnd(0.16, 0.32), sheet ? 0.45 : 0.65, 0.4, -14, nSand(i) - 0.3, sheet);
+        Math.min(5, fall + 0.2), sheet ? rnd(1.2, 2.8) : rnd(0.2, 0.4), sheet ? 0.5 : 0.65, 0.4, -14, nSand(i) - 0.3, sheet);
       if (Math.random() < 0.03) {
         puff(px, py - 2, pz, ox * 1.5, -1, oz * 1.5, rnd(2.5, 4), rnd(2, 3), rnd(5, 9), 0.22, 0.8, 0.3, nSand(i));
       }
     }
   }
 
-  /** Tail plume: a wind-blown dust tail behind the last third. */
+  /**
+   * Dust plume: columns rising off the flanks along the whole body and drifting downwind,
+   * to about 60 m at cruise and far higher at surge. On approach the hanging plume is the
+   * tell that something is coming (PLAN 3.4), so it is stronger, not weaker.
+   */
   function emitPlume(dt, surge, approach, windX, windZ, v = 10) {
-    // Rate and density scale with speed; on approach the hanging plume is the tell that
-    // something is coming (PLAN 3.4), so it is stronger, not weaker.
-    acc.plume += (6 + 0.3 * v) * (1 + 0.6 * surge) * (approach ? 1.6 : 1) * dt * rateScale();
-    const a = Math.min(0.42, 0.22 + 0.004 * v + (approach ? 0.08 : 0));
-    const lift = approach ? 1.5 : 1;
+    const s01 = speed01(v);
+    acc.plume += (2.2 + 0.16 * v) * (1 + 1.6 * surge) * (approach ? 1.4 : 1) * dt * rateScale();
+    const a = Math.min(0.5, 0.24 + 0.005 * v + (approach ? 0.08 : 0));
+    const tall = 1 + 0.9 * surge + 0.3 * s01 + (approach ? 0.5 : 0);
     while (acc.plume >= 1) {
       acc.plume -= 1;
-      const i = sampleNode(rnd(100, 160));
-      const x = nx(i) + rnd(-3, 3);
-      const z = nz(i) + rnd(-3, 3);
+      // Biased toward the front half, where the body cuts the sand hardest.
+      const s = Math.pow(Math.random(), 1.4) * WORM.LENGTH;
+      const i = sampleNode(s);
+      nodeRight(i, right);
+      const hw = sandLineHalfWidth(nR(i), nSand(i) - ny(i)) || nR(i);
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const x = nx(i) + right.x * (hw + rnd(0, 8)) * side;
+      const z = nz(i) + right.z * (hw + rnd(0, 8)) * side;
       const g = sandAt(x, z);
-      puff(x, Math.max(ny(i), g) + rnd(1.5, 4), z,
-        windX * 6, rnd(1, 2.5) * lift, windZ * 6, rnd(6, 9), rnd(6, 9), rnd(18, 26) * lift, a, 0.6, 0.2, g);
+      const j = puff(x, g + rnd(2, 8), z,
+        windX * 6 + right.x * side * rnd(1, 4), rnd(3, 6) * tall, windZ * 6 + right.z * side * rnd(1, 4),
+        rnd(9, 14), rnd(8, 12), rnd(26, 38) * tall, a, 0.55, 0.35 * tall, g);
+      if (j >= 0) pu.thin[j] = 2;
+    }
+  }
+
+  /**
+   * Approach front: a low wall of dust rolling ahead of the bow swell while the body is under
+   * the sand, so the arrival reads from 1 km as a travelling swell and dust front.
+   */
+  function emitFront(dt, v, fx, fz) {
+    acc.front += 13 * sstep(6, 24, v) * dt * rateScale();
+    while (acc.front >= 1) {
+      acc.front -= 1;
+      const lat = rnd(-1, 1) * (BOW.RADIUS + 10);
+      const ahead = rnd(4, 26);
+      const x = nx(0) + fx * ahead - fz * lat;
+      const z = nz(0) + fz * ahead + fx * lat;
+      const g = sandAt(x, z);
+      const j = puff(x, g + rnd(1, 6), z, fx * 0.55 * v + -fz * lat * 0.08, rnd(4, 9), fz * 0.55 * v + fx * lat * 0.08,
+        rnd(11, 17), rnd(14, 22), rnd(55, 80), 0.6, 0.6, 0.6, g);
+      if (j >= 0) pu.thin[j] = 2;
     }
   }
 
@@ -907,9 +1022,9 @@ export function createWormFx(ctx) {
     acc.crest += 14 * dt * rateScale() * (1 - sstep(0.15, 0.3, e));
     while (acc.crest >= 1) {
       acc.crest -= 1;
-      const i = sampleNode(rnd(-6, 40));
-      tmpP.x = nx(i) + fx * (i === 0 ? 6 : 0);
-      tmpP.z = nz(i) + fz * (i === 0 ? 6 : 0);
+      const i = sampleNode(rnd(-6 * HK, 40 * LK));
+      tmpP.x = nx(i) + fx * (i === 0 ? 6 * HK : 0);
+      tmpP.z = nz(i) + fz * (i === 0 ? 6 * HK : 0);
       tmpP.y = sandAt(tmpP.x, tmpP.z) + 1.2;
       tmpV.x = fx * 0.6 * v;
       tmpV.y = rnd(1, 2);
@@ -958,7 +1073,7 @@ export function createWormFx(ctx) {
       const front = Math.max(0, ox * cx + oz * cz);
       const j = puff(x, g + rnd(0.5, 3), z,
         ox * rnd(4, 10) + windX * 2, rnd(1.5, 5) * (1 - 0.6 * front), oz * rnd(4, 10) + windZ * 2,
-        rnd(3.5, 5.5), rnd(4, 6), rnd(9, 14) * (1 - 0.3 * front), 0.85, 0.8, 0.12 * (1 - front), g);
+        rnd(4.5, 7), rnd(6, 10), rnd(18, 30) * (1 - 0.3 * front), 0.85, 0.8, 0.12 * (1 - front), g);
       if (j >= 0) pu.spin[j] = (Math.random() < 0.5 ? -1 : 1) * rnd(0.4, 0.9);
     }
     acc.rearBig += 14 * k * dt * rs;
@@ -975,9 +1090,9 @@ export function createWormFx(ctx) {
       const x = nx(i) + ax * rad;
       const z = nz(i) + az * rad;
       const g = sandAt(x, z);
-      const j = puff(x, g + rnd(4, 12), z, ax * rnd(2, 5) + windX * 4, rnd(3, 6), az * rnd(2, 5) + windZ * 4,
-        rnd(9, 13), rnd(9, 12), rnd(18, 26), 0.32, 0.45, 0.22, g);
-      if (j >= 0) pu.thin[j] = 1;
+      const j = puff(x, g + rnd(6, 20), z, ax * rnd(2, 6) + windX * 4, rnd(4, 9), az * rnd(2, 6) + windZ * 4,
+        rnd(11, 16), rnd(14, 20), rnd(45, 65), 0.36, 0.45, 0.4, g);
+      if (j >= 0) pu.thin[j] = 2;
     }
     // Sheets pour off the raised front third.
     acc.rearShed += 260 * k * dt * grainScale();
@@ -1023,14 +1138,14 @@ export function createWormFx(ctx) {
       for (let k = 0; k < Math.round(60 * sc); k++) {
         const a = rnd(0, 6.283);
         const out = rnd(6, 16);
-        P(hx + Math.cos(a) * 4, g + rnd(0, 4), hz + Math.sin(a) * 4, Math.cos(a) * out, rnd(14, 30), Math.sin(a) * out,
-          rnd(2.5, 4), rnd(4, 6), rnd(14, 20), 0.6, 0.8, -12 * 0.12, g);
+        P(hx + Math.cos(a) * 4 * HK, g + rnd(0, 6), hz + Math.sin(a) * 4 * HK, Math.cos(a) * out * 1.8, rnd(18, 40), Math.sin(a) * out * 1.8,
+          rnd(4, 6.5), rnd(8, 12), rnd(34, 50), 0.6, 0.8, -12 * 0.12, g);
       }
       for (let k = 0; k < 120 * sc; k++) {
         const a = rnd(0, 6.283);
         const out = rnd(6, 16);
         const vy = rnd(14, 30);
-        grain(hx + Math.cos(a) * 3, g + 1, hz + Math.sin(a) * 3, Math.cos(a) * out, vy, Math.sin(a) * out,
+        grain(hx + Math.cos(a) * 3 * HK, g + 1, hz + Math.sin(a) * 3 * HK, Math.cos(a) * out, vy, Math.sin(a) * out,
           0.85 * (2 * vy) / 18, rnd(0.4, 0.8), 0.9, 0.3, -18, g - 0.5, Math.random() < 0.3 ? 1 : 0);
       }
     } else if (kind === 'land') {
@@ -1038,19 +1153,19 @@ export function createWormFx(ctx) {
       for (let k = 0; k < Math.round(90 * sc * it); k++) {
         const a = rnd(0, 6.283);
         const out = rnd(12, 28);
-        P(hx + Math.cos(a) * 6, g + rnd(0, 3), hz + Math.sin(a) * 6, Math.cos(a) * out, rnd(10, 24), Math.sin(a) * out,
-          rnd(3, 4.5), rnd(5, 7), rnd(16, 22), 0.6, 0.8, -12 * 0.12, g);
+        P(hx + Math.cos(a) * 6 * HK, g + rnd(0, 4), hz + Math.sin(a) * 6 * HK, Math.cos(a) * out * 1.8, rnd(14, 32), Math.sin(a) * out * 1.8,
+          rnd(4.5, 7), rnd(9, 13), rnd(36, 52), 0.6, 0.8, -12 * 0.12, g);
       }
       for (let k = 0; k < Math.round(40 * sc * it); k++) {
         const a = rnd(0, 6.283);
-        P(hx + Math.cos(a) * 8, g + 1, hz + Math.sin(a) * 8, Math.cos(a) * 18, 1, Math.sin(a) * 18,
-          rnd(4, 6), rnd(10, 14), rnd(34, 42), 0.3, 1.5, 0, g);
+        P(hx + Math.cos(a) * 8 * HK, g + 1, hz + Math.sin(a) * 8 * HK, Math.cos(a) * 18, 1, Math.sin(a) * 18,
+          rnd(5, 8), rnd(16, 22), rnd(55, 75), 0.3, 1.5, 0, g);
       }
       for (let k = 0; k < 200 * sc * it; k++) {
         const a = rnd(0, 6.283);
         const out = rnd(12, 28);
         const vy = rnd(10, 24);
-        grain(hx + Math.cos(a) * 5, g + 1, hz + Math.sin(a) * 5, Math.cos(a) * out, vy, Math.sin(a) * out,
+        grain(hx + Math.cos(a) * 5 * HK, g + 1, hz + Math.sin(a) * 5 * HK, Math.cos(a) * out, vy, Math.sin(a) * out,
           0.85 * (2 * vy) / 18, rnd(0.4, 0.9), 0.9, 0.3, -18, g - 0.5, Math.random() < 0.3 ? 1 : 0);
       }
     } else if (kind === 'collide') {
@@ -1059,7 +1174,7 @@ export function createWormFx(ctx) {
       const fz = S[ROW + 2];
       for (let k = 0; k < Math.round(80 * sc * it); k++) {
         const back = rnd(4, 10);
-        P(hx + rnd(-4, 4), g + rnd(0, 3), hz + rnd(-4, 4), -fx * back + rnd(-3, 3), rnd(3, 8), -fz * back + rnd(-3, 3),
+        P(hx + rnd(-4, 4) * HK, g + rnd(0, 3), hz + rnd(-4, 4) * HK, -fx * back + rnd(-3, 3), rnd(3, 8), -fz * back + rnd(-3, 3),
           rnd(2, 3), rnd(3, 4), rnd(10, 12), 0.5, 1.0, -6 * 0.12, g);
       }
     }
@@ -1078,7 +1193,7 @@ export function createWormFx(ctx) {
     // Point 0: the pile pushed ahead of the snout.
     const fx = S[ROW];
     const fz = S[ROW + 2];
-    const mound0 = 0.8 * speed01(v) * sstep(0.2, 0.5, e);
+    const mound0 = 0.8 * RK * speed01(v) * sstep(0.2, 0.5, e);
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     const put = (k, x, z, r, str, berm, mound) => {
       if (pts) {
@@ -1086,26 +1201,39 @@ export function createWormFx(ctx) {
           pts[k].set(x, z, r, berm);
           U.uWakeMound.value[k] = mound;
         } else {
-          pts[k].set(x, z, str > 0.01 ? r : 0, str);
+          pts[k].set(x, z, Math.abs(str) > 0.01 ? r : 0, str);
         }
       }
       wakeState[k * 4] = x;
       wakeState[k * 4 + 1] = z;
-      wakeState[k * 4 + 2] = !specMode && str > 0.01 ? r : 0;
+      wakeState[k * 4 + 2] = !specMode && Math.abs(str) > 0.01 ? r : 0;
       wakeState[k * 4 + 3] = str;
       if (r > 0) {
         minX = Math.min(minX, x - 3 * r); maxX = Math.max(maxX, x + 3 * r);
         minZ = Math.min(minZ, z - 3 * r); maxZ = Math.max(maxZ, z + 3 * r);
       }
     };
-    put(0, nx(0) + fx * 7, nz(0) + fz * 7, 6, mound0, 0, mound0);
+    // Point 0: the bow swell pushed ahead of the head.
+    const bow = bowSwell(v, e);
+    const fl = Math.hypot(fx, fz) || 1;
+    put(0, nx(0) + (fx / fl) * BOW.AHEAD, nz(0) + (fz / fl) * BOW.AHEAD, bow.radius, Math.max(bow.strength, mound0), 0, bow.strength);
+    // Points 1, 2: troughs beside the neck, where the sand slumps back behind the bow.
+    {
+      const i = sampleNode(TROUGH.S);
+      nodeRight(i, right);
+      const rl = Math.hypot(right.x, right.z) || 1;
+      const hw = (sandLineHalfWidth(nR(i), nSand(i) - ny(i)) || nR(i)) + TROUGH.OUT;
+      const depth = -TROUGH.DEPTH * sstep(4, WORM.V_CRUISE, v) * (0.6 + 0.4 * speed01(v));
+      put(1, nx(i) + (right.x / rl) * hw, nz(i) + (right.z / rl) * hw, TROUGH.RADIUS, depth, 0, 0);
+      put(2, nx(i) - (right.x / rl) * hw, nz(i) - (right.z / rl) * hw, TROUGH.RADIUS, depth, 0, 0);
+    }
     for (let k = 0; k < WAKE_S.length; k++) {
       const i = sampleNode(WAKE_S[k]);
       const R = nR(i);
       // Emergence of a station from its height above the sand (matches the sim's yc rule).
       const ei = Math.min(1, Math.max(-0.3, ((ny(i) - nSand(i)) / (0.94 * R) + 1) * 0.5));
       const w = wakeShape(R, Math.min(ei, nE(i) || ei), v);
-      put(k + 1, nx(i), nz(i), specMode ? 1.06 * R : w.radius, w.strength, w.berm, w.mound);
+      put(k + 3, nx(i), nz(i), specMode ? 1.06 * R : w.radius, w.strength, w.berm, w.mound);
     }
     if (specMode) {
       if (U.uWakeCount) U.uWakeCount.value = 16;
@@ -1268,6 +1396,107 @@ export function createWormFx(ctx) {
     return any;
   }
 
+  // ---- Far shadow ------------------------------------------------------------------------
+  /**
+   * Project each section's silhouette along the sun onto the sand.
+   * @returns {boolean} anything drawn
+   */
+  function rebuildFarShadow() {
+    const sun = world.sunDir;
+    if (!sun || sun.y < 0.03) return false;
+    const sky = ctx.systems?.world?.sky;
+    const cas = sky?.cascades;
+    const lights = cas?.lights;
+    const sizes = cas?.sizes;
+    let H = 0;
+    if (lights && sizes && sizes.length) {
+      const L = lights[sizes.length - 1];
+      H = sizes[sizes.length - 1];
+      fsLight.dir.copy(L.position).sub(L.target.position).normalize();
+      fsLight.right.crossVectors(Y_UP, fsLight.dir);
+      if (fsLight.right.lengthSq() < 1e-6) fsLight.right.set(1, 0, 0);
+      fsLight.right.normalize();
+      fsLight.up.crossVectors(fsLight.dir, fsLight.right);
+      fsLight.c.copy(L.target.position);
+    }
+    const strength = (lights?.[0]?.shadow?.intensity ?? 0.85) * 0.6 * sstep(0.03, 0.12, sun.y);
+    const fsh = farShadow();
+    const lx = -sun.x;
+    const ly = -sun.y;
+    const lz = -sun.z;
+    const project = (qx, qy, qz, out) => {
+      // Two steps onto the terrain under the projected point.
+      let t = (qy - world.heightAt(qx, qz)) / -ly;
+      for (let k = 0; k < 2; k++) {
+        const px = qx + lx * t;
+        const pz = qz + lz * t;
+        t = (qy - (world.heightAt(px, pz) + wakeHeightAt(px, pz))) / -ly;
+      }
+      out.x = qx + lx * Math.max(0, t);
+      out.z = qz + lz * Math.max(0, t);
+      return out;
+    };
+    const A = { x: 0, z: 0 };
+    const B = { x: 0, z: 0 };
+    let any = false;
+    for (let n = 0; n < FS_N; n++) {
+      const i = Math.min(SPINE_NODES - 1, n * FS_STEP);
+      const fxn = S[ROW + i * 4], fyn = S[ROW + i * 4 + 1], fzn = S[ROW + i * 4 + 2];
+      // Light component across the body, then the silhouette direction (perpendicular to f
+      // and to it).
+      const ld = lx * fxn + ly * fyn + lz * fzn;
+      const px = lx - ld * fxn, py = ly - ld * fyn, pz = lz - ld * fzn;
+      let tx = fyn * pz - fzn * py;
+      let ty = fzn * px - fxn * pz;
+      let tz = fxn * py - fyn * px;
+      const tl = Math.hypot(tx, ty, tz) || 1;
+      tx /= tl; ty /= tl; tz /= tl;
+      const Rn = nR(i);
+      const sand = nSand(i);
+      const cx = nx(i), cy = ny(i), cz = nz(i);
+      const hw = sandLineHalfWidth(Rn, sand - cy);
+      nodeRight(i, right);
+      const rl = Math.hypot(right.x, right.z) || 1;
+      // Each tangent point: projected if above the sand, else the flank sand line on its side.
+      const edge = (sg, out) => {
+        const qx = cx + tx * Rn * sg, qy = cy + ty * Rn * sg, qz = cz + tz * Rn * sg;
+        if (qy > sand + 0.2) return project(qx, qy, qz, out);
+        const side = Math.sign((qx - cx) * right.x + (qz - cz) * right.z) || sg;
+        out.x = cx + (right.x / rl) * hw * side;
+        out.z = cz + (right.z / rl) * hw * side;
+        return out;
+      };
+      edge(1, A);
+      edge(-1, B);
+      const top = cy + 0.94 * Rn > sand + 0.5;
+      const lit = fsh ? fsh.sampleAt((A.x + B.x) / 2, sand, (A.z + B.z) / 2) : 1;
+      const endFade = sstep(0, 3, n) * (1 - sstep(FS_N - 4, FS_N - 1, n));
+      for (let a = 0; a < FS_ACROSS; a++) {
+        const k = a / (FS_ACROSS - 1);
+        const x = A.x + (B.x - A.x) * k;
+        const z = A.z + (B.z - A.z) * k;
+        const o = n * FS_ACROSS + a;
+        const y = world.heightAt(x, z) + wakeHeightAt(x, z) + 0.12;
+        fsPos[o * 3] = x;
+        fsPos[o * 3 + 1] = y;
+        fsPos[o * 3 + 2] = z;
+        let cover = 0;
+        if (H > 0) {
+          const dx = x - fsLight.c.x, dy = y - fsLight.c.y, dz = z - fsLight.c.z;
+          const m = Math.max(Math.abs(dx * fsLight.right.x + dy * fsLight.right.y + dz * fsLight.right.z), Math.abs(dx * fsLight.up.x + dy * fsLight.up.y + dz * fsLight.up.z));
+          cover = 1 - sstep(0.86 * H, 0.97 * H, m);
+        }
+        const dist = Math.hypot(x - camera.position.x, z - camera.position.z);
+        const sh = top ? strength * FS_PROFILE[a] * endFade * lit * (1 - cover) * (1 - sstep(1500, 3200, dist)) : 0;
+        fsShade[o] = sh;
+        if (sh > 0.01) any = true;
+      }
+    }
+    fsGeo.attributes.position.needsUpdate = true;
+    fsGeo.attributes.aShade.needsUpdate = true;
+    return any;
+  }
+
   // ---- Simulation and upload -------------------------------------------------------------
   const camRight = new THREE.Vector3();
   const camUp = new THREE.Vector3();
@@ -1393,7 +1622,7 @@ export function createWormFx(ctx) {
       C[n * 4 + 2] = pu.b[i];
       // High dust thins out; dust inside the hull fades.
       const hgt = pu.y[i] - pu.gy[i];
-      const thin = pu.thin[i] ? 1 - 0.55 * sstep(22, 50, hgt) : 1 - 0.6 * sstep(9, 22, hgt);
+      const thin = pu.thin[i] === 2 ? 1 - 0.5 * sstep(40, 110, hgt) : pu.thin[i] ? 1 - 0.55 * sstep(22, 50, hgt) : 1 - 0.6 * sstep(9, 22, hgt);
       C[n * 4 + 3] = puffAlpha(i) * thin * (1 - 0.85 * bodyOverlap(i));
       // Self-shadow: 1 on the sun side (floored at 0.6 for lone puffs), down to 0.3 deep in.
       let shade = Math.max(0.3, Math.exp(-0.55 * pu.shadow[i]));
@@ -1497,23 +1726,25 @@ export function createWormFx(ctx) {
           emitBow(dt, v, e, s01, hfx, hfz);
           emitFlank(dt, v, s01, hfx, hfz);
         }
-        if (e > 0.25) emitShed(dt, 120 * shed * (0.3 + 0.7 * s01 + (src.rearing ? 1 : 0)), 60, headVX, headVZ);
+        // Sand pours off the back as it surfaces: along most of the body while shedding.
+        if (e > 0.25) emitShed(dt, 260 * shed * (0.3 + 0.7 * s01 + (src.rearing ? 1 : 0)), lerpN(60 * LK, 0.75 * WORM.LENGTH, shed), headVX, headVZ);
         if (v > 4) emitPlume(dt, src.surging ? 1 : 0, src.phase === 'approach', windX, windZ, v);
+        if (e < 0.35 && v > 6) emitFront(dt, v, hfx, hfz);
         if (e < 0.3 && v > 2) emitCrest(dt, e, v, hfx, hfz);
         if (src.rearing) emitRear(dt, src.rearing, windX, windZ);
         skirt = e > 0.05 && rebuildSkirt();
 
-        // Trail: one crumb every 4 m of travel of the lead point under the body; on first
+        // Trail: one crumb every TRAIL_STEP m of travel of the lead point under the body; on first
         // use pre-fill along the body back to the tail, then straight behind it.
         leadPoint(TRAIL_LEAD, lead);
         const hw = trailHW();
         if (crumbCount === 0 && v > 1) {
           const pts = [];
-          for (let s = 160 + 4 * TRAIL_SECTIONS; s >= TRAIL_LEAD; s -= TRAIL_STEP) pts.push(s);
-          const tail = leadPoint(160, { x: 0, z: 0, dx: 0, dz: 1 });
+          for (let s = WORM.LENGTH + TRAIL_STEP * TRAIL_SECTIONS; s >= TRAIL_LEAD; s -= TRAIL_STEP) pts.push(s);
+          const tail = leadPoint(WORM.LENGTH, { x: 0, z: 0, dx: 0, dz: 1 });
           for (const s of pts) {
-            if (s > 160) {
-              const d = s - 160;
+            if (s > WORM.LENGTH) {
+              const d = s - WORM.LENGTH;
               pushCrumb(tail.x - tail.dx * d, tail.z - tail.dz * d, t - (s - TRAIL_LEAD) / Math.max(v, 4), tail.dx, tail.dz, hw);
             } else {
               const p = leadPoint(s, { x: 0, z: 0, dx: 0, dz: 1 });
@@ -1536,6 +1767,7 @@ export function createWormFx(ctx) {
       // Keep fading a trail that gets no new crumbs (Waker idle or gone) until it is gone.
       if (crumbCount > 1 && t - trailBuiltAt > 0.25) rebuildTrail(t);
       skMesh.visible = skirt && visible;
+      fsMesh.visible = !!(src && src.spine && visible) && rebuildFarShadow();
       stepParticles(dt);
       upload();
       trailMesh.visible = crumbCount > 1 && visible;
@@ -1548,6 +1780,7 @@ export function createWormFx(ctx) {
       crumbHead = 0;
       trailGeo.setDrawRange(0, 0);
       skMesh.visible = false;
+      fsMesh.visible = false;
       shed = 0.15;
       clearWake();
       upload();
@@ -1558,6 +1791,7 @@ export function createWormFx(ctx) {
       if (!v) {
         clearWake();
         skMesh.visible = false;
+        fsMesh.visible = false;
       }
     },
     /** Live particles in the Waker's own layers. */
@@ -1586,7 +1820,9 @@ export function createWormFx(ctx) {
       offCollide();
       offQuality();
       clearWake();
-      scene.remove(puffMesh, grainMesh, trailMesh, skMesh);
+      scene.remove(puffMesh, grainMesh, trailMesh, skMesh, fsMesh);
+      fsGeo.dispose();
+      fsMat.dispose();
       puffGeo.dispose();
       grainGeo.dispose();
       trailGeo.dispose();

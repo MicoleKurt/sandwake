@@ -49,6 +49,7 @@ import { createHudSystem } from './ui/hud.js';
 import { createMenuSystem } from './ui/menus.js';
 import { createMapSystem } from './ui/map.js';
 import { createPostSystem } from './fx/post.js';
+import { startWithLoader } from './ui/loading.js';
 
 /**
  * @typedef {Object} System
@@ -119,9 +120,10 @@ const MAX_DT = 0.05;
 /**
  * Boot the game into `container`.
  * @param {HTMLElement} container
- * @returns {Ctx}
+ * @param {(stage: string, ctx?: Ctx) => Promise<void>} [step] awaited between boot stages (loading screen)
+ * @returns {Promise<Ctx>}
  */
-export function boot(container) {
+export async function boot(container, step = async () => {}) {
   installAtmosphere();
 
   const events = createEvents();
@@ -187,6 +189,7 @@ export function boot(container) {
   // Debug first so systems can replace its placeholders (summon, mount, lightAll).
   ctx.debug = createDebug(ctx);
   engine.resize();
+  await step('world');
 
   const S = ctx.systems;
   S.input = createInputSystem(ctx);
@@ -229,11 +232,17 @@ export function boot(container) {
   // Glassbloom fields keep clear of the dressing landmarks (no field inside a Ribs nave).
   /** @type {any} */ (ctx.world).bloomFields = bloomFieldsFor(ctx.world, WORLD_SEED, dressingLandmarks);
   setLandmarkExclusions([...dressingLandmarks, .../** @type {any} */ (ctx.world).bloomFields]);
+  await step('scatter');
   S.scatter = createScatterSystem(ctx);
+  await step('beacons');
   S.beacons = createBeaconSystem(ctx);
+  await step('glassbloom');
   S.glassbloom = createGlassbloomSystem(ctx);
+  await step('dressing');
   S.dressing = createDressingSystem(ctx);
+  await step('ambient');
   S.ambient = createAmbientSystem(ctx);
+  await step('creatures');
   S.worm = createWormSystem(ctx);
   S.ride = createRideSystem(ctx);
   S.player = createPlayerSystem(ctx);
@@ -249,6 +258,7 @@ export function boot(container) {
   S.map = createMapSystem(ctx);
   S.post = createPostSystem(ctx);
 
+  await step('shaders', ctx);
   const systems = SYSTEM_ORDER.map((name) => S[name]);
   let last = performance.now() / 1000;
   let elapsed = 0;
@@ -268,4 +278,5 @@ export function boot(container) {
 }
 
 const container = document.getElementById('app');
-if (container) boot(container);
+// Release: the loading screen follows start-up and reports failures (src/ui/loading.js).
+if (container) startWithLoader((step) => boot(container, step));

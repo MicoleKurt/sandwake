@@ -16,9 +16,12 @@ with other fiction, but nothing specific.
 - No names, terms, characters, factions, props, maps, logos or quotes from any existing
   book, film or game: no borrowed words for a harvested resource, a sand-drum caller or a
   survival suit, and no film-creature look.
-- The creature is a **Waker** (see 3.2). It must NOT have a circular maw lined with
-  needle teeth. It has a four-petal beaked jaw, a bone ram-crest, overlapping keratin
-  plates, dorsal sail-spines, and teal bioluminescent seams.
+- The creature is a **Waker** (see 3.2 and `docs/specs/waker-worm-design.md`): our own
+  great worm, a ringed, bark-hided, eyeless tube with a four-lipped mouth lined with blunt
+  grinding studs and a faint teal glow in its ring grooves. It must not have a circular maw
+  ringed with long needle or crystal teeth, a three-lobed mouth, a beak with tentacle
+  tongues, or hooks that pry its rings apart; and it has no scales, plates, fins, sails,
+  horns or crest (the owner rejected the earlier plated design as "a dragon").
 - The rider is a **Caller**. The look is defined in `docs/specs/character-direction.md`
   (replaces the earlier pale-robes description): a lean, realistic desert traveller in
   dark practical leathers with a long weathered cloak, a sash and a bone horn, head
@@ -36,8 +39,9 @@ with other fiction, but nothing specific.
 
 ## 2. Pillars
 
-1. **Scale and weight.** The Waker is 160 m long. You feel it: camera, sub-bass, sand
-   displacement, inertia in every turn.
+1. **Scale and weight.** The Waker is 420 m long and 38 m across: a moving landform, with the
+   Caller (1.78 m) about a twentieth of its width. You feel it: camera, sub-bass, sand
+   displacement, inertia in every turn (docs/specs/waker-scale.md).
 2. **A desert that looks photographed.** Golden-hour haze, razor dune crests, fine wind
    ripples, layered ridges fading into atmosphere, red strata buttes. Realistic, not
    cartoon.
@@ -60,20 +64,43 @@ with other fiction, but nothing specific.
 
 ### 3.2 The Waker
 
-- Length 160 m, body radius 6 m tapering to 1.2 m at the tail, ~90 body segments.
-- Plates: charcoal-umber keratin, sand-scoured pale edges, overlapping like a pangolin.
-  Seams between plates glow faint teal; glow brightens with speed and pulses on surge.
-- Head: bone ram-crest (plough shaped), four beak petals that open on roar/breach,
-  warm inner glow. Two rows of dorsal sail-spines with membranes; the saddle ridge is
-  18 m behind the head, between spines.
-- Moves half-buried: top 45–60% of the body above the sand when ridden, following
-  terrain height, body following the head's path.
-- Numbers: cruise 28 m/s, surge 55 m/s, min 6 m/s. Turn rate 0.38 rad/s at cruise,
-  0.18 at surge. Acceleration is heavy (2–3 s to change speed noticeably).
+- Length 420 m. Body radius: snout 8.7 m swelling to 15.3 m over the 30 m head, a neck
+  growing to the 19 m trunk by s = 70 m (38 m across), constant to s = 225 m, then tapering
+  to 3.5 m at the tail tip. 211 spine nodes, 2 m apart. Constants in `src/worm/wormSim.js`
+  (`WORM`, `BODY`, `SCALE`, `AI`); every other module reads them.
+- Look (`docs/specs/waker-worm-design.md`): a plain, heavy, limbless, eyeless cylinder of
+  ringed muscle. Annular rings 3 to 4.5 m long (they do not scale with the body) between
+  grooves 0.5 to 0.9 m deep; they bunch on the inside of a bend and a slow peristaltic swell
+  travels tail-ward. Nothing else on the body: no scales, plates, fins, sails, horns, crest,
+  spikes, limbs or eyes (optional sparse short dark bristles that never read as spikes).
+- Hide: thick, dry, leathery, between elephant hide and old bark; long furrows cut by the
+  ring grooves, polygonal cracking, pits and scars, sand packed into every groove. The
+  desert's own warm grey-brown to ochre tan, no orange or red.
+- Identity mark: a faint teal glow deep inside the ring grooves on the flanks, off in
+  daylight at rest, showing at night, on the horn's call and on surge, following Vigor.
+  Never a bright stripe, never an eye.
+- Head (front 30 m): a blunt rounded dome, no snout, beak or crest. Four thick muscular lips
+  meet in a cross-shaped seam; on roar and breach they peel back to an opening about 46 m
+  across, their inner faces lined with rows of short blunt grinding studs, a dark ribbed
+  gullet and four grinding pads deep in the throat. A ring of shallow sense dimples, no eyes.
+  Tail: a blunt rounded tip 3.5 m in radius.
+- Saddle: 76 m behind the head, on the trunk. The Caller's rig is a rope-and-strap harness
+  cinched into one ring groove, with a low woven saddle pad, tether lines and cloth strips;
+  it is tied on and never pries the rings apart.
+- (Until the look track lands, the mesh still carries the old plate, sail and crest
+  geometry; its layout parameter names, `PLATE_RINGS`, `SAIL`, `spineHeight`, stay stable
+  and take on the ring layout's meaning.)
+- Moves half-buried: top 45–60% of the body above the sand when ridden (the back about
+  18–22 m up at cruise), following terrain height smoothed over 28.5 m, body following the
+  head's path (1024 m of path history).
+- Numbers: cruise 32 m/s, surge 62 m/s, min 8 m/s. Minimum turn radius 95 m (the tightest
+  circle, 597 m round, is longer than the body): 0.34 rad/s at cruise, 0.18 at surge.
+  Acceleration is heavy (2–3 s to change speed noticeably).
 - **Vigor** (0–100): surge drains 12/s, regenerates 6/s when not surging. Breach costs
   35. Riding through a **glassbloom** field restores 40.
-- **Breach** (Space, needs 35 vigor, speed ≥ 20): head pitches up, front third goes
-  ballistic to ~44 m over ~4.9 s, plunges, huge sand burst, 0.8 s of camera shake.
+- **Breach** (Space, needs 35 vigor, speed ≥ 23): head pitches up, the front ~200 m goes
+  ballistic to ~95 m over ~7.3 s, plunges, huge sand burst, 0.8 s of camera shake.
+- **Rear** (roar while not ridden): the front 189 m rises, the head about 110 m above the sand.
 - Cannot cross rock. Approaching rock it veers and slows; a head-on hit stuns it for
   1.5 s, emits `worm:collide`.
 
@@ -87,14 +114,17 @@ with other fiction, but nothing specific.
 
 ### 3.4 Summon, mount, dismount
 
-- Horn success → Waker spawns 450–600 m away, out of view where possible, approaches
-  at 30 m/s as a moving swell with dust plume. ETA shown subtly (rumble grows).
-- On arrival it slows to 10 m/s, passes 12 m beside the player, then circles (radius
-  ~60 m) for 45 s before leaving.
-- Within 24 m of the saddle ridge: prompt "E — Throw tether". Mount takes 1.6 s: tether
-  line renders, player flies an arc to the saddle, camera eases to the ride camera.
-- Dismount: E while speed < 12 m/s. Player slides off the flank. Waker idles nearby
-  for 25 s (can remount with E), then dives away.
+- Horn success → Waker spawns 900–1400 m away, out of view where possible, on a line kept
+  140 m from rock, and approaches at 32 m/s as a moving swell with dust plume. ETA shown
+  subtly (rumble grows).
+- About 240 m out it slows to 16 m/s, passes about 45 m beside the player, then circles
+  (radius ~150 m, never under 105 m beside rock) at 12 m/s for 90 s before leaving.
+- Within 70 m of the saddle: prompt "E — Throw tether". Mount takes 2.6 s: a 0.4 s cast and
+  tug, then a 2.2 s flight on an arc up to ~20 m above the chord, camera eases to the ride
+  camera.
+- Dismount: E while speed < 12 m/s. Player slides 1.4 s off the flank and lands at
+  saddle + right × (R + 6) (26 m out), on the side with more room from rock. Waker idles
+  nearby for 25 s (can remount with E), then dives away.
 
 ### 3.5 World and map
 
@@ -150,7 +180,7 @@ rotating, top-right) is on the HUD and can be toggled in settings.
 | Mouse | Look | Orbit camera |
 | Shift | Sprint | Surge |
 | Space | Jump | Breach |
-| F (hold) | Sound horn | Roar (cosmetic, petals open) |
+| F (hold) | Sound horn | Roar (cosmetic, lips open) |
 | E | Tether / wake beacon (hold) | Dismount (when slow) |
 | M | Map | Map |
 | Tab | Toggle minimap | Toggle minimap |
@@ -208,20 +238,22 @@ time of day, settings. Continue restores on foot at the last position.
   lines; distance-blended detail so there is no visible tiling.
 - **Rock**: triplanar strata material, horizontal banding in reds and ochres, sand
   accumulating on up-facing surfaces, baked-looking ambient occlusion at the base.
-- **Waker hide**: plate albedo/normal/roughness generated procedurally. The surface
-  must read as ancient and rugged up close: deep fissures like old bark, layered
-  ridges, pitting, scratches, scoured pale edges, real geometric relief on the plates
-  (not a smooth tube with a texture), strong normal detail, emissive seam mask, sand
-  dusting on top surfaces and sand pouring off the flanks.
+- **Waker hide**: ringed hide albedo/normal/roughness generated procedurally. The surface
+  must read as ancient and rugged up close: long furrows and polygonal cracking like old
+  bark and elephant hide, pits and scars, sand-polished high spots, real geometric relief in
+  the rings and grooves (not a smooth tube with a texture), strong normal detail, an
+  emissive groove mask for the teal glow, sand packed in the grooves, lying on the back and
+  pouring off the flanks. Detail tiers: 2 m from the saddle, 45 m on foot, 1 km far.
 - **Atmosphere**: analytic sky with sun disc, height-based exponential fog tinted by
   sun angle, aerial perspective that turns far ridges pale, dust haze, sun shafts
   (High+), subtle bloom, vignette, film grain, gentle colour grade per time of day.
 - **Particles**: soft, lit, depth-faded sprites for bow wave, flank spray, dust plume,
   footstep puffs, storm streaks. Budgets per quality preset.
 - **Cloth**: verlet sash and robe hem reacting to speed and wind.
-- **Camera**: spring arm with terrain collision; ride camera 28–34 m back by default (mouse
-  wheel blends out to 40–55 m), FOV widens with speed (60°→76°, wide framing 78°→92°), lags in
-  turns, rolls up to 4°, shakes on surge/breach/collide.
+- **Camera**: spring arm with terrain collision; ride camera 64–74 m back and 26–30 m up by
+  default (mouse wheel blends out to 125–150 m), FOV widens with speed (60°→80°, wide framing
+  78°→92°), lags in turns, rolls up to 4°, shakes on surge/breach/collide. (Rough values for
+  the 420 m animal; the saddle view and final framings are waker-scale track b.)
 
 Reference mood (qualities only, do not copy any image): low sun through dust, long
 shadows, crisp ripple detail in the foreground, dune ridges stacking into haze.
@@ -238,6 +270,11 @@ shadows, crisp ripple detail in the foreground, dune ridges stacking into haze.
 - CI: GitHub Actions builds, runs tests, deploys `dist/` to GitHub Pages.
 - Quality presets control: render scale, shadow size, chunk view distance, particle
   budgets, post effects. Auto preset measures frame time for 3 s and picks.
+- Waker scale: one set of shared constants in `src/worm/wormSim.js` (`WORM` length 420 m,
+  211 nodes, DS 2 m, saddle 76 m, path 0.5 m × 2048, speeds 8/32/62 m/s, turn radius 95 m;
+  `BODY` radius profile; `SCALE` factors from the old 160 m authoring; `AI` distances;
+  `MOUNT_RANGE`, `DISMOUNT_OUT`, `BREACH_H`, `REAR_H`). The spine texture is `WORM.NODE` × 3
+  RGBA float; the GLSL radius profile is generated from `BODY` (`bodyRadiusGLSL`).
 - Debug: `?debug=1` enables an overlay (fps, chunk count, position) and exposes
   `window.__sandwake = ctx` with helpers `debug.teleport(x,z)`, `debug.summon()`,
   `debug.mount()`, `debug.setTime(t)`, `debug.storm()`, `debug.lightAll()`. These are
@@ -441,16 +478,23 @@ Settings keys (`core/settings.js`): `quality`, `renderScale`, `masterVolume`, `m
   feet), capped at 250 m; `sim.resetRockCache()` clears its distance cache. Mesh, material
   and FX (`createWormMaterial`, `createWormMesh` with `writeSpine`, `createWormFx`) are driven
   only by `wormSystem.js`; shadow proxies use render layer 7 on the sun's shadow camera.
-  Particle types `waker-spray`, `waker-crest`.
-- **ride** (`ctx.systems.ride`): `machine` (with `summonFailed()`), `summonNow({distance})`,
-  `mountNow()`. Prompts `ui:prompt` ids `tether` and `dismount` (key E); horn hold emits `horn:start` / `horn:cancel` / `horn:sound`.
+  Particle types `waker-spray`, `waker-crest`. Scale contract: `wormSim.js` exports `WORM`,
+  `BODY`, `SCALE`, `AI`, `bodyRadius`, `bodyRadiusGLSL`, `speed01`, `turnRateAt`,
+  `MOUNT_RANGE` (70), `DISMOUNT_OUT` (R + 6), `BREACH_H` (95), `REAR_H` (110); the spine
+  (`spine`, `tSpine`) is `WORM.NODE` (211) × 3 RGBA; the frustum test is a sphere of
+  `LENGTH + 30` m on the head; summons spawn `AI.SPAWN_MIN`–`SPAWN_MAX` (900–1400 m) out.
+  Map and minimap draw the body at true length from `spine` (`glyphs.wakerBody`).
+- **ride** (`ctx.systems.ride`): `machine` (with `summonFailed()`), `summonNow({distance})`
+  (default 230 m), `mountNow()` (spawns a Waker circling at `AI.ORBIT_R` if none). Tether
+  range `MOUNT_RANGE` (70 m), `MOUNT_TIME` 2.6 s, `DISMOUNT_TIME` 1.4 s. Prompts `ui:prompt` ids `tether` and `dismount` (key E); horn hold emits `horn:start` / `horn:cancel` / `horn:sound`.
   Every failed horn toasts its reason (tutorial or not); the HUD shows a `horn` prompt with the
   hold ring while F is held. E does not dismount for the first 2 s of a ride (or until the
   Waker has passed 12 m/s). A horn while the Waker is idle, circling or leaving-but-up turns it
   back for a pass beside the Caller (`worm.setPhase('approach', {recall: true})`); one that is
-  already diving is replaced once it has gone. A circling or idle Waker slows to 3 m/s and
-  holds its visit clock while the Caller is within 40 m of the saddle (after the first 10 s
-  of the circle); past `CHART_HALF + 300` m it turns back toward the centre.
+  already diving is replaced once it has gone. A circling or idle Waker slows to 1 m/s and
+  holds its visit clock while the Caller, off the middle of the ring, is within 140 m of the saddle (after the first 10 s
+  of the circle); past `CHART_HALF + 300` m it turns back toward the centre. A head shoved
+  against rock levers itself round at up to 0.25 rad/s whatever its speed (contact pivot).
 - **camera**: `yaw` and `pitch` are settable; `camera.ride` exposes `orbitYaw`, `orbitPitch`,
   `zoom`, `mouseIdle`; `shake(amount)` feeds a shared trauma model.
 - **weather** (`ctx.systems.world.weather`): `startStorm()`, `triggerStorm(duration = 75,

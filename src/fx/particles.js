@@ -1,8 +1,10 @@
 /**
  * Pooled soft-particle system: camera-facing instanced quads simulated on the CPU, drawn
- * in one call. Sun-lit with a cheap volumetric shading term and forward scattering, fogged
- * by the shared atmosphere. Soft round sprites; no depth-buffer fade (no depth texture is
- * available in the forward pass), so emitters should keep big sprites off the ground.
+ * in one call. Sun-lit with a cheap volumetric shading term and a Henyey-Greenstein forward
+ * lobe (capped like all airborne dust), fogged by the shared atmosphere. Sprites fade softly
+ * into the sand through the storm look's camera-centred ground window (no depth texture is
+ * available in the forward pass); in a dune's shadow they take only the cool sky ambient.
+ * Back-to-front bucket sort on Medium and above.
  *
  * API: `ctx.systems.particles.emit(type, position, velocity, opts)` and
  * `register(type, def)` to add types. Built-in types: 'dust' (footstep and small puffs),
@@ -12,6 +14,9 @@
  */
 import * as THREE from 'three';
 import { fogUniforms } from '../world/sky.js';
+import { DK } from '../world/weatherLook/dustKit.js';
+import { GROUND_GLSL } from '../world/weatherLook/groundWindow.js';
+import { tierFor } from '../world/weatherLook/tiers.js';
 
 /**
  * @typedef {Object} ParticleType
@@ -48,9 +53,13 @@ attribute vec2 iMisc;
 varying vec2 vUv;
 varying vec4 vCol;
 varying float vLit;
+varying vec3 vWorldP;
+varying float vSize;
 #include <fog_pars_vertex>
 void main() {
 	vec4 mvPosition = modelViewMatrix * vec4( iPos.xyz, 1.0 );
+	vWorldP = ( modelMatrix * vec4( iPos.xyz, 1.0 ) ).xyz;
+	vSize = iPos.w;
 	float c = cos( iMisc.x );
 	float s = sin( iMisc.x );
 	mvPosition.xy += mat2( c, s, -s, c ) * position.xy * iPos.w;
@@ -69,8 +78,21 @@ uniform vec3 uSunDirView;
 uniform vec3 uSunDirWorld;
 varying vec2 vUv;
 varying vec4 vCol;
+uniform vec3 uSkyOnly;  // sky ambient alone (what a shaded particle sees)
+uniform sampler2D uGwNear;
+uniform sampler2D uGwFar;
+uniform vec4 uGwInfo;
+uniform vec2 uGwCam;
 varying float vLit; // far terrain shadow at the particle (1 lit .. 0 in a dune's shadow)
+varying vec3 vWorldP;
+varying float vSize;
 #include <fog_pars_fragment>
+${GROUND_GLSL}
+float pHg( float mu, float g ) {
+	float g2 = g * g;
+	return ( 1.0 - g2 ) / ( 12.566 * pow( max( 1.0 + g2 - 2.0 * g * mu, 1e-4 ), 1.5 ) );
+}
+float pLum( vec3 c ) { return dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); }
 void main() {
 	vec2 p = vUv * 2.0 - 1.0;
 	float r2 = dot( p, p );
@@ -79,13 +101,20 @@ void main() {
 	a *= a;
 	vec3 n = vec3( p, sqrt( max( 0.0, 1.0 - r2 ) ) );
 	float ndl = dot( n, uSunDirView ) * 0.5 + 0.5;
-	vec3 col = vCol.rgb * ( uAmbient + uSunColor * vLit * ( 0.25 + 0.75 * ndl ) ) * 0.3183;
-	#ifdef USE_FOG
-		// Forward scattering: dust glows when backlit by the sun.
-		float fwd = pow( max( dot( normalize( vSwFogRay ), uSunDirWorld ), 0.0 ), 6.0 );
-		col += vCol.rgb * uSunColor * vLit * fwd * 0.2;
-	#endif
-	gl_FragColor = vec4( col, a * vCol.a );
+	// In shade only the cool sky reaches it; in sun the full ambient (sky and warm bounce).
+	vec3 amb = mix( uSkyOnly, uAmbient, vLit );
+	vec3 col = vCol.rgb * ( amb + uSunColor * vLit * ( 0.25 + 0.75 * ndl ) ) * 0.3183;
+	// Forward scattering: dust glows when backlit by the sun (Henyey-Greenstein lobe), never
+	// brighter than all airborne dust may be (1.15 x lit sand, 2.2 x looking into the sun).
+	float mu = dot( normalize( vWorldP - cameraPosition ), uSunDirWorld );
+	col += vCol.rgb * uSunColor * vLit * pHg( mu, 0.7 ) * 0.6;
+	// The limit is measured against dust facing the sun (not flat ground under a low sun, which
+	// dimmed every sunlit puff at golden hour), so it only ever trims the forward lobe.
+	vec3 litP = vCol.rgb * ( max( uAmbient, uSkyOnly ) + uSunColor ) * 0.3183;
+	col *= min( 1.0, mix( 1.15, 2.2, smoothstep( 0.5, 1.0, mu ) ) * pLum( litP ) / max( pLum( col ), 1e-6 ) );
+	// Soft contact with the sand, so sprites never end in a hard line.
+	float soft = mix( 1.0, smoothstep( 0.0, 0.5 * vSize, vWorldP.y - groundH( vWorldP.xz ) ), groundOk( vWorldP.xz ) );
+	gl_FragColor = vec4( col, a * vCol.a * soft );
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 	#include <fog_fragment>
@@ -146,6 +175,7 @@ export function createParticleSystem(ctx) {
         uAmbient: { value: new THREE.Color() },
         uSunDirView: { value: new THREE.Vector3(0, 1, 0) },
         uSunDirWorld: { value: new THREE.Vector3(0, 1, 0) },
+        uSkyOnly: { value: new THREE.Color() },
       },
     ]),
     vertexShader: VERT,
@@ -155,6 +185,12 @@ export function createParticleSystem(ctx) {
     fog: true,
   });
   Object.assign(material.uniforms, fogUniforms());
+  // Ground window shared by reference with the storm look (empty until the weather fills it).
+  material.uniforms.uGwNear = DK.uGwNear;
+  material.uniforms.uGwFar = DK.uGwFar;
+  material.uniforms.uGwInfo = DK.uGwInfo;
+  material.uniforms.uGwCam = DK.uGwCam;
+  if (!(ctx.renderer?.extensions?.has?.('OES_texture_float_linear') ?? true)) material.defines = { GW_MANUAL: 1 };
 
   const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
@@ -236,6 +272,40 @@ export function createParticleSystem(ctx) {
     emit('dust', stepPos, p.velocity, e.sprint ? SPRINT_PUFF : null);
   });
 
+  // Bucket sort scratch (64 buckets by view depth).
+  const order = new Int32Array(CAPACITY);
+  const bucketOf = new Uint8Array(CAPACITY);
+  const counts = new Int32Array(64);
+  const camFwd = new THREE.Vector3();
+  function sortBackToFront() {
+    camera.getWorldDirection(camFwd);
+    const cx = camera.position.x;
+    const cy = camera.position.y;
+    const cz = camera.position.z;
+    let dMin = Infinity;
+    let dMax = -Infinity;
+    const depth = (i) => (px[i] - cx) * camFwd.x + (py[i] - cy) * camFwd.y + (pz[i] - cz) * camFwd.z;
+    for (let i = 0; i < alive; i++) {
+      const d = depth(i);
+      if (d < dMin) dMin = d;
+      if (d > dMax) dMax = d;
+    }
+    const k = 63.999 / Math.max(dMax - dMin, 1e-3);
+    counts.fill(0);
+    for (let i = 0; i < alive; i++) {
+      // Far first: bucket 0 is the farthest.
+      const b = 63 - Math.floor((depth(i) - dMin) * k);
+      bucketOf[i] = b;
+      counts[b]++;
+    }
+    let acc = 0;
+    for (let b = 0; b < 64; b++) {
+      const c = counts[b];
+      counts[b] = acc;
+      acc += c;
+    }
+    for (let i = 0; i < alive; i++) order[counts[bucketOf[i]]++] = i;
+  }
   const sunView = new THREE.Vector3();
   const lightWorld = new THREE.Vector3();
   const ambient = new THREE.Color();
@@ -280,21 +350,25 @@ export function createParticleSystem(ctx) {
         pz[i] += vz[i] * dt;
         rot[i] += spin[i] * dt;
       }
-      for (let i = 0; i < alive; i++) {
+      // Back-to-front on Medium and above: a 64-bucket sort by view depth over the live range.
+      const sorted = alive > 1 && tierFor(quality.preset).particleSort;
+      if (sorted) sortBackToFront();
+      for (let n = 0; n < alive; n++) {
+        const i = sorted ? order[n] : n;
         const tt = age[i] / life[i];
         const fadeIn = Math.min(1, tt * 10);
         const fade = (1 - tt) * Math.sqrt(1 - tt);
-        pos[i * 4] = px[i];
-        pos[i * 4 + 1] = py[i];
-        pos[i * 4 + 2] = pz[i];
-        pos[i * 4 + 3] = s0[i] + (s1[i] - s0[i]) * Math.sqrt(tt);
-        col[i * 4] = cr[i];
-        col[i * 4 + 1] = cg[i];
-        col[i * 4 + 2] = cb[i];
-        col[i * 4 + 3] = a0[i] * fadeIn * fade;
-        misc[i * 2] = rot[i];
+        pos[n * 4] = px[i];
+        pos[n * 4 + 1] = py[i];
+        pos[n * 4 + 2] = pz[i];
+        pos[n * 4 + 3] = s0[i] + (s1[i] - s0[i]) * Math.sqrt(tt);
+        col[n * 4] = cr[i];
+        col[n * 4 + 1] = cg[i];
+        col[n * 4 + 2] = cb[i];
+        col[n * 4 + 3] = a0[i] * fadeIn * fade;
+        misc[n * 2] = rot[i];
         if (((i + litFrame) & 7) === 0) lit[i] = sunLit(px[i], py[i], pz[i]);
-        misc[i * 2 + 1] = lit[i];
+        misc[n * 2 + 1] = lit[i];
       }
       litFrame++;
       geometry.instanceCount = alive;
@@ -316,6 +390,7 @@ export function createParticleSystem(ctx) {
       const hemi = ctx.systems.world?.sky?.hemi;
       if (hemi) ambient.copy(hemi.color).lerp(hemi.groundColor, 0.4).multiplyScalar(hemi.intensity);
       u.uAmbient.value.copy(ambient);
+      if (hemi) u.uSkyOnly.value.copy(hemi.color).multiplyScalar(hemi.intensity * 0.6);
       // Direction of the light actually shining (the planet ring-light at night).
       const light = ctx.systems.world?.sky?.sun;
       if (light) lightWorld.copy(light.position).sub(light.target.position).normalize();

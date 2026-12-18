@@ -1,42 +1,71 @@
 name: Deploy to GitHub Pages
 
+# Builds the game, runs the tests and the release guard, and publishes dist/ to GitHub Pages.
+# Repository Settings -> Pages -> Build and deployment -> Source must be "GitHub Actions".
+# The site is served from a sub-path (https://<user>.github.io/<repo>/); the build uses a
+# relative base (vite.config.js), so no path needs configuring here.
+
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
+# Least privilege: every job reads the code; only the deploy job may write Pages and mint the
+# OIDC token deploy-pages needs (the build job runs third-party packages).
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
+# One deployment at a time. Do not cancel a run that is already deploying: let it finish and
+# queue the newest push behind it (GitHub's recommended setting for Pages).
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
         with:
-          node-version: 22
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
           cache: npm
+
       - run: npm ci
-      - run: npm test
-      - run: npm run build
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+
+      # A generous per-test timeout: several tests take seconds on a busy machine.
+      - name: Unit tests
+        run: npm test -- --testTimeout=30000
+
+      - name: Build
+        run: npm run build
+
+      # Fails on tracked or built audio and downloaded art, unexpected files in dist/, remote
+      # URLs or inlined audio and fonts in the built files, absolute-root paths, a missing
+      # credit line and (--strict) a missing social card, README image or live link.
+      - name: Release guard
+        run: npm run check-release -- --strict
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    timeout-minutes: 15
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

@@ -23,6 +23,8 @@ import * as THREE from 'three';
 import { fogUniforms } from '../world/sky.js';
 import { mulberry32 } from '../core/rng.js';
 import { createNoise } from '../core/noise.js';
+import { sampleTerrain } from '../world/heightfield.js';
+import { createGroundCover } from '../world/props/groundCover.js';
 
 // ---------------------------------------------------------------------------------------
 // Baked tiling noise
@@ -295,11 +297,11 @@ export function makeDustMaterial(opts) {
 const BUDGET = {
   low: { wisps: 70, streamers: 12, devils: 1, birds: 5, motes: 0, probes: 4 },
   medium: { wisps: 140, streamers: 28, devils: 2, birds: 7, motes: 150, probes: 6 },
-  high: { wisps: 240, streamers: 42, devils: 3, birds: 9, motes: 300, probes: 8 },
-  ultra: { wisps: 340, streamers: 56, devils: 3, birds: 9, motes: 300, probes: 10 },
+  high: { wisps: 240, streamers: 64, devils: 3, birds: 9, motes: 300, probes: 8 },
+  ultra: { wisps: 340, streamers: 80, devils: 3, birds: 9, motes: 300, probes: 10 },
 };
 const MAX_WISPS = 340;
-const MAX_STREAMERS = 56;
+const MAX_STREAMERS = 80;
 const MAX_DEVILS = 3;
 const DEBRIS_PER_DEVIL = 8;
 const MAX_BIRDS = 9;
@@ -780,6 +782,23 @@ export function isCrest(world, x, z, wx, wz, out) {
 }
 
 /**
+ * Is (x, z) the crest of a big dune (look-props P8)? Uses the terrain's dune form size when
+ * it reports one (TERRAIN_SAMPLE.form, interface I1: at least 6 m); until then, a drop of
+ * 4 m or more within 12 m downwind. Small kerbs and swells never carry spindrift.
+ * @param {{heightAt: (x: number, z: number) => number}} world
+ * @param {number} x
+ * @param {number} z
+ * @param {number} wx
+ * @param {number} wz
+ * @returns {boolean}
+ */
+export function bigCrest(world, x, z, wx, wz) {
+  const S = sampleTerrain(x, z);
+  if (typeof S.form === 'number') return S.form >= 6;
+  return world.heightAt(x, z) - world.heightAt(x + wx * 12, z + wz * 12) >= 4;
+}
+
+/**
  * Follow a crest line both ways from a crest point (steps across the wind, each re-centred on
  * the local high point along the wind) and collect up to `max` crest points, the start first.
  * @param {{heightAt: (x: number, z: number) => number}} world
@@ -1055,6 +1074,7 @@ export function createAmbientSystem(ctx) {
         z -= (cn.z / g) * step;
       }
       if ((x - camera.position.x) ** 2 + (z - camera.position.z) ** 2 < 12 * 12) continue;
+      if (!bigCrest(world, x, z, wx, wz)) continue;
       let near = false;
       for (const s of streamers) {
         if (s.live && (s.x - x) ** 2 + (s.z - z) ** 2 < 10 * 10) {
@@ -1413,11 +1433,13 @@ export function createAmbientSystem(ctx) {
       spawnDevil(p.x - Math.sin(yaw) * distance, p.z - Math.cos(yaw) * distance);
     };
   }
+  const groundCover = createGroundCover(ctx); // look-props P4: stones, tufts, bushes (Medium+)
 
   return {
     /** @param {number} dt @param {number} t */
     update(dt, t) {
       frame++;
+      groundCover.update(dt, t); // look-props P4
       registerParticles();
       // Storm atmosphere: runs after the sky has set this frame's fog (weather owns it, spec 7.2).
       ctx.systems.world?.weather?.lateUpdate?.(dt, t);
@@ -1434,7 +1456,7 @@ export function createAmbientSystem(ctx) {
       updateWisps(dt, activity);
 
       // Streamers: probe for crests, age them, fade with wind strength.
-      const windy = Math.min(1, Math.max(0, (wind.strength - 0.3) / 0.4));
+      const windy = Math.min(1, Math.max(0, (wind.strength - 0.3) / 0.3));
       if (windy > 0 || world.storm > 0) probeCrests(b.probes);
       let ns = 0;
       for (let i = 0; i < b.streamers; i++) {
@@ -1541,6 +1563,7 @@ export function createAmbientSystem(ctx) {
       motePx.value = 0.03 * Math.max(1, viewSize.y) * camera.projectionMatrix.elements[5] * 0.5;
     },
     dispose() {
+      groundCover.dispose();
       offQuality();
       offTeleport();
       offStart();

@@ -29,6 +29,7 @@
 import './map.css';
 import { createMinimap } from './minimap.js';
 import { FIRST_CAMP, REGIONS } from '../world/heightfield.js';
+import { WORM } from '../worm/wormSim.js';
 import { mulberry32 } from '../core/rng.js';
 import {
   CONV,
@@ -382,6 +383,32 @@ export const glyphs = {
     g.shadowColor = 'transparent';
     g.lineWidth = 1;
     g.strokeStyle = '#F4EAD2';
+    g.stroke();
+    g.restore();
+  },
+  /**
+   * Waker body at true length (waker-scale: 420 m): a soft teal band along the spine, drawn
+   * under the chevron.
+   * @param {CanvasRenderingContext2D} g
+   * @param {Float32Array} spine world-space spine (wormSim layout)
+   * @param {(x: number, z: number, out: number[]) => number[]} toPx world x, z -> canvas px
+   * @param {number} widthPx body width (2 * R_TRUNK) in canvas px
+   */
+  wakerBody(g, spine, toPx, widthPx) {
+    const n = spine.length / 12;
+    const q = [0, 0];
+    g.save();
+    g.strokeStyle = TEAL;
+    g.globalAlpha = 0.45;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    g.lineWidth = Math.max(1.5, widthPx);
+    g.beginPath();
+    for (let i = 0; i < n; i = i < n - 1 ? Math.min(n - 1, i + 5) : n) {
+      toPx(spine[i * 4], spine[i * 4 + 2], q);
+      if (i === 0) g.moveTo(q[0], q[1]);
+      else g.lineTo(q[0], q[1]);
+    }
     g.stroke();
     g.restore();
   },
@@ -2282,6 +2309,18 @@ export function createMapSystem(ctx) {
     const w = state.worm;
     const p = playerXZ();
     const onWorm = riding() && w.present;
+    const spine = ctx.systems.worm?.spine;
+    if (w.present && spine) {
+      const u0 = sheetUV(0, 0).u;
+      const pxm = ((sheetUV(100, 0).u - u0) / 100) * s;
+      const toPx = (x, z, out) => {
+        const q = sheetUV(x, z);
+        out[0] = ox + q.u * s;
+        out[1] = oy + q.v * s;
+        return out;
+      };
+      glyphs.wakerBody(g, spine, toPx, 2 * WORM.R_TRUNK * pxm);
+    }
     if (w.present && !onWorm) {
       uv = sheetUV(w.position.x, w.position.z);
       glyphs.waker(g, ox + uv.u * s, oy + uv.v * s, wakerRot(w));

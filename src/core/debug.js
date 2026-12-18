@@ -6,7 +6,7 @@
  *   setTime(t)       set the day fraction (0.25 sunrise, 0.5 noon, 0.75 sunset)
  *   storm(d, w)      start a storm lasting d seconds (default 75) after w seconds of warning
  *                    (default 0: at once; with a warning the wind rises and the wall rolls in)
- *   summon({distance}) spawn a Waker on sand (default 150 m) heading for the player
+ *   summon({distance}) spawn a Waker on sand (default 230 m) heading for the player
  *   mount()          mount instantly (spawns a circling Waker 30 m away if none)
  *   lightAll()       light every Beacon Spire (ignitions, then the finale)
  * The ride and beacon systems may also assign these directly; the versions here forward

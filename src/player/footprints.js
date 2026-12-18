@@ -16,9 +16,9 @@
 import * as THREE from 'three';
 
 const CONV = {
-  /** Quad size, metres (across x along). */
-  width: 0.18,
-  length: 0.35,
+  /** Quad size, metres (across x along): the print and its rim fade out well inside it. */
+  width: 0.3,
+  length: 0.5,
   /** Height above the analytic ground, metres; polygon offset does the rest. */
   lift: 0.035,
   /** Lateral offset of the fallback prints from the player's path, metres. */
@@ -113,34 +113,21 @@ export function createPrintRing(capacity) {
  * the sole (0..1), A = height, encoded (h + 0.03) / 0.045. Canvas row 0 is the toe.
  */
 function bakeMask() {
-  const W = 64;
+  // Two variants side by side (jog, sprint), each WV texels across the quad's width.
+  const WV = 64;
+  const W = WV * 2;
   const H = 128;
-  const mw = CONV.width / W;
+  const mw = CONV.width / WV;
   const mh = CONV.length / H;
   const height = new Float32Array(W * H);
   const inside = new Float32Array(W * H);
-  // Sole outline in metres, y from the toe end of the quad.
-  const ell = (x, y, cx, cy, rx, ry) => {
-    const dx = (x - cx) / rx;
-    const dy = (y - cy) / ry;
-    return (Math.hypot(dx, dy) - 1) * Math.min(rx, ry);
-  };
   for (let j = 0; j < H; j++) {
     for (let i = 0; i < W; i++) {
-      const x = (i + 0.5) * mw - CONV.width / 2;
+      const x = ((i % WV) + 0.5) * mw - CONV.width / 2;
       const y = (j + 0.5) * mh;
-      const fore = ell(x, y, 0.004, 0.11, 0.047, 0.078);
-      const heel = ell(x, y, -0.002, 0.255, 0.037, 0.048);
-      const arch = ell(x, y, -0.008, 0.19, 0.03, 0.07);
-      let d = Math.min(fore, heel, arch);
-      d += 0.0015 * Math.sin(x * 900 + y * 300) * Math.sin(y * 700);
-      // Soft walls: sand slumps, so the wall runs over about 1.5 cm.
-      const depth = 1 - smooth(-0.012, 0.004, d);
-      const tread = depth * 0.1 * (0.5 + 0.5 * Math.sin(y * 260)) * (y < 0.21 ? 1 : 0.6);
-      // A wide, low rim of pushed-out sand, highest just outside the wall.
-      const rim = Math.exp(-(((d - 0.014) / 0.014) ** 2)) * smooth(-0.006, 0.006, d);
-      height[j * W + i] = -0.024 * depth + 0.0025 * tread + 0.0065 * rim;
-      inside[j * W + i] = depth;
+      const p = printHeight(x, y, i >= WV);
+      height[j * W + i] = p.h;
+      inside[j * W + i] = p.inside;
     }
   }
   const canvas = document.createElement('canvas');
@@ -181,6 +168,32 @@ function bakeMask() {
   return tex;
 }
 
+/**
+ * Height of the sand (metres) in a print at (x across, y from the toe end of the quad): one
+ * boot-shaped bowl about 30 by 11.5 cm with a slight waist, walls slumped over 3 to 4 cm, a
+ * rim about 5 mm high (higher at the sides), a spill ridge beyond the toe, no tread. A jog
+ * print has the deeper bowl at the heel; a sprint print a deeper toe pit and a higher ridge.
+ * Flat (0) toward the quad's border. Pure.
+ * @param {number} x @param {number} y @param {boolean} sprint
+ * @returns {{ h: number, inside: number }}
+ */
+export function printHeight(x, y, sprint) {
+  const yc = 0.24;
+  const ry = 0.15;
+  const waist = 1 - 0.1 * Math.exp(-(((y - yc - 0.02) / 0.045) ** 2));
+  const rx = 0.0575 * waist * (1 - 0.12 * smooth(yc, yc + ry, y));
+  const rho = Math.hypot(x / rx, (y - yc) / ry);
+  const d = (rho - 1) * rx;
+  const inside = smooth(0.006, -0.03, d);
+  const depth = sprint ? 0.013 + 0.022 * smooth(yc + 0.02, yc - 0.12, y) : 0.017 + 0.008 * smooth(yc - 0.02, yc + 0.12, y);
+  const side = Math.min(1, Math.abs(x) / rx);
+  const rim = (0.6 + 0.4 * side) * Math.exp(-(((d - 0.02) / 0.018) ** 2)) * smooth(-0.004, 0.008, d);
+  const ridgeY = yc - ry - 0.025;
+  const ridge = Math.exp(-(((y - ridgeY) / 0.018) ** 2)) * Math.exp(-((x / 0.05) ** 2));
+  const h = -depth * inside + 0.005 * rim + (sprint ? 0.01 : 0.007) * ridge;
+  return { h, inside };
+}
+
 function smooth(a, b, x) {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -201,6 +214,8 @@ varying vec3 vF;
 varying float vAmount;
 varying float vSide;
 varying float vSprint;
+varying vec3 vWorld;
+varying float vAge;
 void main() {
 	vec3 n = vec3( iN.x, sqrt( max( 0.0, 1.0 - iN.x * iN.x - iN.y * iN.y ) ), iN.y );
 	vec3 fw = vec3( -sin( iA.w ), 0.0, -cos( iA.w ) );
@@ -211,8 +226,12 @@ void main() {
 	fade *= 1.0 - smoothstep( uDistFade.x, uDistFade.y, distance( cameraPosition, iA.xyz ) );
 	vAmount = fade * iB.z;
 	// The quad reaches back past the heel (slope slip, sprint scuff); the mask keeps its size.
-	float back = ( 0.5 - position.z ) * iB.w;
+	float back = 0.5 - position.z;
 	vec3 p = iA.xyz + t * ( position.x * uSize.x ) + fw * ( uSize.y * ( 0.5 - back ) ) + n * ${CONV.lift.toFixed(3)};
+	vWorld = p;
+	vAge = age;
+	// Born when the boot has left (stamp time plus the stance), faded in over 0.08 s.
+	vAmount *= smoothstep( 0.0, 0.08, age );
 	vUv = vec2( iB.y > 0.0 ? uv.x : 1.0 - uv.x, back );
 	vLocal = vec2( position.x * uSize.x * iB.y, back * uSize.y );
 	vN = n;
@@ -238,7 +257,11 @@ varying vec3 vF;
 varying float vAmount;
 varying float vSide;
 varying float vSprint;
-float hAt( vec2 uv ) { return texture2D( uMask, uv ).a * 0.045 - 0.03; }
+varying vec3 vWorld;
+varying float vAge;
+// The mask atlas holds the jog print in its left half and the sprint print in its right.
+vec2 cAtlas( vec2 uv ) { return vec2( clamp( uv.x, 0.0, 1.0 ) * 0.5 + 0.5 * step( 0.5, vSprint ), clamp( uv.y, 0.0, 1.0 ) ); }
+float hAt( vec2 uv ) { return texture2D( uMask, cAtlas( uv ) ).a * 0.045 - 0.03; }
 float fHash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
 float fNoise( vec2 p ) {
 	vec2 i = floor( p ); vec2 f = fract( p ); vec2 u = f * f * ( 3.0 - 2.0 * f );
@@ -250,20 +273,21 @@ float scuff( vec2 q ) {
 	return e * ( 0.004 + 0.006 * fNoise( q * vec2( 90.0, 60.0 ) ) );
 }
 void main() {
-	vec2 uv = vUv;
-	vec4 m = texture2D( uMask, uv );
-	vec3 tn = vec3( m.r * 2.0 - 1.0, m.g * 2.0 - 1.0, 0.0 );
+	// The quad floats ${CONV.lift.toFixed(3)} m above the ground: read the print where the
+	// view ray meets the ground, so it lies in the sand from every camera height.
+	vec3 V = normalize( cameraPosition - vWorld );
+	vec3 dG = - V * ( ${CONV.lift.toFixed(3)} / max( dot( V, vN ), 0.08 ) );
+	vec2 uv = vUv + vec2( dot( dG, vT ) / uSize.x * vSide, - dot( dG, vF ) / uSize.y );
+	// No edge, ever: everything fades to nothing well inside the quad.
+	vec2 e = min( uv, 1.0 - uv );
+	float win = smoothstep( 0.0, 0.12, e.x ) * smoothstep( 0.0, 0.12, e.y );
+	if ( win <= 0.0 ) discard;
+	vec4 m = texture2D( uMask, cAtlas( uv ) );
+	// Prints slump as they age.
+	float shallow = clamp( 1.0 - vAge / 60.0, 0.0, 1.0 );
+	vec3 tn = vec3( ( m.r * 2.0 - 1.0 ) * shallow, ( m.g * 2.0 - 1.0 ) * shallow, 0.0 );
 	tn.x *= vSide;
 	float h0 = m.a * 0.045 - 0.03;
-	// Sprint scuff: perturb the normal by its slope.
-	if ( vSprint > 0.5 ) {
-		float s0 = scuff( vLocal );
-		float sx = scuff( vLocal + vec2( 0.004, 0.0 ) ) - s0;
-		float sy = scuff( vLocal + vec2( 0.0, 0.004 ) ) - s0;
-		tn.x -= sx / 0.004 * vSide;
-		tn.y -= sy / 0.004;
-		h0 += s0;
-	}
 	tn.z = sqrt( max( 0.05, 1.0 - dot( tn.xy, tn.xy ) ) );
 	tn = normalize( tn );
 	vec3 nW = normalize( vT * tn.x - vF * tn.y + vN * tn.z );
@@ -286,7 +310,7 @@ void main() {
 	float k = mix( 1.0, uAmb + ( 1.0 - uAmb ) * direct, uSunK );
 	// Compacted, slightly damp floor reads darker; the rim's fresh grains a touch brighter.
 	k *= 1.0 - 0.3 * m.b;
-	k = mix( 1.0, clamp( k, 0.3, 1.7 ), vAmount );
+	k = mix( 1.0, clamp( k, 0.3, 1.7 ), vAmount * win );
 	gl_FragColor = vec4( vec3( k ), 1.0 );
 }
 `;
@@ -344,6 +368,10 @@ export function createFootprintSystem(ctx) {
 
   const n = new THREE.Vector3();
   let clock = 0;
+  /** Real seconds, the last plant time and the age rate (for the print's birth delay). */
+  let realT = 0;
+  let lastPlantT = -1;
+  let ageRate = 1;
   let lastPlant = -1;
   let fallbackSide = 1;
 
@@ -363,10 +391,14 @@ export function createFootprintSystem(ctx) {
     iA.array[s * 4 + 1] = world.heightAt(x, z);
     iA.array[s * 4 + 2] = z;
     iA.array[s * 4 + 3] = yaw;
-    iB.array[s * 4] = clock;
+    // Born after the boot leaves: 0.72 of the interval between plants, 0.1 to 0.5 s.
+    const stanceT = lastPlantT < 0 ? 0.25 : Math.min(0.5, Math.max(0.1, 0.72 * (realT - lastPlantT)));
+    lastPlantT = realT;
+    iB.array[s * 4] = clock + stanceT * ageRate;
     iB.array[s * 4 + 1] = side;
     iB.array[s * 4 + 2] = strength * (sprint ? 1.3 : 1);
-    iB.array[s * 4 + 3] = 1 + 0.6 * slope + (sprint ? 0.35 : 0);
+    // The quad keeps its size (no stretching over a clamped row); slope kept for later use.
+    iB.array[s * 4 + 3] = 1 + 0 * slope;
     iN.array[s * 3] = n.x;
     iN.array[s * 3 + 1] = n.z;
     iN.array[s * 3 + 2] = sprint ? 1 : 0;
@@ -418,7 +450,9 @@ export function createFootprintSystem(ctx) {
     /** @param {number} dt */
     update(dt) {
       if (ctx.state.mode !== 'paused' && ctx.state.mode !== 'map') {
-        clock += dt * printAgeRate(world.storm ?? 0, world.wind?.strength ?? 0);
+        ageRate = printAgeRate(world.storm ?? 0, world.wind?.strength ?? 0);
+        clock += dt * ageRate;
+        realT += dt;
       }
       const plants = plantsOf();
       if (plants && plants.count !== lastPlant) {

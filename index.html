@@ -4,9 +4,89 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0e0a07" />
-    <meta name="description" content="Sandwake: an original open-world desert game. Sound the horn, tether onto a colossal Waker and ride the dunes to wake seven beacon spires." />
-    <title>Sandwake</title>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="color-scheme" content="dark" />
+    <title>Sandwake: ride the Waker across an open desert</title>
+    <meta name="description" content="Sandwake is an original open-world desert game for desktop browsers. Sound the horn, ride a colossal burrowing Waker across the Vael Erg and wake seven beacon spires. Free, no install; needs WebGL2, a keyboard and a mouse." />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <!-- Social card image tags are added with the live link, as absolute URLs (docs/RELEASE.md). -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Sandwake" />
+    <meta property="og:title" content="Sandwake" />
+    <meta property="og:description" content="An original open-world desert game in the browser: call a colossal Waker, ride it across the dunes and wake seven beacon spires." />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Sandwake" />
+    <meta name="twitter:description" content="An original open-world desert game in the browser: call a colossal Waker, ride it across the dunes and wake seven beacon spires." />
+    <style>
+      /* Critical loading-screen style, so the first paint is the calm dark screen (the full
+         style is src/ui/loading.css, bundled with the game). */
+      #boot { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; overflow: auto; background: #0e0a07; color: #f3ead8; font: 16px/1.5 'Segoe UI', system-ui, sans-serif; }
+      #boot[hidden] { display: none; }
+      #boot .b-err, #boot .b-touch { display: none; }
+      #boot .b-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+      #boot .b-col { max-width: 36em; padding: 24px; }
+      #boot .b-word { margin: 0 0 24px; font: 32px/1 Georgia, serif; letter-spacing: 0.3em; text-align: center; }
+      #boot button { padding: 8px 20px; border: 1px solid #f3ead8; background: none; color: #f3ead8; font: inherit; cursor: pointer; }
+      html[data-boot] #boot .b-load { display: none; }
+      html[data-boot='nogl'] #boot [data-err='nogl'],
+      html[data-boot='fetch'] #boot [data-err='fetch'],
+      html[data-boot='lost'] #boot [data-err='lost'],
+      html[data-boot='error'] #boot [data-err='error'],
+      #boot .b-noscript { display: block; }
+    </style>
+    <script>
+      // Before the game bundle: flag a missing WebGL2 (the loading screen switches to its
+      // message through CSS, even if the bundle never runs), catch a script or style file
+      // that fails to download, and a game script that fails to parse or run before the
+      // loading screen takes over (window.__sandwakeLoad, src/ui/loading.js).
+      (function () {
+        var root = document.documentElement;
+        function startFailed(text) {
+          if (window.__sandwakeLoad || root.getAttribute('data-boot')) return;
+          root.setAttribute('data-boot', 'error');
+          var d = document.querySelector('#boot .b-detail');
+          if (d) d.textContent = text + '\n\n' + navigator.userAgent;
+          ['app', 'ui'].forEach(function (id) {
+            var n = document.getElementById(id);
+            if (n) n.setAttribute('inert', '');
+          });
+          var b =document.querySelector('#boot [data-err="error"] button');
+          if (b) b.focus();
+        }
+        window.addEventListener(
+          'error',
+          function (e) {
+            var t = e.target;
+            if (t && (t.tagName === 'SCRIPT' || (t.tagName === 'LINK' && t.rel === 'stylesheet'))) {
+              if (!root.getAttribute('data-boot')) root.setAttribute('data-boot', 'fetch');
+            } else if (e.message) {
+              startFailed(e.message);
+            }
+          },
+          true
+        );
+        // A browser too old for the bundle's syntax may stop without any event: if the
+        // loading screen has not started 5 s after the page loaded, say so.
+        window.addEventListener('load', function () {
+          setTimeout(function () {
+            startFailed('The game script did not start (the browser may be too old for it).');
+          }, 5000);
+        });
+        document.addEventListener('click', function (e) {
+          var b = e.target && e.target.closest && e.target.closest('#boot [data-act="reload"]');
+          if (b) location.reload();
+        });
+        var ok = false;
+        try {
+          var gl = document.createElement('canvas').getContext('webgl2');
+          ok = !!gl;
+          var lose = gl && gl.getExtension('WEBGL_lose_context');
+          if (lose) lose.loseContext(); // free the probe context; the game makes its own
+        } catch (e) {
+          ok = false;
+        }
+        if (!ok) root.setAttribute('data-boot', 'nogl');
+      })();
+    </script>
   </head>
   <body>
     <div id="app"></div>
@@ -54,25 +134,63 @@
       <div id="live" class="sr-only" aria-live="polite"></div>
       <div id="fade"></div>
     </div>
-    <noscript>Sandwake needs JavaScript and WebGL2.</noscript>
-    <script>
-      (function () {
-        var ok = false;
-        try {
-          ok = !!document.createElement('canvas').getContext('webgl2');
-        } catch (e) {
-          ok = false;
-        }
-        if (!ok) {
-          var nav = document.querySelector('#title nav');
-          nav.textContent = '';
-          var p = document.createElement('p');
-          p.className = 'nogl';
-          p.textContent = 'Sandwake needs a browser with WebGL2 enabled.';
-          nav.appendChild(p);
-        }
-      })();
-    </script>
+    <!-- Loading screen and start-up failure messages (src/ui/loading.js, loading.css). -->
+    <div id="boot" data-state="loading">
+      <div class="b-glow" aria-hidden="true"></div>
+      <div class="b-col">
+        <p class="b-word" aria-hidden="true">SANDWAKE</p>
+        <h1 class="b-sr">Sandwake</h1>
+        <div class="b-load" data-panel="load">
+          <div class="b-track" role="progressbar" aria-label="Loading Sandwake" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="b-fill"></div></div>
+          <p class="b-stage"><span class="b-label" aria-live="polite">Loading the game</span><span class="b-pct">0%</span></p>
+          <button type="button" class="b-go" hidden>Continue anyway</button>
+        </div>
+        <p class="b-touch">Sandwake is played with a keyboard and mouse. On a phone or touch screen you can watch the title scene, but you cannot play. Open this page on a desktop or laptop computer.</p>
+        <noscript><style>#boot .b-load { display: none; }</style><div class="b-err b-noscript" role="alert"><h2>Sandwake needs JavaScript</h2><p>Turn on JavaScript for this site and reload the page.</p></div></noscript>
+        <div class="b-err" data-err="nogl" role="alert">
+          <h2>Sandwake needs WebGL2</h2>
+          <p>Your browser did not give the game a WebGL2 graphics context, so it cannot draw the world.</p>
+          <ul>
+            <li>Use a current Chrome, Edge, Firefox or Safari 16.4 or later on a desktop or laptop.</li>
+            <li>Turn on hardware acceleration (graphics acceleration) in the browser settings, then restart the browser.</li>
+            <li>Update your graphics driver.</li>
+            <li>Check <code>chrome://gpu</code> (Chrome, Edge) or <code>about:support</code> (Firefox) to see whether WebGL2 is blocked.</li>
+          </ul>
+          <p class="b-acts"><button type="button" data-act="reload">Reload</button></p>
+        </div>
+        <div class="b-err" data-err="fetch" role="alert">
+          <h2>Part of the game did not download</h2>
+          <p>A game file could not be loaded. This is usually a dropped connection or a site update that happened while the page was open.</p>
+          <ul>
+            <li>Check your connection and reload the page.</li>
+            <li>If it keeps happening, clear this site's cached files and reload.</li>
+          </ul>
+          <p class="b-acts"><button type="button" data-act="reload">Reload</button></p>
+        </div>
+        <div class="b-err" data-err="lost" role="alert">
+          <h2>The graphics device stopped responding</h2>
+          <p>The browser lost the game's graphics context. This can happen when the graphics driver restarts, the computer wakes from sleep, the laptop switches graphics chips, or the GPU runs out of memory.</p>
+          <ul>
+            <li>Reload to continue. Your journey is saved after each beacon, on dismount and every 30 seconds.</li>
+            <li>If it happens again, choose a lower Quality in Settings and close other tabs that use the GPU (video, games, maps).</li>
+            <li>Update your graphics driver.</li>
+          </ul>
+          <p class="b-acts"><button type="button" data-act="reload">Reload</button></p>
+        </div>
+        <div class="b-err" data-err="error" role="alert">
+          <h2>Sandwake could not start</h2>
+          <p>Something went wrong while building the world.</p>
+          <ul>
+            <li>Reload the page.</li>
+            <li>Update the browser to its latest version, and turn on hardware acceleration in its settings.</li>
+            <li>Turn off extensions that change web pages, then reload.</li>
+            <li>If it still fails, report it on the project's GitHub page with the details below and your browser and graphics card.</li>
+          </ul>
+          <details><summary>Details</summary><pre class="b-detail"></pre></details>
+          <p class="b-acts"><button type="button" data-act="reload">Reload</button></p>
+        </div>
+      </div>
+    </div>
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>

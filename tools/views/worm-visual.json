@@ -1,142 +1,152 @@
 [
   {
-    "name": "waker-golden-34",
-    "x": -560,
-    "z": 1000,
+    "name": "worm-flank-golden",
+    "x": -520,
+    "z": 990,
     "time": 0.715,
     "yaw": 0,
     "pitch": 0.1,
-    "settle": 2,
-    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, { quality: 'high', pose: 'scurve', hx: -500, hz: 980, heading: 2.3, emergence: 0.52, speed: 28, fx: 'cruise', prewarm: 5, relEye: [70, -95, 26], relLook: [62, 0, 2], fov: 52 }))"
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"relPlayer\":true,\"pose\":\"cruise\",\"hx\":103,\"hz\":-5,\"heading\":2.3,\"emergence\":0.62,\"speed\":16,\"fx\":\"cruise\",\"prewarm\":4,\"eye\":[-10,1.9,4],\"look\":[40,11,42],\"fov\":55}))"
   },
   {
-    "name": "waker-head-closed",
-    "x": -520,
-    "z": 990,
-    "time": 0.69,
-    "yaw": 0,
-    "pitch": 0.1,
-    "settle": 2,
-    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, { quality: 'high', pose: 'cruise', hx: -500, hz: 980, heading: 2.3, emergence: 0.6, jaw: 0, fx: 'none', relEye: [-20, -14, 4], relLook: [6, 0, 1.5], fov: 50 }))"
-  },
-  {
-    "name": "waker-head-open",
-    "x": -520,
-    "z": 990,
-    "time": 0.69,
-    "yaw": 0,
-    "pitch": 0.1,
-    "settle": 2,
-    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, { quality: 'high', pose: 'cruise', hx: -500, hz: 980, heading: 2.3, emergence: 0.6, jaw: 1.0, fx: 'none', relEye: [-20, -14, 4], relLook: [6, 0, 1.5], fov: 50 }))"
-  },
-  {
-    "name": "waker-head-front",
-    "x": -520,
-    "z": 990,
-    "time": 0.69,
-    "yaw": 0,
-    "pitch": 0.1,
-    "settle": 2,
-    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, { quality: 'high', pose: 'cruise', hx: -500, hz: 980, heading: 2.3, emergence: 0.6, jaw: 1.0, fx: 'none', relEye: [0, -3, 3, 32], relLook: [5, 0, 1], fov: 45 }))"
-  },
-  {
-    "name": "waker-head-front-closed",
-    "x": -520,
-    "z": 990,
-    "time": 0.69,
-    "yaw": 0,
-    "pitch": 0.1,
-    "settle": 2,
-    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, { quality: 'high', pose: 'cruise', hx: -500, hz: 980, heading: 2.3, emergence: 0.6, jaw: 0, fx: 'none', relEye: [0, -3, 3, 32], relLook: [5, 0, 1], fov: 45 }))"
-  },
-  {
-    "name": "waker-head-34",
-    "x": -520,
-    "z": 990,
-    "time": 0.69,
-    "yaw": 0,
-    "pitch": 0.1,
-    "settle": 2,
-    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, { quality: 'high', pose: 'cruise', hx: -500, hz: 980, heading: 2.3, emergence: 0.6, jaw: 0, fx: 'none', relEye: [-16, -17, 11], relLook: [8, 0, 2], fov: 50 }))"
-  },
-  {
-    "name": "waker-head-side",
-    "x": -520,
-    "z": 990,
-    "time": 0.69,
-    "yaw": 0,
-    "pitch": 0.1,
-    "settle": 2,
-    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, { quality: 'high', pose: 'cruise', hx: -500, hz: 980, heading: 2.3, emergence: 0.6, jaw: 0, fx: 'none', relEye: [6, -46, 4], relLook: [6, 0, 3], fov: 36 }))"
-  },
-  {
-    "name": "waker-hide-3m",
-    "x": -520,
-    "z": 990,
-    "time": 0.66,
-    "yaw": 0,
-    "pitch": 0.1,
-    "settle": 2,
-    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, { quality: 'high', pose: 'cruise', hx: -500, hz: 980, heading: 2.3, emergence: 0.5, fx: 'none', relEye: [52, -9.5, 2.5], relLook: [55, -4, 3], fov: 60 }))"
-  },
-  {
-    "name": "waker-hide-shade",
-    "x": -520,
-    "z": 990,
-    "time": 0.66,
-    "yaw": 0,
-    "pitch": 0.1,
-    "settle": 2,
-    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, { quality: 'high', pose: 'cruise', hx: -500, hz: 980, heading: 2.3, emergence: 0.5, fx: 'none', relEye: [52, 9.5, 2.5], relLook: [55, 4, 3], fov: 60 }))"
-  },
-  {
-    "name": "waker-rear-70",
-    "x": -560,
-    "z": 1000,
+    "name": "worm-saddle-view",
+    "x": -2100,
+    "z": 750,
     "time": 0.7,
     "yaw": 0,
     "pitch": 0.1,
     "settle": 3,
-    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, { quality: 'high', pose: 'rear', hx: -655, hz: 920, heading: 2.45, rearHeight: 50, jaw: 0.4, fx: 'rear', prewarm: 7, hidePlayer: true, eye: [-601, 0, 965], look: [-660, 0, 925], fov: 48 })).then((w) => { const h = ctx.world.heightAt(-601, 965); w.cam.eye[1] = h + 1.7; w.cam.look[1] = h + 27; })"
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"scurve\",\"amp\":0.25,\"hx\":-2080,\"hz\":740,\"heading\":2.3,\"emergence\":0.55,\"speed\":32,\"fx\":\"cruise\",\"prewarm\":4,\"relEye\":[90,0,24],\"relLook\":[10,0,12],\"fov\":62,\"hidePlayer\":true}))"
   },
   {
-    "name": "waker-saddle",
-    "x": -520,
-    "z": 990,
+    "name": "worm-front-wide",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"cruise\",\"hx\":-2080,\"hz\":740,\"heading\":2.3,\"emergence\":0.55,\"speed\":32,\"fx\":\"cruise\",\"prewarm\":14,\"relEye\":[0,-100,60,70],\"relLook\":[170,0,0],\"fov\":62,\"hidePlayer\":true,\"travel\":450}))"
+  },
+  {
+    "name": "worm-breach-300",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"relPlayer\":true,\"pose\":\"breach\",\"hx\":-60,\"hz\":300,\"heading\":1.5708,\"speed\":40,\"fx\":\"breach\",\"prewarm\":5,\"eye\":[2,3.6,-7],\"look\":[-20,42,300],\"fov\":52,\"jaw\":1}))"
+  },
+  {
+    "name": "worm-rear-120",
+    "x": -2100,
+    "z": 750,
+    "time": 0.7,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"relPlayer\":true,\"pose\":\"rear\",\"hx\":0,\"hz\":112,\"heading\":3.14159,\"jaw\":1,\"fx\":\"rear\",\"prewarm\":6,\"eye\":[-3,1.7,-16],\"look\":[0,76,100],\"fov\":80}))"
+  },
+  {
+    "name": "worm-arrival-1km",
+    "x": -2100,
+    "z": 750,
     "time": 0.71,
     "yaw": 0,
     "pitch": 0.1,
-    "settle": 2,
-    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, { quality: 'high', pose: 'scurve', amp: 0.3, hx: -500, hz: 980, heading: 2.3, emergence: 0.55, speed: 28, fx: 'cruise', prewarm: 4, relEye: [31, 0, 8.5], relLook: [-30, 0, 2], fov: 70 }))"
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"relPlayer\":true,\"pose\":\"cruise\",\"hx\":40,\"hz\":1000,\"heading\":3.1,\"emergence\":0.12,\"speed\":32,\"fx\":\"approach\",\"prewarm\":16,\"eye\":[0,9,-8],\"look\":[30,22,1000],\"fov\":40,\"travel\":500}))"
   },
   {
-    "name": "waker-ride",
-    "x": -520,
-    "z": 990,
-    "time": 0.7,
+    "name": "worm-head-open-30",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
     "yaw": 0,
     "pitch": 0.1,
-    "settle": 2,
-    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, { quality: 'medium', pose: 'scurve', amp: 0.3, hx: -500, hz: 980, heading: 2.3, emergence: 0.55, speed: 34, fx: 'cruise', prewarm: 5, relEye: [58, -16, 15], relLook: [-10, 0, 2], fov: 62 }))"
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"rear\",\"hx\":-2100,\"hz\":1000,\"heading\":3.14159,\"jaw\":1,\"fx\":\"none\",\"relEye\":[0,-12,6,47],\"relLook\":[0,0,0,-4],\"fov\":70,\"hidePlayer\":true}))"
   },
   {
-    "name": "waker-tail-behind",
-    "x": -520,
-    "z": 990,
-    "time": 0.7,
+    "name": "worm-head-closed-60",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
     "yaw": 0,
     "pitch": 0.1,
-    "settle": 2,
-    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, { quality: 'high', pose: 'cruise', hx: -500, hz: 980, heading: 2.3, emergence: 0.55, speed: 20, fx: 'cruise', prewarm: 5, relEye: [185, 7, 5], relLook: [140, 0, 1], fov: 50 }))"
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"cruise\",\"hx\":-2080,\"hz\":740,\"heading\":2.3,\"emergence\":0.7,\"jaw\":0,\"fx\":\"none\",\"relEye\":[0,-40,12,42],\"relLook\":[12,0,2],\"fov\":45,\"hidePlayer\":true}))"
   },
   {
-    "name": "waker-noon-top",
-    "x": -520,
-    "z": 990,
+    "name": "worm-hide-2m",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"cruise\",\"hx\":-2080,\"hz\":740,\"heading\":2.3,\"emergence\":0.55,\"fx\":\"none\",\"relEye\":[79,0.6,19.7],\"relLook\":[72,3.2,16.8],\"fov\":60,\"hidePlayer\":true}))"
+  },
+  {
+    "name": "worm-silhouette-dusk",
+    "x": -2100,
+    "z": 750,
+    "time": 0.75,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"cruise\",\"hx\":-2080,\"hz\":740,\"heading\":2.3,\"emergence\":0.85,\"fx\":\"none\",\"silhouette\":true,\"relEye\":[110,-270,4],\"relLook\":[110,0,8],\"fov\":32,\"hidePlayer\":true}))"
+  },
+  {
+    "name": "worm-night-surge",
+    "x": -2100,
+    "z": 750,
+    "time": 0.02,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"scurve\",\"amp\":0.25,\"hx\":-2080,\"hz\":740,\"heading\":2.3,\"emergence\":0.55,\"speed\":60,\"surge\":1,\"fx\":\"cruise\",\"prewarm\":4,\"relEye\":[120,-75,22],\"relLook\":[90,0,6],\"fov\":58,\"hidePlayer\":true}))"
+  },
+  {
+    "name": "worm-noon",
+    "x": -2100,
+    "z": 750,
     "time": 0.5,
     "yaw": 0,
     "pitch": 0.1,
-    "settle": 2,
-    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, { quality: 'high', pose: 'scurve', hx: -500, hz: 980, heading: 2.3, emergence: 0.52, speed: 14, fx: 'cruise', prewarm: 4, relEye: [125, 0, 175, 4], relLook: [125, 0, 0], fov: 55 }))"
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"scurve\",\"hx\":-2080,\"hz\":740,\"heading\":2.3,\"emergence\":0.55,\"speed\":20,\"fx\":\"cruise\",\"prewarm\":5,\"relEye\":[150,-120,90],\"relLook\":[120,0,0],\"fov\":55,\"hidePlayer\":true}))"
+  },
+  {
+    "name": "worm-dusk",
+    "x": -2100,
+    "z": 750,
+    "time": 0.755,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"scurve\",\"amp\":0.3,\"hx\":-2080,\"hz\":740,\"heading\":2.3,\"emergence\":0.55,\"speed\":24,\"fx\":\"cruise\",\"prewarm\":5,\"relEye\":[60,-95,14],\"relLook\":[80,0,4],\"fov\":55,\"hidePlayer\":true}))"
+  },
+  {
+    "name": "worm-mouth-300",
+    "x": -2100,
+    "z": 750,
+    "time": 0.7,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"relPlayer\":true,\"pose\":\"rear\",\"hx\":0,\"hz\":300,\"heading\":3.14159,\"jaw\":1,\"fx\":\"rear\",\"prewarm\":6,\"eye\":[5,1.8,-9],\"look\":[0,70,290],\"fov\":42}))"
+  },
+  {
+    "name": "worm-shadow-420",
+    "x": -2100,
+    "z": 750,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"scurve\",\"amp\":0.3,\"hx\":-2080,\"hz\":740,\"heading\":2.3,\"emergence\":0.6,\"speed\":12,\"fx\":\"cruise\",\"prewarm\":2,\"relEye\":[210,60,420],\"relLook\":[210,0,0],\"fov\":60,\"hidePlayer\":true}))"
   }
 ]

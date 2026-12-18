@@ -6,6 +6,10 @@ import {
   BREACH_T,
   BREACH_H,
   REAR_BASE,
+  REAR_H,
+  AI,
+  BODY,
+  MOUNT_RANGE,
   bodyRadius,
   turnRateAt,
   breachLift,
@@ -51,15 +55,24 @@ function events(sim) {
 
 describe('wormSim shape functions', () => {
   it('bodyRadius', () => {
-    expect(bodyRadius(50)).toBeCloseTo(6, 6);
-    expect(bodyRadius(160)).toBeCloseTo(1.2, 6);
-    for (let s = 30; s < 160; s += 0.5) expect(bodyRadius(s + 0.5)).toBeLessThanOrEqual(bodyRadius(s) + 1e-9);
+    // waker-scale: 420 m long, 19 m trunk (38 m across), 3.5 m tail tip, saddle on the trunk.
+    expect(WORM.LENGTH).toBe(420);
+    expect(WORM.NODE).toBeGreaterThanOrEqual(121);
+    expect(WORM.DS * (WORM.NODE - 1)).toBeCloseTo(WORM.LENGTH, 9);
+    expect(WORM.PATH_STEP * WORM.PATH_CAP).toBeGreaterThanOrEqual(900);
+    expect(bodyRadius(150)).toBeCloseTo(19, 6);
+    expect(bodyRadius(WORM.SADDLE_S)).toBeCloseTo(19, 6);
+    expect(bodyRadius(WORM.LENGTH)).toBeCloseTo(3.5, 6);
+    expect(bodyRadius(WORM.HEAD_LEN)).toBeGreaterThan(14);
+    for (let s = 0; s < BODY.NECK_S; s += 0.5) expect(bodyRadius(s + 0.5)).toBeGreaterThanOrEqual(bodyRadius(s) - 1e-9);
+    for (let s = BODY.NECK_S; s < WORM.LENGTH; s += 0.5) expect(bodyRadius(s + 0.5)).toBeLessThanOrEqual(bodyRadius(s) + 1e-9);
   });
 
   it('turnRateAt', () => {
-    expect(turnRateAt(28)).toBeCloseTo(0.38, 6);
-    expect(turnRateAt(55)).toBeCloseTo(0.18, 6);
-    for (let v = 1; v <= 55; v += 0.25) expect(v / turnRateAt(v)).toBeGreaterThanOrEqual(32 - 1e-9);
+    // At cruise the 95 m minimum radius binds (32 / 95 rad/s); at surge the 0.18 rad/s table does.
+    expect(turnRateAt(WORM.V_CRUISE)).toBeCloseTo(WORM.V_CRUISE / WORM.MIN_RADIUS, 6);
+    expect(turnRateAt(WORM.V_SURGE)).toBeCloseTo(0.18, 6);
+    for (let v = 1; v <= WORM.V_SURGE; v += 0.25) expect(v / turnRateAt(v)).toBeGreaterThanOrEqual(WORM.MIN_RADIUS - 1e-9);
   });
 
   it('breachLift', () => {
@@ -78,46 +91,48 @@ describe('wormSim shape functions', () => {
 
   it('rear pitch is level behind the base', () => {
     expect(rearPitch(REAR_BASE + 1)).toBe(0);
-    expect(rearPitch(45)).toBeGreaterThan(1.1);
+    // Same S-curve as the old 160 m rear, stretched by REAR_BASE / 84.
+    const k = REAR_BASE / 84;
+    expect(rearPitch(45 * k)).toBeGreaterThan(1.1);
     // S-curve: leans forward above, beak curls down at the snout.
-    expect(rearPitch(14)).toBeLessThan(rearPitch(45) - 0.5);
+    expect(rearPitch(14 * k)).toBeLessThan(rearPitch(45 * k) - 0.5);
     expect(rearPitch(0)).toBeLessThan(0);
   });
 });
 
 describe('wormSim speed and steering', () => {
-  it('cruise settles at 28 and never exceeds it', () => {
+  it('cruise settles at V_CRUISE (32) and never exceeds it', () => {
     const sim = ridden();
     let max = 0;
     run(sim, 20, cmd({ throttle: 1 }), DT, (s) => (max = Math.max(max, s.state.speed)));
-    expect(Math.abs(sim.state.speed - 28)).toBeLessThan(0.5);
-    expect(max).toBeLessThanOrEqual(28 + 1e-6);
+    expect(Math.abs(sim.state.speed - WORM.V_CRUISE)).toBeLessThan(0.5);
+    expect(max).toBeLessThanOrEqual(WORM.V_CRUISE + 1e-6);
   });
 
-  it('surge reaches 55 and a step covers 55-85% of the gap in 2 s', () => {
+  it('surge reaches V_SURGE (62) and a step covers 55-85% of the gap in 2 s', () => {
     const sim = ridden();
     run(sim, 2, cmd({ throttle: 1 }));
-    // The set speed has climbed to 28 by now; measure a fresh step from cruise.
+    // The set speed has climbed to cruise by now; measure a fresh step from cruise.
     run(sim, 15, cmd());
     const v0 = sim.state.speed;
     run(sim, 2, cmd({ surge: true }));
-    const covered = (sim.state.speed - v0) / (55 - v0);
+    const covered = (sim.state.speed - v0) / (WORM.V_SURGE - v0);
     expect(covered).toBeGreaterThan(0.55);
     expect(covered).toBeLessThan(0.85);
     sim.addVigor(100);
     run(sim, 4, cmd({ surge: true }));
     sim.addVigor(100);
     run(sim, 3, cmd({ surge: true }));
-    expect(Math.abs(sim.state.speed - 55)).toBeLessThan(1);
+    expect(Math.abs(sim.state.speed - WORM.V_SURGE)).toBeLessThan(1);
   });
 
-  it('full lock at cruise settles to 0.38 rad/s, slowly', () => {
+  it('full lock at cruise settles to the 95 m radius (32 / 95 rad/s), slowly', () => {
     const sim = ridden();
     run(sim, 15, cmd({ throttle: 1 }));
     run(sim, 0.5, cmd({ steer: 1 }));
-    expect(Math.abs(sim.state.yawRate)).toBeLessThan(0.19);
+    expect(Math.abs(sim.state.yawRate)).toBeLessThan(0.17);
     run(sim, 10, cmd({ steer: 1 }));
-    expect(Math.abs(sim.state.yawRate - 0.38)).toBeLessThan(0.01);
+    expect(Math.abs(sim.state.yawRate - WORM.V_CRUISE / WORM.MIN_RADIUS)).toBeLessThan(0.01);
   });
 });
 
@@ -172,7 +187,7 @@ describe('wormSim path follower', () => {
       // ySm at the node: find the path sample nearest the node in xz.
       let best = Infinity;
       let ysm = 0;
-      for (let d = 0; d < 200; d += 0.05) {
+      for (let d = 0; d < WORM.LENGTH + 20; d += 0.05) {
         sim.pathAt(d, out);
         const dd = Math.hypot(out[f.X] - sim.spine[i * 4], out[f.Z] - sim.spine[i * 4 + 2]);
         if (dd < best) {
@@ -208,7 +223,7 @@ describe('wormSim vigor, breach, rock', () => {
     expect(sim.state.vigor).toBe(100);
   });
 
-  it('breach refused below 35 vigor or 20 m/s', () => {
+  it('breach refused below 35 vigor or BREACH_MIN_V', () => {
     const slow = ridden();
     run(slow, 2, cmd());
     slow.step(DT, cmd({ breach: true }));
@@ -225,8 +240,9 @@ describe('wormSim vigor, breach, rock', () => {
     const sim = ridden();
     run(sim, 12, cmd({ throttle: 1 }));
     events(sim);
-    const i80 = Math.round(120 / WORM.DS);
-    // Ground-following height of node s = 80 on flat sand: 0.94 R (2e - 1).
+    // A node three quarters back, well behind the lifted front.
+    const i80 = Math.round((0.75 * WORM.LENGTH) / WORM.DS);
+    // Ground-following height of that node on flat sand: 0.94 R (2e - 1).
     const off80 = () => {
       const r = sim.spine[i80 * 4 + 3];
       const e = sim.spine[(2 * N + i80) * 4 + 3];
@@ -261,7 +277,7 @@ describe('wormSim vigor, breach, rock', () => {
     expect(baseHead).toBeLessThan(5);
   });
 
-  it('roar rears the front third 40+ m above the sand', () => {
+  it('roar rears the head about REAR_H (110 m) above the sand', () => {
     const sim = ridden();
     sim.setRidden(false);
     sim.setPhase('idle');
@@ -269,8 +285,8 @@ describe('wormSim vigor, breach, rock', () => {
     sim.roar();
     let top = 0;
     run(sim, 5, cmd(), DT, (s) => (top = Math.max(top, s.state.y + s.spine[3])));
-    expect(top).toBeGreaterThan(40);
-    expect(top).toBeLessThan(60);
+    expect(top).toBeGreaterThan(REAR_H - 10);
+    expect(top).toBeLessThan(REAR_H + 25);
   });
 
   it('rock wall: never enters, collides once, stuns 1.5 s', () => {
@@ -281,10 +297,11 @@ describe('wormSim vigor, breach, rock', () => {
     sim.state.vSet = 28;
     let minRd = Infinity;
     run(sim, 30, cmd({ throttle: 1 }), DT, (s) => (minRd = Math.min(minRd, 400 - s.state.z)));
-    expect(minRd).toBeGreaterThanOrEqual(2 - 0.6);
+    // The head never steps closer than the step block (0.4 of the collision distance).
+    expect(minRd).toBeGreaterThanOrEqual(0.4 * AI.COLLIDE - 0.6);
 
-    // Forced head-on: the wall is 6 m ahead at speed.
-    const near = { heightAt: () => 0, rockDistance: (x, z) => Math.max(0, 10 - z) };
+    // Forced head-on: the wall is just outside the collision distance at speed.
+    const near = { heightAt: () => 0, rockDistance: (x, z) => Math.max(0, AI.COLLIDE + 5 - z) };
     const hit = createWormSim(near, mulberry32(3));
     hit.spawn(0, 0, 0, { phase: 'idle', emergence: 0.5, speed: 30 });
     hit.setRidden(true);
@@ -305,26 +322,33 @@ describe('wormSim vigor, breach, rock', () => {
 });
 
 describe('wormSim AI', () => {
-  it('approach, arrive once, circle at ~60 m, leave', () => {
+  it('approach from 1 km, pass about 45 m beside, arrive once, circle at ~150 m, leave', () => {
     const sim = createWormSim(flat, mulberry32(11));
     sim.setTarget(0, 0);
-    sim.spawn(500, 0, -Math.PI / 2, { phase: 'approach' });
+    sim.spawn(AI.SPAWN_MIN + 100, 0, -Math.PI / 2, { phase: 'approach' });
     let arrives = 0;
     let t = 0;
-    while (sim.state.phase !== 'circle' && t < 60) {
+    let nearest = Infinity;
+    const head = new Float64Array(7);
+    while (sim.state.phase !== 'circle' && t < 120) {
+      sim.pathAt(0, head);
+      nearest = Math.min(nearest, Math.hypot(head[0], head[1]));
       sim.step(DT, cmd());
       t += DT;
       for (const [type] of events(sim)) if (type === 'worm:arrive') arrives++;
     }
     expect(sim.state.phase).toBe('circle');
     expect(arrives).toBe(1);
-    run(sim, 15, cmd());
+    expect(nearest).toBeGreaterThan(AI.PASS_OFFSET - 15);
+    expect(nearest).toBeLessThan(AI.PASS_OFFSET + 15);
+    // The ring is entered from the 45 m pass line: give it half a lap to settle out to ORBIT_R.
+    run(sim, 30, cmd());
     const out = new Float64Array(7);
     for (let i = 0; i < 240; i++) {
       sim.step(DT, cmd());
       sim.pathAt(0, out);
       const r = Math.hypot(out[0], out[1]);
-      expect(Math.abs(r - 60)).toBeLessThan(12);
+      expect(Math.abs(r - AI.ORBIT_R)).toBeLessThan(0.2 * AI.ORBIT_R);
     }
     sim.setPhase('leaving');
     let leaves = 0;
@@ -341,20 +365,20 @@ describe('wormSim AI: catching the saddle (integration review)', () => {
     const sim = createWormSim(flat, mulberry32(11));
     const p = { x: 0, z: 0 };
     sim.setTarget(p.x, p.z);
-    sim.spawn(500, 0, -Math.PI / 2, { phase: 'approach' });
+    sim.spawn(AI.SPAWN_MIN, 0, -Math.PI / 2, { phase: 'approach' });
     let t = 0;
-    while (sim.state.phase !== 'circle' && t < 60) {
+    while (sim.state.phase !== 'circle' && t < 120) {
       sim.step(DT, cmd());
       t += DT;
     }
     run(sim, 15, cmd());
     let caught = false;
-    for (let i = 0; i < 40 / DT && !caught; i++) {
+    for (let i = 0; i < 60 / DT && !caught; i++) {
       const s = sim.state.saddle;
       const dx = s[0] - p.x;
       const dz = s[2] - p.z;
       const d = Math.hypot(dx, dz);
-      if (d <= 24 && sim.state.speed <= 14 && sim.state.phase === 'circle') caught = true;
+      if (d <= MOUNT_RANGE && sim.state.speed <= 14 && sim.state.phase === 'circle') caught = true;
       p.x += (dx / d) * 5.3 * DT;
       p.z += (dz / d) * 5.3 * DT;
       sim.setTarget(p.x, p.z);
@@ -365,21 +389,21 @@ describe('wormSim AI: catching the saddle (integration review)', () => {
 
   it('a recall from idle with the Caller behind the head makes a pass before circling', () => {
     const sim = createWormSim(flat, mulberry32(3));
-    sim.setTarget(0, -90);
+    sim.setTarget(0, -2 * AI.PASS_OFFSET);
     sim.spawn(0, 0, 0, { phase: 'idle', emergence: 0.5, speed: 0 });
     run(sim, 1, cmd());
     sim.setPhase('approach', { recall: true });
     const out = new Float64Array(7);
     let nearest = Infinity;
     let t = 0;
-    while (sim.state.phase === 'approach' && t < 60) {
+    while (sim.state.phase === 'approach' && t < 90) {
       sim.step(DT, cmd());
       t += DT;
       sim.pathAt(0, out);
-      nearest = Math.min(nearest, Math.hypot(out[0], out[1] + 90));
+      nearest = Math.min(nearest, Math.hypot(out[0], out[1] + 2 * AI.PASS_OFFSET));
     }
     expect(sim.state.phase).toBe('circle');
-    expect(nearest).toBeLessThan(40);
+    expect(nearest).toBeLessThan(AI.PASS_NEAR);
   });
 });
 
@@ -390,7 +414,8 @@ describe('wormSim: never stuck against rock', () => {
     sim.spawn(97, 0, Math.PI / 2, { phase: 'ridden', emergence: 0.5, speed: 2 });
     sim.setRidden(true);
     for (let i = 0; i < 30 / DT; i++) sim.step(DT, cmd({ throttle: 1 }));
-    expect(100 - sim.state.x).toBeGreaterThan(15);
+    // Clear of the wall by more than the collision distance plus the old 15 m.
+    expect(100 - sim.state.x).toBeGreaterThan(AI.COLLIDE + 15);
     expect(sim.state.speed).toBeGreaterThan(5);
   });
 });

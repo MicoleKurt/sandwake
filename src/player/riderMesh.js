@@ -35,6 +35,12 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createClothRig, CLOTH_BUDGET, SPHERE, CAPSULE } from './cloth.js';
+import { shadowHints } from '../world/shadows.js';
+import { createCallerHead } from './head/head.js';
+import { patchBodyShader, tuneBodyMaterials, updateBodyUniforms, setBodyTier, bodyTier } from './body/shading.js';
+import { hemJitterBand } from './body/drape.js';
+import { createPosture } from './body/posture.js';
+import { bootRadius, shaftY, FOOT, SOLE, HOOD_KEYS, hoodRelief } from './body/forms.js';
 
 const CONV = {
   /** Ankle height above the sole, metres. */
@@ -567,9 +573,10 @@ function riderShader(mat, shared, o) {
         );
       }
     }
+    fs = patchBodyShader(sh, fs, o, bodyTier());
     sh.fragmentShader = fs;
   };
-  mat.customProgramCacheKey = () => `caller-${o.key}`;
+  mat.customProgramCacheKey = () => `caller-${o.key}-${bodyTier()}`;
   return mat;
 }
 
@@ -1501,8 +1508,9 @@ function createSelfShadow(ctx, shared) {
      * @param {THREE.Vector3} centre world
      * @param {THREE.Vector3} lightDir world, toward the light
      */
-    render(root, meshes, centre, lightDir) {
+    render(root, meshes, centre, lightDir, layer = 0) {
       if (!renderer) return;
+      cam.layers.set(layer);
       L.copy(lightDir).normalize();
       cam.position.copy(centre).addScaledVector(L, SELF.dist);
       cam.up.set(0, 1, 0);
@@ -1919,6 +1927,7 @@ export function createRiderMesh(ctx) {
   };
 
   const mats = createMaterials();
+  tuneBodyMaterials(mats, COLORS, qName);
   // Integration (wp/sand): the baked far terrain shadow, measured from the feet, so a Caller
   // beyond the sun's cascades still stands in a dune's shadow (and the head can clear it).
   const farShadow = /** @type {any} */ (ctx.world)?.farShadow;
@@ -2426,7 +2435,8 @@ export function createRiderMesh(ctx) {
     const uy = q.dot(F.u);
     return { a: Math.atan2(ox, fz), b: Math.atan2(uy, Math.hypot(ox, fz)), g: Math.acos(clamp(fz / Math.max(q.length(), 1e-9), -1, 1)), len: q.length() };
   };
-  {
+  const head = createCallerHead(ctx, { parts, occluderParts, skeleton, bones: { chest: iChest, neck: iNeck, head: iHead }, riderShader, shared: mats.shared, env: mats.env, farShadow });
+  if (!head) {
     // Head surface, denser where the face is (fine nose, lips and lid creases).
     const warp = (n, lo, hi, centre, width, gain) => {
       const N = 2048;
@@ -2654,7 +2664,7 @@ export function createRiderMesh(ctx) {
   }
 
   // --- Hair: short, dark and tousled, from layered hair cards --------------------------------
-  {
+  if (!head) {
     const pos = [];
     const nrm = [];
     const uvs = [];
@@ -2993,12 +3003,8 @@ export function createRiderMesh(ctx) {
     [0.47, 0.058],
   ]);
   const BOOT_TOP = 0.476;
-  const bootR = (y, a) => {
-    const r = BOOT(y, 1);
-    const calf = 0.007 * Math.max(0, -Math.cos(a)) * Math.exp(-(((y - 0.3) / 0.08) ** 2));
-    const crease = 0.0012 * Math.sin(y * 150 + a) * Math.max(0, Math.cos(a)) * smoothstep(0.22, 0.26, y) * smoothstep(0.38, 0.33, y);
-    return ellR(a, r * 1.07, r * 0.95) + calf + crease;
-  };
+  // Body realism: calf, Achilles, ankle bones and slouch folds (body/forms.js); BOOT is kept for reference.
+  const bootR = (y, a) => bootRadius(y, a);
 
   // --- Legs: fitted trousers with quilted knee patches, tucked into the boots ---------------
   for (const s of [1, -1]) {
@@ -3069,12 +3075,12 @@ export function createRiderMesh(ctx) {
   // --- Boots: soft knee-high leather, wrapped at the ankle, dusty toes ---------------------
   for (const s of [1, -1]) {
     const bx = s * 0.095;
-    const zH = 0.07;
-    const zT = -0.2;
+    const zH = FOOT.zH;
+    const zT = FOOT.zT;
     const zAt = (y) => 0.012 + 0.008 * smoothstep(0.18, 0.32, y);
     // Foot: heel, a defined instep and a rounded toe with a little spring.
-    const width = (t) => lerp(0.068, 0.1, smoothstep(0, 0.62, t)) * (1 - 0.28 * smoothstep(0.76, 1, t));
-    const height = (t) => lerp(0.118, 0.052, smoothstep(0.18, 0.78, t)) - 0.006 * smoothstep(0.85, 1, t);
+    const width = FOOT.width;
+    const height = FOOT.height;
     const foot = sweep({
       rings: 28,
       radial: 22,
@@ -3108,11 +3114,11 @@ export function createRiderMesh(ctx) {
     const sole = sweep({
       rings: 18,
       radial: 12,
-      path: (t, out) => out.set(bx + s * 0.006 * t, 0.007 + 0.004 * smoothstep(0.35, 0.15, t), zH + 0.004 + (zT - zH - 0.008) * t),
+      path: (t, out) => out.set(bx + s * 0.006 * t, SOLE.y(t), zH + 0.004 + (zT - zH - 0.008) * t),
       normal: new THREE.Vector3(0, 1, 0),
       radius: (t, a) => {
         const ends = Math.sqrt(Math.max(0.02, 1 - (2 * t - 1) ** 8));
-        return ellR(a, 0.0075 + 0.004 * smoothstep(0.35, 0.15, t), width(t) * 0.55) * ends;
+        return ellR(a, SOLE.half(t), width(t) * SOLE.widthK) * ends;
       },
       capStart: true,
       capEnd: true,
@@ -3137,10 +3143,10 @@ export function createRiderMesh(ctx) {
       rings: 28,
       radial: 26,
       path: (t, out) => {
-        const y = 0.05 + (BOOT_TOP - 0.05) * t;
+        const y = shaftY(t, 0.05, BOOT_TOP);
         return out.set(bx, y, zAt(y));
       },
-      radius: (t, a) => bootR(0.05 + (BOOT_TOP - 0.05) * t, a),
+      radius: (t, a) => bootR(shaftY(t, 0.05, BOOT_TOP), a),
     });
     parts.leather.add(shaft, {
       color: (x, y, z, out) => out.copy(COLORS.boot).multiplyScalar(0.88 + 0.12 * Math.sin(y * 80 + x * 30)).lerp(COLORS.sandDust, 0.25 * smoothstep(0.2, 0.06, y)),
@@ -3440,18 +3446,8 @@ export function createRiderMesh(ctx) {
 
     // Hood raised over the head (storm): draped over the skull with a soft peak at the back
     // of the crown, folds gathering at the neck, its lower edge tucked inside the cloak collar.
-    const keys = [
-      [0.0, 1.792, 0.018, 0.02, 0.045, 0],
-      [0.08, 1.787, 0.07, 0.086, 0.036, 0],
-      [0.18, 1.762, 0.1, 0.118, 0.022, 0.0],
-      [0.3, 1.718, 0.11, 0.128, 0.012, 0.5],
-      [0.42, 1.666, 0.112, 0.13, 0.01, 0.88],
-      [0.54, 1.614, 0.108, 0.124, 0.013, 0.92],
-      [0.64, 1.57, 0.1, 0.114, 0.016, 0.76],
-      [0.72, 1.542, 0.1, 0.104, 0.013, 0.5],
-      [0.8, 1.522, 0.11, 0.1, 0.01, 0.32],
-      [0.88, 1.506, 0.116, 0.098, 0.008, 0.22],
-    ];
+    // Body realism: a cone from the occiput to the yoke, nape pouch and folds (body/forms.js).
+    const keys = HOOD_KEYS;
     const at = (v, k) => {
       for (let i = 0; i < keys.length - 1; i++) {
         if (v <= keys[i + 1][0]) {
@@ -3469,6 +3465,7 @@ export function createRiderMesh(ctx) {
       // Loose drape over the skull, and folds radiating into the neck.
       rr += 0.004 * Math.sin(9 * a + vv * 9) * smoothstep(0.15, 0.4, vv) * smoothstep(0.75, 0.55, vv);
       rr += (0.006 * Math.sin(7 * a + 1.3) + 0.004 * Math.sin(12 * a + 0.4)) * smoothstep(0.58, 0.8, vv);
+      rr += hoodRelief(a, vv);
       // The face opening's edge rolls outward a little.
       const edge = Math.min(u, 1 - u);
       rr += 0.004 * (1 - smoothstep(0.0, 0.05, edge)) * smoothstep(0.25, 0.4, vv) * smoothstep(0.7, 0.6, vv);
@@ -3866,7 +3863,7 @@ export function createRiderMesh(ctx) {
     return info;
   };
   /** Hem length variation along the cloak (uneven, worn hem), metres. */
-  const hemJitter = (u) => 0.028 * Math.sin(u * 17.3 + 1.0) + 0.018 * Math.sin(u * 41.7 + 2.0) + 0.01 * Math.sin(u * 83.1);
+  const hemJitter = (u) => hemJitterBand(u);
   /** Rest point (rig space) of cloak particle (c, r) on a cols x rows grid, hanging from the pin line (r = 0). */
   const cloakRestRig = (c, r, cols, rows, out) => {
     const u = c / (cols - 1);
@@ -3910,6 +3907,9 @@ export function createRiderMesh(ctx) {
     }
   }
   meshOf.hood.visible = false;
+  // Reduced copies for the shadow passes and the far view (scale/perf, end of this file).
+  const riderLod = createRiderLod(meshOf, rig, skeleton);
+  head?.attach(rig);
 
   // --- Sockets for the cloth and outside readers --------------------------------------------
   const socket = (parent, x, y, z) => {
@@ -3986,6 +3986,7 @@ export function createRiderMesh(ctx) {
   let shiftSide = 1;
   let shiftT = 0;
   let shiftV = 0;
+  const posture = createPosture();
   let landY = 0;
   let landV = 0;
   let lastSpeed = 0;
@@ -4204,6 +4205,7 @@ export function createRiderMesh(ctx) {
       shiftSide = -shiftSide;
     }
     shiftV += (shiftSide - shiftV) * damp(2.5, dt);
+    shiftV = posture.weight(dt, idle && moveW < 0.5);
     if (idle && idleTime > 9 && strapT < 0) strapT = 0;
     if (!idle) strapT = -1;
     let strapE = 0;
@@ -4307,10 +4309,10 @@ export function createRiderMesh(ctx) {
     layer[CH.wrRp] = 0.1;
     // Strap-adjust gesture (right hand to the left strap).
     if (strapE > 0) {
-      layer[CH.shRp] += 1.15 * strapE;
-      layer[CH.shRr] += -0.45 * strapE;
-      layer[CH.shRy] += -0.4 * strapE;
-      layer[CH.elR] += 1.75 * strapE;
+      layer[CH.shRp] += 0.95 * strapE;
+      layer[CH.shRr] += -0.3 * strapE;
+      layer[CH.shRy] += 1.0 * strapE;
+      layer[CH.elR] += 1.85 * strapE;
       layer[CH.hdPitch] += -0.18 * strapE;
       layer[CH.hdYaw] += -0.2 * strapE;
     }
@@ -4344,6 +4346,8 @@ export function createRiderMesh(ctx) {
       layer[CH.fRx] += (0.16 - layer[CH.fRx]) * k;
     }
     const groundK = Math.max(0, 1 - airW - rideW - mountW);
+    posture.setStance(stance);
+    posture.apply(layer, CH, dt, phi, speed, m, g, hornW, root.rotation.y, ctx.world, clothRig.localWind, !!preview);
     addPose(target, layer, groundK);
 
     // ---- Air layer ----------------------------------------------------------------------
@@ -4555,7 +4559,7 @@ export function createRiderMesh(ctx) {
 
     // Fingers: a relaxed hang that sways a little, a fist on the rope while riding, and a
     // grip on the horn.
-    const curlBase = 0.08 + 0.05 * Math.sin(clock * 0.9) * (1 - moveW) + 0.12 * moveW;
+    const curlBase = 0.3 + 0.05 * Math.sin(clock * 0.9) * (1 - moveW) + 0.15 * moveW;
     for (const side of SIDES) {
       const grip = Math.max(gripW, side > 0 ? hornW : 0);
       B[side > 0 ? 'fingerR' : 'fingerL'].rotation.set(0, 0, -side * (curlBase + 0.95 * grip));
@@ -4757,19 +4761,25 @@ export function createRiderMesh(ctx) {
     const useOwn = selfShadowOn && seen && !far && lightDir.y > -0.05;
     const justOn = useOwn && !selfShadow.enabled;
     selfShadow.enabled = useOwn;
-    const castSun = !onFoot || !useOwn;
+    // Body realism item 4: off sand (rock, salt) the Caller casts into the sun's cascades so
+    // rocks and props receive him, and the decal's projected shadow is off there.
+    const castSun = !onFoot || !useOwn || !surfaceSand(st);
     if (castSun !== castingSun) {
       castingSun = castSun;
-      for (const m of shadowMeshes) m.castShadow = castSun;
+      for (const m of sunCasters) m.castShadow = castSun;
     }
+    shadowHints.moving = castSun;
     shadowTick++;
     const preset = ctx.quality?.preset ?? 'medium';
-    const halfRate = preset === 'low' || preset === 'medium';
+    const halfRate = (preset === 'low' || preset === 'medium') && dt < 0.025;
     const slow = info.speed < 1 && !preview && rig.quaternion.w > 0.9999;
     if (useOwn && ((!slow && !halfRate) || shadowTick % 2 === 0 || justOn)) {
       const t = ctx.debug ? performance.now() : 0;
       B.spine.getWorldPosition(v1);
-      selfShadow.render(root, shadowMeshes, v1, lightDir);
+      // Close up (previews, the head views) the full parts cast; at game-camera distance the
+      // reduced ones do (scale/perf).
+      const lodPass = !preview && camDist2 > RIDER_LOD.near * RIDER_LOD.near;
+      selfShadow.render(root, lodPass ? lodShadowMeshes : shadowMeshes, v1, lightDir, lodPass ? RIDER_LOD_LAYER : 0);
       shadowAt.copy(root.position);
       if (ctx.debug) api.stats.ownPass = performance.now() - t;
     } else if (useOwn) {
@@ -4782,7 +4792,7 @@ export function createRiderMesh(ctx) {
     u.uSunC.value.copy(lightCol);
     u.uSkyC.value.copy(skyCol);
     u.uGndC.value.copy(gndCol);
-    u.uProj.value = useOwn ? 1 : 0;
+    u.uProj.value = useOwn && surfaceSand(st) ? 1 : 0;
     u.uSunVis.value = sunVisibility(dt);
     ground.layout(ctx.world.heightAt, root.position.x, root.position.z, lightDir, useOwn);
     // Contact occlusion: body and each boot's sole (heel to toe), fading with height.
@@ -4794,7 +4804,7 @@ export function createRiderMesh(ctx) {
       v1.set(0, -0.07, 0.06).applyMatrix4(an.matrixWorld);
       v2.set(0, -0.07, -0.17).applyMatrix4(an.matrixWorld);
       const h = Math.min(v1.y - ctx.world.heightAt(v1.x, v1.z), v2.y - ctx.world.heightAt(v2.x, v2.z));
-      const kk = 0.5 * clamp(1 - h / 0.3, 0, 1);
+      const kk = 0.7 * clamp(1 - h / 0.3, 0, 1);
       u.uFootA.value[k].set(v1.x, v1.y, v1.z, kk);
       u.uFootB.value[k].set(v2.x, v2.y, v2.z, 0);
     }
@@ -4986,13 +4996,43 @@ export function createRiderMesh(ctx) {
     [mats.cloak, depthOf(mats.cloak.alphaMap, 0.5)],
     [mats.sashTail, depthOf(mats.sashTail.alphaMap, 0.5)],
   ]);
+  // scale/perf: the own pass beyond close range and the sun's cascades take the reduced
+  // parts plus the parts that have no reduced copy (hair, yoke, cloth, lens), all on
+  // RIDER_LOD_LAYER; the full parts with a reduced copy never cast into the sun.
+  const lodShadowMeshes = [];
+  const sunCasters = [];
+  const lodMeshSet = new Set(riderLod.pairs.map((p) => p.lod));
+  const farMeshSet = new Set(riderLod.pairs.map((p) => p.far));
+  const lodFullSet = new Set(riderLod.pairs.map((p) => p.full));
+  // The sun's cascades must see the coarse casters' layer (world/shadows.js enables it too).
+  ctx.systems?.world?.sky?.sun?.shadow?.camera?.layers.enable(RIDER_CAST_LAYER);
   const collectShadowMeshes = () => {
     const low = (ctx.quality?.preset ?? 'medium') === 'low';
     shadowMeshes.length = 0;
+    lodShadowMeshes.length = 0;
+    sunCasters.length = 0;
     root.traverse((o) => {
-      if (!o.isMesh || o === saddleProxy || o.name === 'caller-eye' || (low && SMALL_PARTS.has(o.name))) return;
+      if (!o.isMesh || o === saddleProxy || o.name === 'caller-eye') return;
       o.userData.depthMat = depthMats.get(o.material);
+      const small = low && SMALL_PARTS.has(o.name.replace(/^caller-(lod|far)-/, 'caller-'));
+      if (lodMeshSet.has(o)) {
+        lodShadowMeshes.push(o);
+        return;
+      }
+      if (farMeshSet.has(o)) {
+        if (!small) sunCasters.push(o);
+        else o.castShadow = false;
+        return;
+      }
+      if (small) return;
       shadowMeshes.push(o);
+      if (lodFullSet.has(o)) {
+        o.castShadow = false;
+        return;
+      }
+      o.layers.enable(RIDER_LOD_LAYER);
+      lodShadowMeshes.push(o);
+      sunCasters.push(o);
     });
   };
   collectShadowMeshes();
@@ -5016,6 +5056,7 @@ export function createRiderMesh(ctx) {
     const name = ctx.quality?.preset ?? 'medium';
     const b = CLOTH_BUDGET[name] ?? CLOTH_BUDGET.medium;
     clothRig.setBudget(b);
+    setBodyTier(name, mats);
     placeCloakPins(b.cloakCols, b.pinRows ?? 1);
     collectShadowMeshes();
     castingSun = null;
@@ -5034,6 +5075,8 @@ export function createRiderMesh(ctx) {
   let clothDebt = 0;
   let clothTick = 0;
   let lodFar = false;
+  /** Squared camera distance at the last update (own-pass level of detail, scale/perf). */
+  let camDist2 = 0;
 
 
   function showSaddleProxy(on) {
@@ -5096,6 +5139,8 @@ export function createRiderMesh(ctx) {
       const t1 = timing ? performance.now() : 0;
       readLight();
       updateEnv();
+      head?.update(dt);
+      updateBodyUniforms(mats.shared, ctx.world, root.position.y);
       // Visibility: the cloth runs whenever the Caller is in view (every other frame past
       // 60 m, so a distant cloak still sways); the own shadow and the small parts only within
       // 25 m (beyond, the sun's shadow map takes him and hair, eyes, cords and lenses are a
@@ -5109,10 +5154,13 @@ export function createRiderMesh(ctx) {
       const near = dist2 < 60 * 60;
       const far = dist2 > 25 * 25 && !preview;
       const seen = near && inView;
+      camDist2 = dist2;
       if (far !== lodFar) {
         lodFar = far;
         for (const k of ['rope', 'lens', 'eye']) if (meshOf[k]) meshOf[k].visible = !far;
+        riderLod.setFar(far);
       }
+      riderLod.sync();
       const t1b = timing ? performance.now() : 0;
       if (seen || preview) {
         clothRig.update(dt + clothDebt, clothSkipped);
@@ -5139,6 +5187,8 @@ export function createRiderMesh(ctx) {
       for (const off of offs) off();
       offQuality();
       clothRig.dispose();
+      riderLod.dispose();
+      head?.dispose();
       for (const mesh of meshes) mesh.geometry.dispose();
       ctx.scene?.remove(ground.mesh);
       ground.dispose();
@@ -5156,6 +5206,223 @@ export function createRiderMesh(ctx) {
   };
 
   api.clothStats = clothRig.stats;
+  /** Reduced-mesh triangle counts (scale/perf). */
+  api.lodStats = riderLod.stats;
   if (ctx.debug) ctx.debug.caller = { preview: (o) => api.setPreview(o), rider: api };
   return api;
+}
+
+// ---------------------------------------------------------------------------------------
+// Level of detail (scale/perf). The Caller is about 113k triangles; the own shadow pass and
+// the sun's cascades (riding, or beyond 25 m) drew all of them again. A clustered copy of the
+// rigid parts, skinned to the same skeleton, stands in for them there and in the far view.
+
+/**
+ * Layer of the fine reduced parts, drawn only by the Caller's own shadow pass (shared with the
+ * Waker's shadow proxy, wormMesh.js, which that pass never sees: it renders the Caller alone).
+ */
+export const RIDER_LOD_LAYER = 7;
+/** Layer of the coarse reduced parts that cast into the sun's cascades (world/shadows.js). */
+export const RIDER_CAST_LAYER = 6;
+
+/**
+ * Cluster size and inward shrink of the reduced mesh, metres. The shrink keeps the reduced
+ * surface just inside the full one, so as a self-shadow caster it never shadows the surface
+ * it stands for (the own shadow's receiver bias is about 8 mm).
+ */
+export const RIDER_LOD = { cell: 0.011, shrink: 0.004, near: 3.2, farCell: 0.03, farCellSkin: 0.018, farShrink: 0.008 };
+
+/** Parts that get a reduced copy (hair cards, the eye, the lens and the yoke stay as they are). */
+export const RIDER_LOD_KEYS = ['skin', 'cloth', 'cowl', 'hood', 'sash', 'leather', 'brass', 'bone', 'rope'];
+
+/**
+ * Vertex-clustering simplification of an indexed geometry (pure, tested). Vertices are
+ * grouped by `cell`-sized boxes, by the dominant axis of their normal (so the two faces of a
+ * thin shell never merge) and by the bone that weighs most on them (so parts that move apart
+ * never merge); each group becomes one vertex at the group's mean position and mean normal,
+ * with every other attribute (uv, colour, skin weights, baked AO) taken from the member
+ * furthest out along that normal. Collapsed and repeated triangles are dropped.
+ * @param {THREE.BufferGeometry} geo
+ * @param {number} cell metres
+ * @param {number} [shrink] metres moved against the normal
+ * @returns {THREE.BufferGeometry}
+ */
+export function clusterGeometry(geo, cell, shrink = 0) {
+  const pos = geo.attributes.position;
+  const nor = geo.attributes.normal;
+  const n = pos.count;
+  const map = new Int32Array(n);
+  /** @type {Map<number, number>} */
+  const groupOf = new Map();
+  const sum = [];
+  const inv = 1 / cell;
+  const si = geo.attributes.skinIndex;
+  const sw = geo.attributes.skinWeight;
+  for (let i = 0; i < n; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const nx = nor ? nor.getX(i) : 0;
+    const ny = nor ? nor.getY(i) : 1;
+    const nz = nor ? nor.getZ(i) : 0;
+    const ax = Math.abs(nx);
+    const ay = Math.abs(ny);
+    const az = Math.abs(nz);
+    const dir = ax >= ay && ax >= az ? (nx > 0 ? 0 : 1) : ay >= az ? (ny > 0 ? 2 : 3) : nz > 0 ? 4 : 5;
+    // The bone that moves the vertex most: a sleeve never merges with the hip it rests on.
+    let bone = 0;
+    if (si && sw) {
+      let w = -1;
+      for (let k = 0; k < si.itemSize; k++) {
+        const wk = sw.array[i * sw.itemSize + k];
+        if (wk > w) {
+          w = wk;
+          bone = si.array[i * si.itemSize + k] & 255;
+        }
+      }
+    }
+    const key = (((Math.floor(x * inv) + 1024) * 2048 + (Math.floor(y * inv) + 1024)) * 2048 * 8 + (Math.floor(z * inv) + 1024) * 8 + dir) * 256 + bone;
+    let g = groupOf.get(key);
+    if (g === undefined) {
+      g = sum.length / 7;
+      groupOf.set(key, g);
+      sum.push(0, 0, 0, 0, 0, 0, 0);
+    }
+    map[i] = g;
+    const o = g * 7;
+    sum[o] += x;
+    sum[o + 1] += y;
+    sum[o + 2] += z;
+    sum[o + 3] += nx;
+    sum[o + 4] += ny;
+    sum[o + 5] += nz;
+    sum[o + 6]++;
+  }
+  const groups = sum.length / 7;
+  const rep = new Int32Array(groups).fill(-1);
+  const best = new Float64Array(groups).fill(Infinity);
+  for (let i = 0; i < n; i++) {
+    const g = map[i];
+    const o = g * 7;
+    // The member furthest out along the group's mean normal: the one that is seen (a mouth
+    // lining or an eye socket inside the same cell never lends its colour to the face).
+    const d = -(pos.getX(i) * sum[o + 3] + pos.getY(i) * sum[o + 4] + pos.getZ(i) * sum[o + 5]);
+    if (d < best[g]) {
+      best[g] = d;
+      rep[g] = i;
+    }
+  }
+  const out = new THREE.BufferGeometry();
+  for (const [name, attr] of Object.entries(geo.attributes)) {
+    const size = attr.itemSize;
+    const src = attr.array;
+    const dst = new /** @type {any} */ (src.constructor)(groups * size);
+    for (let g = 0; g < groups; g++) for (let k = 0; k < size; k++) dst[g * size + k] = src[rep[g] * size + k];
+    if (name === 'position' || name === 'normal') {
+      const off = name === 'position' ? 0 : 3;
+      for (let g = 0; g < groups; g++) {
+        const o = g * 7;
+        const c = sum[o + 6];
+        let a = sum[o + off] / c;
+        let b = sum[o + off + 1] / c;
+        let e = sum[o + off + 2] / c;
+        if (off === 3) {
+          const l = Math.hypot(a, b, e) || 1;
+          a /= l;
+          b /= l;
+          e /= l;
+        }
+        dst[g * 3] = a;
+        dst[g * 3 + 1] = b;
+        dst[g * 3 + 2] = e;
+      }
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(dst, size, attr.normalized));
+  }
+  if (shrink && nor) {
+    const p = out.attributes.position.array;
+    const q = out.attributes.normal.array;
+    for (let i = 0; i < p.length; i++) p[i] -= q[i] * shrink;
+  }
+  const src = geo.index ? geo.index.array : Array.from({ length: n }, (_, i) => i);
+  const idx = [];
+  const seen = new Set();
+  for (let t = 0; t < src.length; t += 3) {
+    const a = map[src[t]];
+    const b = map[src[t + 1]];
+    const c = map[src[t + 2]];
+    if (a === b || b === c || a === c) continue;
+    const lo = Math.min(a, b, c);
+    const hi = Math.max(a, b, c);
+    const k = (lo * groups + (a + b + c - lo - hi)) * groups + hi;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    idx.push(a, b, c);
+  }
+  out.setIndex(groups > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
+  return out;
+}
+
+/**
+ * Build the reduced copies of the rigid parts (same materials, same skeleton), two per part:
+ * - fine (`lod`, cell 1.1 cm, on RIDER_LOD_LAYER): the own shadow pass at game-camera range;
+ * - coarse (`far`, cell 3 cm, 1.8 cm for the skin so hands keep their fingers, on
+ *   RIDER_CAST_LAYER): the sun's cascades, and the view itself beyond 25 m (`setFar(true)` puts it on layer 0 and takes the full part off it).
+ * @param {Record<string, THREE.SkinnedMesh>} meshOf
+ * @param {THREE.Object3D} parent
+ * @param {THREE.Skeleton} skeleton
+ */
+function createRiderLod(meshOf, parent, skeleton) {
+  /** @type {Array<{ key: string, full: THREE.SkinnedMesh, lod: THREE.SkinnedMesh, far: THREE.SkinnedMesh }>} */
+  const pairs = [];
+  const stats = { fullTris: 0, tris: 0, farTris: 0 };
+  const make = (full, g, name, mask) => {
+    const m = new THREE.SkinnedMesh(g, full.material);
+    m.name = name;
+    m.castShadow = false;
+    m.receiveShadow = true;
+    m.frustumCulled = false;
+    m.layers.mask = mask;
+    m.bind(skeleton, full.bindMatrix);
+    parent.add(m);
+    return m;
+  };
+  for (const key of RIDER_LOD_KEYS) {
+    const full = meshOf[key];
+    if (!full) continue;
+    const lod = make(full, clusterGeometry(full.geometry, RIDER_LOD.cell, RIDER_LOD.shrink), `caller-lod-${key}`, 1 << RIDER_LOD_LAYER);
+    const far = make(full, clusterGeometry(full.geometry, key === 'skin' ? RIDER_LOD.farCellSkin : RIDER_LOD.farCell, RIDER_LOD.farShrink), `caller-far-${key}`, 1 << RIDER_CAST_LAYER);
+    pairs.push({ key, full, lod, far });
+    stats.fullTris += full.geometry.index.count / 3;
+    stats.tris += lod.geometry.index.count / 3;
+    stats.farTris += far.geometry.index.count / 3;
+  }
+  let isFar = false;
+  return {
+    pairs,
+    stats,
+    get far() {
+      return isFar;
+    },
+    /** Far view: the coarse parts are drawn instead of the full ones. */
+    setFar(on) {
+      isFar = on;
+      for (const p of pairs) {
+        p.full.layers.mask = on ? 0 : 1;
+        p.far.layers.mask = on ? 1 | (1 << RIDER_CAST_LAYER) : 1 << RIDER_CAST_LAYER;
+      }
+    },
+    /** The reduced parts follow the wear state (hood, cowl) of the parts they stand for. */
+    sync() {
+      for (const p of pairs) p.lod.visible = p.far.visible = p.full.visible;
+    },
+    dispose() {
+      for (const p of pairs) {
+        for (const m of [p.lod, p.far]) {
+          parent.remove(m);
+          m.geometry.dispose();
+        }
+      }
+    },
+  };
 }

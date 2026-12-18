@@ -1,208 +1,81 @@
 import { describe, it, expect } from 'vitest';
-import {
-  restRadius,
-  spineHeight,
-  buildPlateGeometry,
-  plateLayout,
-  sailLayout,
-  membraneLayout,
-  buildBoneGeometry,
-  buildPetalGeometry,
-  buildCoreGeometry,
-  buildSpineGeometry,
-  buildMembraneGeometry,
-  PLATE_GRID,
-  PLATE_RINGS,
-  MEMBRANE_GRID,
-  CORE_END,
-} from '../src/worm/wormMesh.js';
+import * as wormMesh from '../src/worm/wormMesh.js';
+import { restRadius, ringLayout, ringLength, buildBodyGeometry, buildLipGeometry, LIP_GRID, RING, RADIAL } from '../src/worm/wormMesh.js';
+import { WORM, BODY } from '../src/worm/wormSim.js';
 
-const tris = (g) => (g.getIndex() ? g.getIndex().count : g.getAttribute('position').count) / 3;
+// The Waker is a great ringed worm (docs/specs/waker-worm-design.md): a ringed tube with a
+// four-lipped mouth. The plates, sails, spines, membranes, beak petals and bone crest of the
+// earlier design are gone; these tests cover the ringed body and the lips that replaced them.
 
 function finite(arr) {
   for (let i = 0; i < arr.length; i++) if (!Number.isFinite(arr[i])) return false;
   return true;
 }
 
-describe('waker radius and sails', () => {
+function allFinite(g) {
+  for (const name of Object.keys(g.attributes)) if (!finite(g.getAttribute(name).array)) return name;
+  return null;
+}
+
+describe('waker radius', () => {
   it('matches the spec radius profile', () => {
-    expect(restRadius(50)).toBeCloseTo(6.0, 6);
-    expect(restRadius(160)).toBeCloseTo(1.2, 6);
-    expect(restRadius(0)).toBeCloseTo(3.2, 6);
-    for (let s = 30; s < 160; s += 0.5) expect(restRadius(s + 0.5)).toBeLessThanOrEqual(restRadius(s) + 1e-9);
-  });
-
-  it('peaks the sail at s = 44', () => {
-    expect(spineHeight(44)).toBeCloseTo(9.5, 6);
-    expect(spineHeight(120.9)).toBeGreaterThan(1.2);
-    expect(spineHeight(120.9)).toBeLessThan(1.6);
+    expect(restRadius(150)).toBeCloseTo(WORM.R_TRUNK, 6);
+    expect(restRadius(WORM.LENGTH)).toBeCloseTo(WORM.R_TAIL, 6);
+    expect(restRadius(0)).toBeCloseTo(BODY.R_TIP, 6);
+    for (let s = BODY.NECK_S; s < WORM.LENGTH; s += 0.5) expect(restRadius(s + 0.5)).toBeLessThanOrEqual(restRadius(s) + 1e-9);
   });
 });
 
-describe('plates', () => {
-  it('has the per-quality triangle counts of spec 2.4', () => {
-    expect(tris(buildPlateGeometry('low'))).toBe(32);
-    expect(tris(buildPlateGeometry('medium'))).toBe(100);
-    expect(tris(buildPlateGeometry('high'))).toBe(184);
-    expect(tris(buildPlateGeometry('ultra'))).toBe(320);
+describe('rings', () => {
+  const R = ringLayout();
+
+  it('lays about 110 to 130 rings from the lip root to the tail', () => {
+    expect(R.count).toBeGreaterThan(95);
+    expect(R.count).toBeLessThan(140);
+    for (let i = 1; i < R.count; i++) expect(R.grooves[i].s).toBeGreaterThan(R.grooves[i - 1].s);
   });
 
-  it('builds 784 staggered, shingled, overlapping instances with no NaN', () => {
-    const L = plateLayout();
-    expect(L.count).toBe(PLATE_RINGS.rings * PLATE_RINGS.perRing);
-    expect(L.count).toBe(784);
-    expect(finite(L.aRing) && finite(L.aTheta) && finite(L.aDim) && finite(L.aVar)).toBe(true);
-    // Odd rings are rotated by pi/14 (within the +-2 deg jitter).
-    const P = PLATE_RINGS.perRing;
-    const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-    const d = Math.abs(wrap(L.aTheta[P + 1] - L.aTheta[1]));
-    expect(Math.abs(d - Math.PI / P)).toBeLessThan((4 * Math.PI) / 180 + 1e-6);
-    for (let i = 0; i < L.count; i++) {
-      // Lengthwise overlap: longer than the ring spacing by a quarter or more.
-      expect(L.aDim[i * 4]).toBeGreaterThan(L.spacing * 1.2);
-      // Lateral overlap: at least 25% wider than the pitch.
-      expect(L.aDim[i * 4 + 1]).toBeGreaterThan(((2 * Math.PI) / P) * 1.25);
+  it('keeps trunk rings 3 to 4.5 m long and grooves 0.5 to 0.9 m deep', () => {
+    let trunk = 0;
+    for (let i = 0; i < R.count - 1; i++) {
+      const g = R.grooves[i];
+      if (g.s < 40 || g.s > WORM.LENGTH - 60) continue;
+      trunk++;
+      const L = ringLength(R, i);
+      expect(L).toBeGreaterThanOrEqual(RING.MIN - 1e-9);
+      expect(L).toBeLessThanOrEqual(RING.MAX + 1e-9);
+      expect(g.d).toBeGreaterThanOrEqual(RING.DEPTH[0] - 1e-9);
+      expect(g.d).toBeLessThanOrEqual(RING.DEPTH[1] + 1e-9);
     }
-    // Alternate plates in a ring ride on the upper shingle layer.
-    expect(L.aDim[1 * 4 + 3]).toBeGreaterThan(L.aDim[2 * 4 + 3] + 0.3);
+    expect(trunk).toBeGreaterThan(60);
   });
 
-  it('stands dorsal plates taller than belly plates', () => {
-    const L = plateLayout();
-    let back = 0;
-    let belly = 0;
-    let nb = 0;
-    let nl = 0;
-    for (let i = 0; i < L.count; i++) {
-      const a = Math.abs(L.aTheta[i]);
-      if (L.aRing[i] < 30 || L.aRing[i] > 80) continue;
-      if (a < 0.3) {
-        back += L.aDim[i * 4 + 2];
-        nb++;
-      } else if (a > 2.8) {
-        belly += L.aDim[i * 4 + 2];
-        nl++;
-      }
-    }
-    expect(back / nb).toBeGreaterThan(0.45);
-    expect(belly / nl).toBeLessThan(0.3);
-  });
-
-  it('keeps every preset in the grid table', () => {
-    for (const p of Object.keys(PLATE_GRID)) {
-      const g = buildPlateGeometry(/** @type {any} */ (p));
-      expect(finite(g.getAttribute('position').array)).toBe(true);
-      expect(finite(g.getAttribute('normal').array)).toBe(true);
-    }
-  });
-});
-
-describe('sails and membranes', () => {
-  it('has 58 spines, none over the saddle, and 54 membrane panels', () => {
-    const spines = sailLayout();
-    expect(spines.length).toBe(58);
-    for (const sp of spines) {
-      expect(sp.s >= 25.5 && sp.s <= 32.5).toBe(false);
-      expect(sp.s).toBeGreaterThanOrEqual(14.2 - 1e-6);
-      expect(sp.s).toBeLessThanOrEqual(120.9 + 1e-3);
-    }
-    const panels = membraneLayout(spines);
-    expect(panels.length).toBe(54);
-    const spineGeo = buildSpineGeometry(spines);
-    expect(spineGeo.instanceCount).toBe(58);
-    const mem = buildMembraneGeometry(panels, spineGeo.getAttribute('aSpine').array, spines);
-    expect(mem.getAttribute('position').count).toBe(54 * 72);
-    const [na, nb] = MEMBRANE_GRID.medium;
-    expect(buildMembraneGeometry(panels, spineGeo.getAttribute('aSpine').array, spines, na, nb).getAttribute('position').count).toBe(54 * na * nb);
-    expect(finite(mem.getAttribute('aMemH').array)).toBe(true);
-  });
-});
-
-describe('rigid parts', () => {
-  for (const [name, build] of [
-    ['bone', () => buildBoneGeometry('high')],
-    ['head', () => buildPetalGeometry('high')],
-    ['core', () => buildCoreGeometry()],
-  ]) {
-    it(`${name}: finite, unit normals and tangents`, () => {
-      const g = build();
+  it('builds finite body chunks with near-unit normals at every tier', () => {
+    for (const tier of ['near', 'mid', 'far']) {
+      const g = buildBodyGeometry(R, 20, 28, tier, RADIAL[tier].medium);
+      expect(allFinite(g)).toBe(null);
       const n = g.getAttribute('normal').array;
-      expect(finite(g.getAttribute('position').array)).toBe(true);
-      expect(finite(n)).toBe(true);
-      for (let i = 0; i < n.length; i += 3) {
-        const l = Math.hypot(n[i], n[i + 1], n[i + 2]);
-        if (name !== 'core') expect(Math.abs(l - 1)).toBeLessThan(1e-3);
-      }
-      const t = g.getAttribute('aTan');
-      if (t) {
-        expect(finite(t.array)).toBe(true);
-        for (let i = 0; i < t.count; i++) {
-          expect(Math.hypot(t.array[i * 4], t.array[i * 4 + 1], t.array[i * 4 + 2])).toBeGreaterThan(0.99);
-        }
-      }
-    });
-  }
-
-  it('builds four petals on the diagonals with two hinge groups', () => {
-    const g = buildPetalGeometry('medium');
-    const h = g.getAttribute('aHinge').array;
-    const ids = new Set();
-    for (let i = 3; i < h.length; i += 4) ids.add(h[i]);
-    expect([...ids].sort()).toEqual([0, 1, 2, 3]);
-    // Hinge pivots sit on the diagonals (|x| ~ |y| in the ellipse).
-    for (let i = 0; i < h.length; i += 4) {
-      if (h[i + 3] < 0) continue;
-      expect(Math.abs(Math.abs(h[i] / 1.06) - Math.abs(h[i + 1] / 0.94))).toBeLessThan(1e-3);
+      expect(n.length).toBeGreaterThan(0);
+      // Normals are in the local (around, radial, along) frame and renormalised in the shader.
+      for (let i = 0; i < n.length; i += 3) expect(Math.abs(Math.hypot(n[i], n[i + 1], n[i + 2]) - 1)).toBeLessThan(0.05);
     }
-  });
-
-  it('stays within the main-pass triangle budget per preset', () => {
-    const spines = sailLayout();
-    const panels = membraneLayout(spines);
-    const spineGeo = buildSpineGeometry(spines);
-    const others = (p) =>
-      tris(buildBoneGeometry(p)) + tris(buildPetalGeometry(p)) + tris(buildCoreGeometry()) +
-      tris(spineGeo) * 58 + tris(buildMembraneGeometry(panels, spineGeo.getAttribute('aSpine').array, spines, ...MEMBRANE_GRID[p]));
-    const total = (p) => tris(buildPlateGeometry(p)) * plateLayout().count + others(p);
-    expect(total('low')).toBeLessThan(45000);
-    expect(total('medium')).toBeLessThan(105000);
-    expect(total('high')).toBeLessThan(185000);
-    expect(total('ultra')).toBeLessThan(305000);
   });
 });
 
-describe('review fixes', () => {
-  it('ends the core in a dark cone inside the tail collar (no emissive tail disc)', () => {
-    const g = buildCoreGeometry();
-    const pos = g.getAttribute('position').array;
-    const em = g.getAttribute('aEmit').array;
-    for (let i = 0; i < pos.length / 3; i++) {
-      if (pos[i * 3 + 2] > CORE_END + 0.01) expect(em[i * 2]).toBe(0);
-      expect(pos[i * 3 + 2]).toBeLessThan(157.1);
+describe('mouth', () => {
+  it('builds the four lips at every preset with finite attributes', () => {
+    for (const p of Object.keys(LIP_GRID)) {
+      const g = buildLipGeometry(/** @type {any} */ (p));
+      expect(g.getAttribute('position').count).toBeGreaterThan(0);
+      expect(allFinite(g)).toBe(null);
     }
   });
+});
 
-  it('shapes the throat four-cusped, not circular', () => {
-    const g = buildCoreGeometry();
-    const pos = g.getAttribute('position').array;
-    const em = g.getAttribute('aEmit').array;
-    let lo = Infinity;
-    let hi = 0;
-    for (let i = 0; i < pos.length / 3; i++) {
-      // Rim ring of the throat: depth fraction 0, radius factor near 1.
-      if (em[i * 2 + 1] === 0 && em[i * 2] === 0 && pos[i * 3 + 2] < 9 && pos[i * 3 + 1] > 0.5) {
-        lo = Math.min(lo, pos[i * 3 + 1]);
-        hi = Math.max(hi, pos[i * 3 + 1]);
-      }
+describe('design guard', () => {
+  it('has no plates, sails, spines, membranes or beak petals left', () => {
+    for (const gone of ['buildPlateGeometry', 'plateLayout', 'sailLayout', 'membraneLayout', 'buildSpineGeometry', 'buildMembraneGeometry', 'buildPetalGeometry', 'buildBoneGeometry']) {
+      expect(gone in wormMesh).toBe(false);
     }
-    expect(hi / lo).toBeGreaterThan(1.4);
-  });
-
-  it('builds recessed, glowing sense sockets in the bone set', () => {
-    const g = buildBoneGeometry('high');
-    const em = g.getAttribute('aEmit').array;
-    let glowing = 0;
-    for (let i = 0; i < em.length; i += 2) if (em[i] > 0.8) glowing++;
-    expect(glowing).toBeGreaterThan(20);
   });
 });

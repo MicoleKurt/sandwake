@@ -110,40 +110,295 @@ export const QUALITY_PRESETS = {
 
 export const QUALITY_NAMES = ['low', 'medium', 'high', 'ultra', 'auto'];
 
-const AUTO_START = 'medium';
-const AUTO_WARMUP = 2;
-const AUTO_WINDOW = 3;
+/**
+ * Live frame timing, written by core/engine.js around the animation loop and read by Auto
+ * and tools/perf.mjs. Plain data so tests and tools can import it without a renderer.
+ */
+export const frameTiming = {
+  /** Wall time between the starts of the last two frames, ms. */
+  intervalMs: 0,
+  /** CPU time of the last loop body (all systems, draw-call submission), ms. */
+  cpuMs: 0,
+  /** GPU time of the most recent frame whose timer query has resolved, ms. */
+  gpuMs: 0,
+  /** Count of GPU results so far (a consumer can tell a new sample from an old one). */
+  gpuSeq: 0,
+  /** True when EXT_disjoint_timer_query_webgl2 is available. */
+  gpuTimer: false,
+  /** Set false to stop issuing timer queries. */
+  measureGpu: true,
+  /** Frames drawn so far. */
+  frame: 0,
+  /** Unmasked renderer string when available ('' otherwise). */
+  gpuName: '',
+  /**
+   * Recorder for tools/perf.mjs: while set, the engine appends every frame's interval and CPU
+   * time and every GPU result. (Polling from a second rAF loop starves the browser task that
+   * delivers timer-query results, so the tool records here and waits on a plain timer.)
+   * @type {null | { iv: number[], cpu: number[], gpu: number[] }}
+   */
+  rec: null,
+};
+
+
+// ---------------------------------------------------------------------------------------
+// Auto (scale/perf)
 
 /**
- * Create `ctx.quality` and its controller. Call `update(dt)` every frame (Auto measures
- * the average frame time in 3 s windows: steps up from Medium while holding 60 fps, steps
- * down when slow, then settles).
+ * The rungs Auto climbs, slowest machine first: a preset and the render scale it runs at.
+ * Render-scale rungs are cheap to switch (a resize); preset rungs rebuild materials, so Auto
+ * crosses them rarely. `cost` is the expected frame cost relative to the rung below (used to
+ * predict headroom before stepping up; measured with tools/perf.mjs, docs/notes/scale-perf.md).
+ */
+export const AUTO_LADDER = [
+  { preset: 'low', scale: 0.6, cost: 1 },
+  { preset: 'low', scale: 0.67, cost: 1.2 },
+  { preset: 'low', scale: 0.75, cost: 1.2 },
+  { preset: 'low', scale: 0.85, cost: 1.25 },
+  { preset: 'medium', scale: 0.85, cost: 1.45 },
+  { preset: 'medium', scale: 1, cost: 1.3 },
+  { preset: 'high', scale: 1, cost: 1.8 },
+  { preset: 'ultra', scale: 1, cost: 1.3 },
+];
+
+/** Auto tuning constants (seconds and milliseconds). */
+export const AUTO = {
+  /** Frame time Auto aims for on Low rungs (40 fps) and on Medium and above (55 fps). */
+  targetLowMs: 25,
+  targetMs: 1000 / 55,
+  /** Step down when the rolling median is this much over the rung's target. */
+  downBand: 1.15,
+  /** Step up only when the predicted cost one rung up is under this share of its target. */
+  upBand: 0.85,
+  /** Rolling window for the median, seconds. */
+  window: 3,
+  /** Minimum samples in the window before any decision. */
+  minSamples: 24,
+  /** Wait after a scale change / a preset change / a disturbance before measuring again. */
+  holdScale: 1.5,
+  holdPreset: 4,
+  holdDisturb: 1.5,
+  /** First decision after this many seconds of clean samples (the "first seconds of play"). */
+  firstLook: 2,
+  /** Seconds of steady headroom needed before stepping up. */
+  upHold: 6,
+  /** A rung Auto had to leave is not retried for this long (doubles each time, capped). */
+  backoff: 45,
+  backoffMax: 600,
+  /** A frame interval above this (tab switch, load hitch, breakpoint) is a disturbance. */
+  hitchMs: 250,
+  /** Intervals within this factor of the display's own refresh are "pinned at vsync". */
+  vsyncSlack: 1.1,
+};
+
+/**
+ * Guess the starting rung from the GPU name: integrated and software GPUs start on Low.
+ * @param {string} gpuName
+ */
+export function autoStartRung(gpuName) {
+  const g = String(gpuName || '').toLowerCase();
+  if (/swiftshader|llvmpipe|software|basic render/.test(g)) return 0;
+  if (/intel|uhd|iris|mali|adreno|powervr|apple gpu|vega \d+ graphics|radeon\(tm\) graphics/.test(g)) return 2;
+  return 5;
+}
+
+const median = (a) => {
+  if (!a.length) return 0;
+  const s = [...a].sort((x, y) => x - y);
+  return s[s.length >> 1];
+};
+
+/**
+ * Pure Auto controller: feed it every frame, it answers with the rung to run.
+ * Down-steps are quick (one window over target); up-steps need sustained headroom, a
+ * predicted cost under the next rung's target and no recent failure there (hysteresis).
+ * @param {{ start?: number, ladder?: typeof AUTO_LADDER, cfg?: Partial<typeof AUTO> }} [opts]
+ */
+export function createAutoTuner(opts = {}) {
+  const ladder = opts.ladder ?? AUTO_LADDER;
+  const cfg = { ...AUTO, ...(opts.cfg || {}) };
+  let rung = Math.max(0, Math.min(ladder.length - 1, opts.start ?? autoStartRung('')));
+  let clock = 0;
+  let hold = cfg.holdPreset;
+  let measuredFor = 0;
+  let headroomFor = 0;
+  let looked = false;
+  /** @type {{t: number, iv: number, cost: number}[]} */
+  const samples = [];
+  /** Earliest time each rung may be tried again, and its current backoff. */
+  const blockedUntil = new Array(ladder.length).fill(0);
+  const backoff = new Array(ladder.length).fill(cfg.backoff);
+  let vsyncMs = Infinity;
+  const target = (i) => (ladder[i].preset === 'low' ? cfg.targetLowMs : cfg.targetMs);
+  const info = { state: 'warmup', rung, medMs: 0, costMs: 0, vsyncMs: 0 };
+
+  function move(next, why) {
+    const prev = rung;
+    rung = next;
+    hold = ladder[next].preset !== ladder[prev].preset ? cfg.holdPreset : cfg.holdScale;
+    samples.length = 0;
+    measuredFor = 0;
+    headroomFor = 0;
+    info.rung = rung;
+    info.state = why;
+    return { rung, prev, why };
+  }
+
+  return {
+    info,
+    get rung() {
+      return rung;
+    },
+    /** Something other than the GPU disturbed timing (pause, map, teleport, load): wait. */
+    disturb(seconds = cfg.holdDisturb) {
+      hold = Math.max(hold, seconds);
+      samples.length = 0;
+      measuredFor = 0;
+      headroomFor = 0;
+    },
+    /**
+     * @param {number} intervalMs wall time since the previous frame
+     * @param {number|null} [costMs] GPU/CPU cost of the frame when known (timer query)
+     * @returns {null | { rung: number, prev: number, why: string }}
+     */
+    sample(intervalMs, costMs = null) {
+      const dt = Math.min(intervalMs, cfg.hitchMs) / 1000;
+      clock += dt;
+      if (!(intervalMs > 0)) return null;
+      if (intervalMs > cfg.hitchMs) {
+        this.disturb();
+        info.state = 'disturbed';
+        return null;
+      }
+      if (intervalMs > 4) vsyncMs = Math.min(vsyncMs, intervalMs);
+      if (hold > 0) {
+        hold -= dt;
+        info.state = 'hold';
+        return null;
+      }
+      samples.push({ t: clock, iv: intervalMs, cost: costMs ?? -1 });
+      while (samples.length && samples[0].t < clock - cfg.window) samples.shift();
+      measuredFor += dt;
+      if (samples.length < cfg.minSamples || measuredFor < (looked ? 1 : cfg.firstLook)) {
+        info.state = 'measuring';
+        return null;
+      }
+      looked = true;
+      const med = median(samples.map((s) => s.iv));
+      const costs = samples.filter((s) => s.cost >= 0).map((s) => s.cost);
+      // Cost: what the frame really takes. With a timer it is the GPU/CPU time (it can read
+      // 6 ms while vsync holds the interval at 16.7); without one, the interval itself.
+      const cost = costs.length >= samples.length * 0.5 ? Math.max(median(costs), 0) : med;
+      const pinned = med <= vsyncMs * cfg.vsyncSlack;
+      info.medMs = med;
+      info.costMs = cost;
+      info.vsyncMs = Number.isFinite(vsyncMs) ? vsyncMs : 0;
+      info.state = 'steady';
+      // Too slow: the player sees the interval, so that decides (a missed vsync counts), as
+      // long as the measured cost agrees (an interval stretched by something else is not a
+      // reason to lower the picture).
+      const over = target(rung) * cfg.downBand;
+      const slow = med > over && (!costs.length || cost > over * 0.8);
+      if (rung > 0 && slow) {
+        const failed = rung;
+        backoff[failed] = Math.min(cfg.backoffMax, blockedUntil[failed] > 0 ? backoff[failed] * 2 : cfg.backoff);
+        blockedUntil[failed] = clock + backoff[failed];
+        return move(rung - 1, 'down');
+      }
+      if (rung >= ladder.length - 1 || clock < blockedUntil[rung + 1]) {
+        headroomFor = 0;
+        return null;
+      }
+      // Headroom: predicted cost one rung up under its target. Pinned at vsync with no timer,
+      // the true cost is unknown: probe (the backoff above stops a failed probe repeating).
+      const known = costs.length || !pinned;
+      const predicted = cost * ladder[rung + 1].cost;
+      const room = known ? predicted < target(rung + 1) * cfg.upBand : true;
+      headroomFor = room ? headroomFor + dt : 0;
+      if (headroomFor >= cfg.upHold) return move(rung + 1, 'up');
+      return null;
+    },
+  };
+}
+
+const AUTO_STORE = 'sandwake.auto.v1';
+
+function loadAutoMemory() {
+  try {
+    const raw = globalThis.localStorage?.getItem(AUTO_STORE);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveAutoMemory(rung, gpu) {
+  try {
+    globalThis.localStorage?.setItem(AUTO_STORE, JSON.stringify({ rung, gpu }));
+  } catch {
+    // Private mode: Auto starts from its guess next time.
+  }
+}
+
+/** Short player-facing name of a rung, for the toast and the settings readout. */
+export function rungLabel(r) {
+  const name = r.preset[0].toUpperCase() + r.preset.slice(1);
+  return r.scale < 1 ? `${name}, ${Math.round(r.scale * 100)}% resolution` : name;
+}
+
+/**
+ * Create `ctx.quality` and its controller. Call `update(dt)` every frame with the raw
+ * (unclamped) frame time. On Auto the controller measures from the first seconds of play
+ * and keeps a rolling median afterwards, moving one rung of `AUTO_LADDER` at a time
+ * (render scale first, presets rarely); see `createAutoTuner`.
+ * Events: `quality:change` (preset rebuilt), `quality:scale` (render scale only), and a
+ * `ui:toast` when Auto changes something during play.
  * @param {{ settings: import('./settings.js').Settings, events: import('./events.js').EventBus }} deps
  */
 export function createQuality({ settings, events }) {
-  /** @type {QualityValues} */
+  /** @type {QualityValues & { autoInfo?: any }} */
   const values = /** @type {any} */ ({ preset: 'medium', name: 'medium', auto: false });
-  let autoState = 'off'; // 'off' | 'measuring' | 'done'
-  let timer = 0;
-  let frames = 0;
-  let total = 0;
-  let triedUp = false;
+  /** @type {ReturnType<typeof createAutoTuner> | null} */
+  let tuner = null;
+  let playing = false;
+  let paused = false;
+  let mapOpen = false;
 
-  function apply(name, auto) {
+  function apply(name, auto, scale) {
     Object.assign(values, QUALITY_PRESETS[name], { preset: name, name, auto });
+    if (scale !== undefined) values.renderScale = scale;
     events.emit('quality:change', values);
   }
 
+  function applyRung(r, announce) {
+    const rung = AUTO_LADDER[r];
+    if (rung.preset !== values.preset || !values.auto) apply(rung.preset, true, rung.scale);
+    else if (rung.scale !== values.renderScale) {
+      values.renderScale = rung.scale;
+      events.emit('quality:scale', values);
+    }
+    if (announce && playing) events.emit('ui:toast', { text: `Graphics adjusted: ${rungLabel(rung)}` });
+    if (typeof console !== 'undefined' && globalThis.location?.search?.includes('debug=1')) console.log(`[quality] auto: ${rungLabel(rung)}`);
+  }
+
+  /** True while Auto's start rung is a guess made before the GPU was known. */
+  let guessPending = false;
+  function startAuto() {
+    const mem = loadAutoMemory();
+    const gpu = frameTiming.gpuName;
+    const known = mem && Number.isInteger(mem.rung) && mem.rung >= 0 && mem.rung < AUTO_LADDER.length && (!gpu || mem.gpu === gpu);
+    guessPending = !known && !gpu;
+    const start = known ? mem.rung : autoStartRung(gpu);
+    tuner = createAutoTuner({ start });
+    values.autoInfo = tuner.info;
+    applyRung(tuner.rung, false);
+  }
+
   function fromSetting(name) {
-    if (name === 'auto' || !QUALITY_PRESETS[name]) {
-      autoState = 'measuring';
-      timer = -AUTO_WARMUP;
-      frames = 0;
-      total = 0;
-      triedUp = false;
-      apply(AUTO_START, true);
-    } else {
-      autoState = 'off';
+    if (name === 'auto' || !QUALITY_PRESETS[name]) startAuto();
+    else {
+      tuner = null;
+      delete values.autoInfo;
       apply(name, false);
     }
   }
@@ -156,47 +411,68 @@ export function createQuality({ settings, events }) {
   } else {
     fromSetting(settings.get('quality'));
   }
-  const off = settings.on('quality', (v) => fromSetting(v));
+  const offs = [
+    settings.on('quality', (v) => fromSetting(v)),
+    events.on('game:start', () => {
+      playing = true;
+      tuner?.disturb(3);
+    }),
+    events.on('game:pause', () => (paused = true)),
+    events.on('game:resume', () => {
+      paused = false;
+      tuner?.disturb(1.5);
+    }),
+    events.on('map:open', () => (mapOpen = true)),
+    events.on('map:close', () => {
+      mapOpen = false;
+      tuner?.disturb(1.5);
+    }),
+    events.on('player:teleport', () => tuner?.disturb(3)),
+    // core/engine.js names the GPU right after this controller is created and before any
+    // system is built: a first guess made without it is replaced at no rebuild cost.
+    events.on('render:gpu', (name) => {
+      if (!tuner || !guessPending) return;
+      guessPending = false;
+      const mem = loadAutoMemory();
+      const start = mem && mem.gpu === name && Number.isInteger(mem.rung) && mem.rung < AUTO_LADDER.length ? mem.rung : autoStartRung(name);
+      if (start === tuner.rung) return;
+      tuner = createAutoTuner({ start });
+      values.autoInfo = tuner.info;
+      applyRung(start, false);
+    }),
+  ];
+  const onVis = () => tuner?.disturb(2);
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVis);
 
+  let gpuSeq = -1;
   return {
     values,
+    /** The live Auto tuner (null on a manual preset). */
+    get tuner() {
+      return tuner;
+    },
     /** @param {number} dt raw (unclamped) frame time, seconds */
     update(dt) {
-      if (autoState !== 'measuring') return;
-      // A long frame (background tab, load hitch) is not a performance sample: restart
-      // the window with a fresh warm-up instead of judging the GPU by it.
-      if (dt > 0.1) {
-        timer = -AUTO_WARMUP;
-        frames = 0;
-        total = 0;
+      if (!tuner) return;
+      if (paused || mapOpen || (typeof document !== 'undefined' && document.hidden)) {
+        tuner.disturb(0.5);
         return;
       }
-      timer += dt;
-      if (timer < 0) return;
-      frames++;
-      total += dt;
-      if (timer < AUTO_WINDOW) return;
-      const avgMs = (total / Math.max(1, frames)) * 1000;
-      timer = 0;
-      frames = 0;
-      total = 0;
-      const cur = values.preset;
-      if (cur === 'medium' && avgMs < 18 && !triedUp) {
-        triedUp = true;
-        apply('high', true);
-        timer = -AUTO_WARMUP; // let the rebuild hitch from this change pass before measuring
-      } else if (cur === 'high' && avgMs > 22) {
-        apply('medium', true);
-        autoState = 'done';
-      } else if (cur === 'medium' && avgMs > 28) {
-        apply('low', true);
-        autoState = 'done';
-      } else {
-        autoState = 'done';
+      // GPU cost when a fresh timer result exists; the CPU side of the loop bounds it below.
+      let cost = null;
+      if (frameTiming.gpuTimer && frameTiming.gpuSeq !== gpuSeq) {
+        gpuSeq = frameTiming.gpuSeq;
+        cost = Math.max(frameTiming.gpuMs, frameTiming.cpuMs);
+      }
+      const d = tuner.sample(dt * 1000, cost);
+      if (d) {
+        applyRung(d.rung, true);
+        saveAutoMemory(d.rung, frameTiming.gpuName);
       }
     },
     dispose() {
-      off();
+      for (const off of offs) off();
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis);
     },
   };
 }

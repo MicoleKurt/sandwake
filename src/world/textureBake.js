@@ -588,13 +588,15 @@ export function bakeSalt(size) {
     for (let i = 0; i < size; i++) {
       const u = i / size;
       const v = j / size;
-      const wu = 0.006 * tileValue(vals, u * 48, v * 48, 48) + 0.0012 * tileValue(vals, u * 160, v * 160, 160);
-      const wv = 0.006 * tileValue(vals, u * 48 + 7, v * 48 + 3, 48) + 0.0012 * tileValue(vals, u * 160 + 2, v * 160 + 8, 160);
+      // look-terrain T7: the 15 cm wobble is weak (a strong one beaded the rims into zips).
+      const wu = 0.006 * tileValue(vals, u * 48, v * 48, 48) + 0.0003 * tileValue(vals, u * 160, v * 160, 160);
+      const wv = 0.006 * tileValue(vals, u * 48 + 7, v * 48 + 3, 48) + 0.0003 * tileValue(vals, u * 160 + 2, v * 160 + 8, 160);
       worley(cells.px, null, cells.py, cells.pr, G, (u + wu) * G, (v + wv) * G, w);
       const edge = w[1] - w[0];
       const e = edge * cellM; // metres to the crack
       // Raised pressure rim (peaks ~6 cm from the crack, 2.5 cm high), crack 1.5 cm wide.
-      const rim = Math.exp(-Math.pow((e - 0.035) / 0.03, 2)) * 0.018;
+      // look-terrain T7: one broad ridge (peak ~7 cm out, several texels wide), not a bead row.
+      const rim = Math.exp(-Math.pow((e - 0.07) / 0.06, 2)) * 0.024;
       const crack = (1 - smooth01(e / 0.01)) * 0.022;
       const crust = 0.002 * tileValue(vals, u * 200, v * 200, 200);
       const k = j * size + i;

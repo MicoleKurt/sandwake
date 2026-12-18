@@ -12,13 +12,17 @@
  * @module game/ride
  */
 import * as THREE from 'three';
+import { MOUNT_RANGE as WORM_MOUNT_RANGE, DISMOUNT_OUT, AI, WORM } from '../worm/wormSim.js';
 
 export const HORN_TIME = 1.8;
-export const MOUNT_TIME = 1.6;
-export const DISMOUNT_TIME = 0.9;
+/** Tether: 0.4 s cast and tug, then a 2.2 s flight (waker-scale: about 2.2 s). */
+export const MOUNT_TIME = 2.6;
+const FLIGHT_T0 = 0.4;
+/** Slide down the flank to the sand (the saddle is about 20 m up). */
+export const DISMOUNT_TIME = 1.4;
 export const HORN_COOLDOWN_OK = 20;
 export const HORN_COOLDOWN_FAIL = 3;
-export const MOUNT_RANGE = 24;
+export const MOUNT_RANGE = WORM_MOUNT_RANGE;
 export const DISMOUNT_SPEED = 12;
 /** Seconds after a mount before E dismounts (a tap left over from the tether is ignored). */
 export const DISMOUNT_ARM = 2;
@@ -439,7 +443,7 @@ export function createRideSystem(ctx) {
           break;
         case '_recall': {
           const w = ctx.state.worm;
-          const far = w.present && w.position.distanceTo(ctx.state.player.position) > 700;
+          const far = w.present && w.position.distanceTo(ctx.state.player.position) > AI.SPAWN_MAX + 100;
           if (far) {
             // Stuck far away: replace it with a new one.
             if (worm()?.spawnApproach && !worm().spawnApproach(ctx.state.player.position)) pending = true;
@@ -478,12 +482,13 @@ export function createRideSystem(ctx) {
           right.crossVectors(w.saddleUp, /** @type {any} */ (w).saddleFwd).setY(0);
           if (right.lengthSq() < 1e-6) right.set(Math.cos(w.heading), 0, -Math.sin(w.heading));
           right.normalize();
-          const r = 6;
-          const la = world.rockDistance(w.saddle.x + right.x * 12, w.saddle.z + right.z * 12);
-          const lb = world.rockDistance(w.saddle.x - right.x * 12, w.saddle.z - right.z * 12);
+          // Land at saddle + right * (R + 6) on the side with more room from rock.
+          const out = DISMOUNT_OUT;
+          const la = world.rockDistance(w.saddle.x + right.x * out, w.saddle.z + right.z * out);
+          const lb = world.rockDistance(w.saddle.x - right.x * out, w.saddle.z - right.z * out);
           dismountSide = la >= lb ? 1 : -1;
           saddleSeat(dismountStart);
-          dismountEnd.copy(w.saddle).addScaledVector(right, dismountSide * (r + 3));
+          dismountEnd.copy(w.saddle).addScaledVector(right, dismountSide * out);
           dismountEnd.y = world.heightAt(dismountEnd.x, dismountEnd.z);
           break;
         }
@@ -535,13 +540,14 @@ export function createRideSystem(ctx) {
         p0.copy(p.position);
         yawStart = p.yaw;
       }
-      const tau = easeInOutCubic(Math.min(1, (t - 0.4) / 1.2));
+      const tau = easeInOutCubic(Math.min(1, (t - FLIGHT_T0) / (MOUNT_TIME - FLIGHT_T0)));
       ctrl.addVectors(p0, seat).multiplyScalar(0.5);
-      ctrl.y += 6 + 0.25 * p0.distanceTo(seat);
+      // Arc about 20 m above the chord at full tether range.
+      ctrl.y += 6 + (14 / MOUNT_RANGE) * p0.distanceTo(seat);
       bezier(p.position, p0, ctrl, seat, tau);
       T.b.copy(w.saddle);
       T.slack = 0;
-      const k = THREE.MathUtils.clamp((t - 1.1) / 0.5, 0, 1);
+      const k = THREE.MathUtils.clamp((t - (MOUNT_TIME - 0.5)) / 0.5, 0, 1);
       const target = yawFromHeading(w.heading);
       const d = Math.atan2(Math.sin(target - yawStart), Math.cos(target - yawStart));
       p.yaw = yawStart + d * k;
@@ -563,7 +569,7 @@ export function createRideSystem(ctx) {
    * @param {{ distance?: number }} [opts]
    * @returns {boolean}
    */
-  function summonNow({ distance = 150 } = {}) {
+  function summonNow({ distance = 3 * AI.PASS_OFFSET + WORM.MIN_RADIUS } = {}) {
     const w = worm();
     if (!w || !w.spawnApproach) return false;
     const ok = w.spawnApproach(ctx.state.player.position, { distance, sandOnly: true });
@@ -573,11 +579,11 @@ export function createRideSystem(ctx) {
     return true;
   }
 
-  /** Debug: mount instantly (spawns a circling Waker 30 m away if none). */
+  /** Debug: mount instantly (spawns a Waker circling at AI.ORBIT_R if none). */
   function mountNow() {
     const w = worm();
     if (!w) return;
-    if (!ctx.state.worm.present) w.spawnNear?.(ctx.state.player.position, 30);
+    if (!ctx.state.worm.present) w.spawnNear?.(ctx.state.player.position, AI.ORBIT_R);
     if (ctx.state.mode === 'title') ctx.state.mode = 'foot';
     apply(machine.mountNow());
   }

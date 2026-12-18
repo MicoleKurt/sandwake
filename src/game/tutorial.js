@@ -9,6 +9,7 @@
  * ahead past every earlier step; a completed step never returns.
  * @module game/tutorial
  */
+import { MOUNT_RANGE } from '../worm/wormSim.js';
 
 export const MIN_SHOW = 2.5;
 export const MAX_SHOW = 20;
@@ -127,7 +128,7 @@ export function wantedPrompt(s, x) {
     case 4:
       return x.mode === 'foot' ? P.horn : null;
     case 6:
-      return s.t >= 12 && x.saddleDist > 24 && !riding ? P.tether : null;
+      return s.t >= 12 && x.saddleDist > MOUNT_RANGE && !riding ? P.tether : null;
     case 7:
       if (!riding || s.t < 1.5) return null;
       return s.flag ? P.steer : P.speed;

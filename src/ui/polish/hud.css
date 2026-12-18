@@ -1,0 +1,451 @@
+/* HUD (spec 2.7, build items 1 and 4). Restyled through CSS only: hud.js and minimap.js are
+   not touched. Sizes scale by --hu (fit x HUD size) instead of transform: scale, so text,
+   frames and the minimap stay sharp. No radial pools, no halos over 4 px. */
+
+/* ---- Lens bands: the frame closes in a little against glare (stronger at noon, almost
+   nothing at night). Never visible as a band. */
+:root[data-polish] #ui #hud::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  /* At most ~10% darker at either edge at noon: a lens falloff, not a band. The prompt and
+     gauge carry their own shade, so the bottom needs no more than the top. */
+  background:
+    linear-gradient(180deg,
+      rgb(var(--shade-rgb) / calc(0.03 + 0.07 * var(--day, 0.6))) 0,
+      rgb(var(--shade-rgb) / calc((0.03 + 0.07 * var(--day, 0.6)) * 0.5)) 5%,
+      rgb(var(--shade-rgb) / calc((0.03 + 0.07 * var(--day, 0.6)) * 0.18)) 10%,
+      rgb(var(--shade-rgb) / 0) 14%),
+    linear-gradient(0deg,
+      rgb(var(--shade-rgb) / calc(0.03 + 0.06 * var(--day, 0.6))) 0,
+      rgb(var(--shade-rgb) / calc((0.03 + 0.06 * var(--day, 0.6)) * 0.5)) 6%,
+      rgb(var(--shade-rgb) / calc((0.03 + 0.06 * var(--day, 0.6)) * 0.18)) 12%,
+      rgb(var(--shade-rgb) / 0) 18%);
+  transition: opacity 0.25s linear;
+}
+
+:root[data-polish] #ui[data-photo] #hud::before {
+  opacity: 0;
+}
+
+/* The HUD arrives after the picture: hidden while the fade is up, back 400 ms later. */
+:root[data-polish] #ui #hud {
+  transition: opacity 600ms linear 400ms, visibility 0s linear 0s;
+}
+
+:root[data-polish] #ui:has(#fade.on) #hud {
+  opacity: 0;
+  transition: opacity 0s, visibility 0s;
+}
+
+/* ---- Idle: compass and tally rest at 0.6, the minimap at 0.85. Nothing below 0.6. */
+:root[data-polish] #ui .hud-group.idle {
+  opacity: 1;
+}
+
+:root[data-polish] #ui .hud-group > * {
+  transition: opacity 0.2s linear;
+}
+
+:root[data-polish] #ui .hud-group.idle > :is(#hud-compass, #hud-objective) {
+  opacity: 0.6;
+  transition-duration: 1.5s;
+}
+
+:root[data-polish] #ui .hud-group.idle > #hud-minimap {
+  opacity: 0.85;
+  transition-duration: 1.5s;
+}
+
+/* ---- Compass: a canvas, so it keeps a scale, with the fit part capped at 1.25. Centred
+   with auto margins (a half-pixel translate blurs it). */
+:root[data-polish] #ui #hud-compass {
+  left: 0;
+  right: 0;
+  width: fit-content;
+  margin-inline: auto;
+  transform: scale(calc(var(--hud-scale, 1) * min(var(--fit, 1), 1.25)));
+}
+
+/* ---- Beacon tally */
+:root[data-polish] #ui #hud-objective {
+  top: calc(var(--m) + 4 * var(--hu));
+  transform: none;
+  gap: calc(9 * var(--hu));
+}
+
+:root[data-polish] #ui #hud-objective .label {
+  font: 600 max(11px, calc(12 * var(--hu))) / 1.3 var(--sans);
+  letter-spacing: 0.18em;
+  color: var(--ink);
+}
+
+:root[data-polish] #ui #hud-objective .diamonds {
+  gap: calc(11 * var(--hu));
+  padding-left: calc(3 * var(--hu));
+}
+
+:root[data-polish] #ui .dia {
+  width: calc(9 * var(--hu));
+  height: calc(9 * var(--hu));
+}
+
+:root[data-polish] #ui .dia.known {
+  border-width: max(1px, calc(1.5 * var(--hu)));
+}
+
+:root[data-polish] #ui .dia.unknown {
+  width: calc(5 * var(--hu));
+  height: calc(5 * var(--hu));
+  margin: calc(2 * var(--hu));
+  background: rgb(243 234 216 / 0.7);
+}
+
+/* Lit: filled ink with a soft teal glow (fill plus glow, never colour alone); one pulse. */
+:root[data-polish] #ui .dia.lit {
+  background: var(--ink);
+  filter: drop-shadow(0 0 1px rgb(14 10 7 / 0.9)) drop-shadow(0 0 calc(4 * var(--hu)) rgb(88 214 196 / 0.75));
+  animation: lui-dia-wake 1.2s var(--ease-out);
+}
+
+/* ---- Minimap: a machined-brass instrument. */
+:root[data-polish] #ui #hud-minimap {
+  width: calc(176 * var(--hu));
+  height: calc(176 * var(--hu));
+  transform: none;
+}
+
+:root[data-polish] #ui #hud-minimap::before {
+  display: block;
+  z-index: 2;
+  inset: calc(-5 * var(--hu));
+  border: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 210deg, #6e5223, #e2c17a 12%, #8f6f33 24%, #5c4319 38%, #cfa95c 52%, #f3dc9c 58%, #8a6a30 70%, #4f3a15 84%, #6e5223);
+  box-shadow: none;
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 6 * var(--hu) - 0.5px), #000 calc(100% - 6 * var(--hu)), #000 calc(100% - 0.5px), transparent);
+  mask: radial-gradient(closest-side, transparent calc(100% - 6 * var(--hu) - 0.5px), #000 calc(100% - 6 * var(--hu)), #000 calc(100% - 0.5px), transparent);
+  filter: brightness(calc(0.55 + 0.45 * var(--day, 0.6)));
+}
+
+:root[data-polish] #ui #hud-minimap::after {
+  display: block;
+  z-index: 2;
+  inset: 0;
+  left: 0;
+  top: 0;
+  width: auto;
+  height: auto;
+  border-radius: 50%;
+  background: radial-gradient(ellipse 70% 45% at 36% 16%, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0) 70%);
+  box-shadow: inset 0 0 0 1px rgb(20 12 4 / 0.65), inset 0 calc(2 * var(--hu)) calc(6 * var(--hu)) rgb(0 0 0 / 0.45);
+}
+
+:root[data-polish] #ui .sw-minimap {
+  box-shadow: 0 calc(3 * var(--hu)) calc(10 * var(--hu)) rgb(0 0 0 / 0.4);
+}
+
+/* The chart's own overlay is the one layer above its canvas (.sw-minimap is a z-index 20
+   stacking context), so the night tint lives here: the cream chart must not be the brightest
+   thing in a dark scene. Repainted only when --day moves; nothing at full day. */
+:root[data-polish] #ui .sw-minimap::after {
+  box-shadow: none;
+  background: rgb(8 12 28 / calc(0.5 * (1 - var(--day, 0.6))));
+}
+
+/* ---- Vigor gauge: a clean line on a soft seat, numerals without outlines. */
+:root[data-polish] #ui #hud-gauge {
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: calc(200 * var(--hu));
+  height: calc(120 * var(--hu));
+  bottom: calc(var(--m) + 8 * var(--hu));
+  transform: none;
+  filter: drop-shadow(0 0 1px rgb(14 10 7 / 0.75)) drop-shadow(0 1px 2px rgb(14 10 7 / 0.5));
+}
+
+:root[data-polish] #ui #hud-gauge .under {
+  stroke: rgb(var(--shade-rgb) / 0.38);
+  stroke-width: 5;
+}
+
+:root[data-polish] #ui #hud-gauge .track {
+  stroke: var(--hair-2);
+  stroke-width: 1.5;
+}
+
+:root[data-polish] #ui #hud-gauge.low .track {
+  stroke: var(--ink-2);
+}
+
+/* Low vigor dashes the track: a solid dark seat under it would read as a beaded chain. */
+:root[data-polish] #ui #hud-gauge.low .under {
+  stroke-opacity: 0.18;
+  stroke-width: 3;
+}
+
+:root[data-polish] #ui #hud-gauge text {
+  stroke: none;
+}
+
+:root[data-polish] #ui #hud-gauge .speed {
+  font: 300 34px var(--sans);
+  letter-spacing: 0.02em;
+}
+
+:root[data-polish] #ui #hud-gauge .unit {
+  font: 600 11px var(--sans);
+  letter-spacing: 0.28em;
+}
+
+/* ---- Stamina: smaller and finer, so it stops reading as a spinner. */
+:root[data-polish] #ui #hud-stamina {
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: calc(30 * var(--hu));
+  height: calc(30 * var(--hu));
+  bottom: calc(var(--m) + 28 * var(--hu));
+  transform: none;
+}
+
+:root[data-polish] #ui #hud-stamina .under {
+  stroke: rgb(var(--shade-rgb) / 0.38);
+  stroke-width: 5;
+}
+
+:root[data-polish] #ui #hud-stamina .track {
+  stroke: var(--hair-2);
+  stroke-width: 2.2;
+}
+
+:root[data-polish] #ui #hud-stamina .fill {
+  stroke-width: 3.6;
+}
+
+/* ---- Ribbons: prompt and toast sit on a dark band with a hairline above and below, ends
+   feathered to nothing. The parent stays at opacity 1 (a fading parent would cut the blur
+   off); the plate and the text fade themselves. */
+:root[data-polish] #ui #hud-prompt {
+  left: 0;
+  right: 0;
+  width: fit-content;
+  margin-inline: auto;
+  bottom: calc(var(--m) + 132 * var(--hu));
+  gap: calc(12 * var(--hu));
+  padding: calc(14 * var(--hu)) calc(72 * var(--hu));
+  background: none;
+  isolation: isolate;
+  transform: none;
+  opacity: 1;
+  visibility: hidden;
+  transition: visibility 0s linear 100ms;
+}
+
+:root[data-polish] #ui #hud-prompt.on {
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+:root[data-polish] #ui :is(#hud-prompt, #hud-toast)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  left: 0;
+  top: 0;
+  width: auto;
+  height: auto;
+  z-index: -1;
+  box-sizing: border-box;
+  /* 0.58 in daylight (ink AA over the brightest sand); thinner at night, where the sky
+     already carries the text and a dark slab would read as a shape. */
+  background: rgb(var(--shade-rgb) / calc(0.34 + 0.24 * var(--day, 0.6)));
+  border-block: 1px solid var(--hair);
+  box-shadow: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 calc(56 * var(--hu)), #000 calc(100% - 56 * var(--hu)), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 calc(56 * var(--hu)), #000 calc(100% - 56 * var(--hu)), transparent);
+}
+
+:root[data-polish] #ui #hud-prompt::before,
+:root[data-polish] #ui #hud-prompt > * {
+  opacity: 0;
+  transition: opacity 100ms var(--ease-in), transform 100ms var(--ease-in);
+}
+
+:root[data-polish] #ui #hud-prompt > * {
+  transform: translateY(calc(4 * var(--hu)));
+}
+
+:root[data-polish] #ui #hud-prompt.on::before,
+:root[data-polish] #ui #hud-prompt.on > * {
+  opacity: 1;
+  transform: none;
+  transition: opacity 140ms var(--ease-out), transform 140ms var(--ease-out);
+}
+
+:root[data-polish]:is([data-tier='high'], [data-tier='ultra']) #ui :is(#hud-prompt, #hud-toast)::before {
+  -webkit-backdrop-filter: blur(calc(6 * var(--hu))) saturate(0.8);
+  backdrop-filter: blur(calc(6 * var(--hu))) saturate(0.8);
+}
+
+:root[data-polish] #ui #hud-prompt .ptext {
+  font: 500 max(13px, calc(16 * var(--hu))) / 1 var(--sans);
+  letter-spacing: 0.04em;
+}
+
+/* The tutorial prompt (no key): the same ribbon at full ink, label type. */
+:root[data-polish] #ui #hud-prompt.nokey .ptext {
+  font: 600 max(12px, calc(13 * var(--hu))) / 1 var(--sans);
+  letter-spacing: 0.2em;
+  color: var(--ink);
+}
+
+:root[data-polish] #ui #hud-prompt .hold {
+  left: calc(-7 * var(--hu));
+  top: calc(-7 * var(--hu));
+  width: calc(42 * var(--hu));
+  height: calc(42 * var(--hu));
+}
+
+:root[data-polish] #ui #hud-toast {
+  left: 0;
+  right: 0;
+  width: fit-content;
+  margin-inline: auto;
+  top: calc(var(--m) + 62 * var(--hu));
+  padding: calc(12 * var(--hu)) calc(72 * var(--hu));
+  background: none;
+  isolation: isolate;
+  overflow: visible;
+  font: 500 max(13px, calc(15 * var(--hu))) / 1.3 var(--sans);
+  letter-spacing: 0.04em;
+  transform: translateY(calc(-4 * var(--hu)));
+  transition: opacity 300ms linear, transform 300ms var(--ease-out);
+}
+
+:root[data-polish] #ui #hud-toast.on {
+  transform: none;
+  transition: opacity 240ms var(--ease-out), transform 240ms var(--ease-out);
+}
+
+/* The dashes go. */
+:root[data-polish] #ui #hud-toast::after {
+  display: none;
+}
+
+/* ---- Region and beacon cards: a dip in exposure, not a bar. The shade runs edge to edge (no
+   ends to see) and falls off over a tall bell, so it has no top or bottom edge either; at
+   noon it is at most ~26% at the title line. The contact edge (--edge) carries the type. */
+:root[data-polish] #ui #hud-card {
+  gap: calc(16 * var(--hu));
+  /* Twice the bell of the base card; lifted so the title stays where it was (clear of the
+     Caller's head). */
+  top: calc(30% - 120 * var(--hu));
+  padding: calc(160 * var(--hu)) 0;
+  background: linear-gradient(180deg,
+    rgb(var(--shade-rgb) / calc(calc(0.10 + 0.16 * var(--day, 0.6)) * 0)) 0%,
+    rgb(var(--shade-rgb) / calc(calc(0.10 + 0.16 * var(--day, 0.6)) * 0.03)) 5%,
+    rgb(var(--shade-rgb) / calc(calc(0.10 + 0.16 * var(--day, 0.6)) * 0.1)) 10%,
+    rgb(var(--shade-rgb) / calc(calc(0.10 + 0.16 * var(--day, 0.6)) * 0.22)) 15%,
+    rgb(var(--shade-rgb) / calc(calc(0.10 + 0.16 * var(--day, 0.6)) * 0.38)) 20%,
+    rgb(var(--shade-rgb) / calc(calc(0.10 + 0.16 * var(--day, 0.6)) * 0.58)) 25%,
+    rgb(var(--shade-rgb) / calc(calc(0.10 + 0.16 * var(--day, 0.6)) * 0.8)) 30%,
+    rgb(var(--shade-rgb) / calc(calc(0.10 + 0.16 * var(--day, 0.6)) * 0.95)) 36%,
+    rgb(var(--shade-rgb) / calc(calc(0.10 + 0.16 * var(--day, 0.6)) * 1)) 42%,
+    rgb(var(--shade-rgb) / calc(calc(0.10 + 0.16 * var(--day, 0.6)) * 1)) 58%,
+    rgb(var(--shade-rgb) / calc(calc(0.10 + 0.16 * var(--day, 0.6)) * 0.95)) 64%,
+    rgb(var(--shade-rgb) / calc(calc(0.10 + 0.16 * var(--day, 0.6)) * 0.8)) 70%,
+    rgb(var(--shade-rgb) / calc(calc(0.10 + 0.16 * var(--day, 0.6)) * 0.58)) 75%,
+    rgb(var(--shade-rgb) / calc(calc(0.10 + 0.16 * var(--day, 0.6)) * 0.38)) 80%,
+    rgb(var(--shade-rgb) / calc(calc(0.10 + 0.16 * var(--day, 0.6)) * 0.22)) 85%,
+    rgb(var(--shade-rgb) / calc(calc(0.10 + 0.16 * var(--day, 0.6)) * 0.1)) 90%,
+    rgb(var(--shade-rgb) / calc(calc(0.10 + 0.16 * var(--day, 0.6)) * 0.03)) 95%,
+    rgb(var(--shade-rgb) / calc(calc(0.10 + 0.16 * var(--day, 0.6)) * 0)) 100%);
+}
+
+:root[data-polish] #ui #hud-card .card-title {
+  gap: calc(28 * var(--hu));
+  font-size: clamp(26px, 3.4vw, calc(44 * var(--hu)));
+  text-shadow: var(--edge);
+}
+
+:root[data-polish] #ui #hud-card .card-title::before,
+:root[data-polish] #ui #hud-card .card-title::after {
+  width: calc(120 * var(--hu));
+  box-shadow: none;
+  background: linear-gradient(90deg, rgb(243 234 216 / 0), rgb(243 234 216 / 0.85));
+}
+
+:root[data-polish] #ui #hud-card .card-title::before {
+  transform-origin: 100% 50%;
+}
+
+:root[data-polish] #ui #hud-card .card-title::after {
+  background: linear-gradient(90deg, rgb(243 234 216 / 0.85), rgb(243 234 216 / 0));
+  transform-origin: 0 50%;
+}
+
+:root[data-polish] #ui #hud-card .card-label {
+  color: var(--ink);
+  font: 600 max(11px, calc(13 * var(--hu))) / 1.3 var(--sans);
+  letter-spacing: 0.3em;
+  margin-right: -0.3em;
+  text-shadow: var(--edge);
+}
+
+/* Beacon card: the subtitle stays ink; teal is a mark in front of it, never type. */
+:root[data-polish] #ui #hud-card.beacon .card-label {
+  color: var(--ink);
+}
+
+:root[data-polish] #ui #hud-card.beacon .card-label::before {
+  content: '';
+  display: inline-block;
+  width: calc(7 * var(--hu));
+  height: calc(7 * var(--hu));
+  margin: 0 calc(14 * var(--hu)) 0 0;
+  vertical-align: 0.12em;
+  background: var(--teal);
+  box-shadow: 0 0 0 1px rgb(14 10 7 / 0.7), 0 0 calc(4 * var(--hu)) rgb(88 214 196 / 0.6);
+  transform: rotate(45deg);
+}
+
+/* Entrance without animating letter-spacing (a layout pass per frame). */
+:root[data-polish] #ui #hud-card.in .card-title {
+  animation: lui-card-title 1.2s var(--ease-out) both;
+}
+
+:root[data-polish] #ui #hud-card.in .card-title::before,
+:root[data-polish] #ui #hud-card.in .card-title::after {
+  animation: lui-rule 600ms var(--ease-out) 200ms both;
+}
+
+:root[data-polish] #ui #hud-card.in .card-label {
+  animation: lui-fade 900ms var(--ease-out) 300ms both;
+}
+
+/* ---- Music credit and photo hint centred without a half-pixel translate. */
+:root[data-polish] #ui #hud-photo-hint {
+  left: 0;
+  right: 0;
+  width: fit-content;
+  margin-inline: auto;
+  transform: none;
+  font-size: var(--label-size);
+}
+
+/* ---- Compact */
+:root[data-polish][data-compact] #ui #hud-minimap {
+  width: calc(148 * var(--hu));
+  height: calc(148 * var(--hu));
+}
+
+:root[data-polish][data-compact] #ui #hud-prompt {
+  bottom: calc(var(--m) + 96 * var(--hu));
+}
+
+:root[data-polish][data-compact] #ui #hud-card .card-title {
+  font-size: 26px;
+}

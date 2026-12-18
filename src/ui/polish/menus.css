@@ -1,0 +1,693 @@
+/* Pause, settings, tabs, controls, credits, confirm (spec 2.4 to 2.6, build items 3, 6, 8). */
+
+/* ---- Pause: the title's left column, on --gx; the paused world stays visible on the right. */
+:root[data-polish] #ui #pause {
+  grid-template-columns: calc(300 * var(--u)) minmax(0, calc(600 * var(--u)));
+  grid-template-rows: auto 1fr;
+  align-items: baseline;
+  justify-content: start;
+  gap: 0;
+  padding: 14vh var(--gx) 6vh;
+  /* Low (and no tier): flat scrim, alphas +0.06, no blur. */
+  background: linear-gradient(90deg, rgb(var(--shade-rgb) / 0.94) 0, rgb(var(--shade-rgb) / 0.9) 22vw, rgb(var(--shade-rgb) / 0.86) 34vw, rgb(var(--shade-rgb) / 0.7) 60vw, rgb(var(--shade-rgb) / 0.52) 100%);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  animation: lui-fade 160ms var(--ease-out) both;
+}
+
+:root[data-polish] #ui #pause[data-open] {
+  background: linear-gradient(90deg, rgb(var(--shade-rgb) / 0.94) 0, rgb(var(--shade-rgb) / 0.88) 30vw, rgb(var(--shade-rgb) / 0.86) 72vw, rgb(var(--shade-rgb) / 0.7) 100%);
+}
+
+:root[data-polish]:is([data-tier='medium'], [data-tier='high'], [data-tier='ultra']) #ui #pause {
+  background: linear-gradient(90deg, rgb(var(--shade-rgb) / 0.88) 0, rgb(var(--shade-rgb) / 0.84) 22vw, rgb(var(--shade-rgb) / 0.8) 34vw, rgb(var(--shade-rgb) / 0.64) 60vw, rgb(var(--shade-rgb) / 0.46) 100%);
+}
+
+:root[data-polish]:is([data-tier='medium'], [data-tier='high'], [data-tier='ultra']) #ui #pause[data-open] {
+  background: linear-gradient(90deg, rgb(var(--shade-rgb) / 0.88) 0, rgb(var(--shade-rgb) / 0.82) 30vw, rgb(var(--shade-rgb) / 0.8) 72vw, rgb(var(--shade-rgb) / 0.64) 100%);
+}
+
+/* The engine keeps drawing while paused, so the blur is recomputed every frame: capped at
+   8 px on every tier that has it (spec 9, item 6). */
+:root[data-polish]:is([data-tier='medium'], [data-tier='high'], [data-tier='ultra']) #ui #pause {
+  -webkit-backdrop-filter: blur(8px) saturate(0.72) brightness(0.94);
+  backdrop-filter: blur(8px) saturate(0.72) brightness(0.94);
+}
+
+:root[data-polish] #ui #pause .side {
+  justify-self: start;
+  text-align: left;
+  animation: lui-slide-in 220ms var(--ease-out) both;
+}
+
+:root[data-polish] #ui #pause h2 {
+  margin: 0 0 calc(12 * var(--u));
+  font: 400 max(28px, calc(40 * var(--u))) / 1 var(--serif);
+  letter-spacing: 0.02em;
+  text-shadow: none;
+}
+
+:root[data-polish] #ui #pause .pause-context {
+  max-width: calc(270 * var(--u));
+  margin: 0 0 calc(30 * var(--u));
+  color: var(--ink-2);
+  line-height: 1.7;
+}
+
+:root[data-polish] #ui #pause .pause-context span {
+  display: block;
+}
+
+.pause-context {
+  display: none;
+}
+
+:root[data-polish] #ui #pause .pause-context:not([hidden]) {
+  display: block;
+}
+
+:root[data-polish] #ui #pause[data-context='title'] .pause-context {
+  display: none;
+}
+
+:root[data-polish] #ui #pause .side nav {
+  align-items: flex-start;
+  margin-left: calc(-20 * var(--u));
+  padding: 0;
+  border: 0;
+}
+
+:root[data-polish] #ui #pause .side nav > button {
+  animation: lui-rise 220ms var(--ease-out) both;
+}
+
+:root[data-polish] #ui #pause .side nav > button:nth-child(2) { animation-delay: 30ms; }
+:root[data-polish] #ui #pause .side nav > button:nth-child(3) { animation-delay: 60ms; }
+:root[data-polish] #ui #pause .side nav > button:nth-child(4) { animation-delay: 90ms; }
+:root[data-polish] #ui #pause .side nav > button:nth-child(5) { animation-delay: 120ms; }
+
+/* Open panel: full ink and a hollow diamond. */
+:root[data-polish] #ui #pause .side nav > button[aria-current='true'] {
+  color: var(--ink);
+}
+
+:root[data-polish] #ui #pause .side nav > button[aria-current='true']::before {
+  opacity: 1;
+  background: none;
+  border: 1px solid var(--ink);
+  transform: rotate(45deg);
+}
+
+:root[data-polish] #ui #pause .side nav > button[aria-current='true']:is(:focus, :hover)::before {
+  background: var(--ink);
+}
+
+/* Quit sits apart and says what it does. */
+:root[data-polish] #ui #pause .side nav > button[data-act='quit'] {
+  margin-top: calc(12 * var(--u));
+}
+
+:root[data-polish] #ui #pause .side nav > button[data-act='quit']::after {
+  content: 'Progress is saved';
+  left: 100%;
+  right: auto;
+  top: 0;
+  bottom: auto;
+  height: auto;
+  margin-left: calc(18 * var(--u));
+  background: none;
+  box-shadow: none;
+  color: var(--ink-3);
+  font: 600 var(--label-size) / calc(44 * var(--u)) var(--sans);
+  letter-spacing: 0.18em;
+  white-space: nowrap;
+  opacity: 0;
+  transform: none;
+  transition: opacity var(--t-base) var(--ease-out);
+}
+
+:root[data-polish] #ui #pause .side nav > button[data-act='quit']:is(:focus, :hover)::after {
+  opacity: 1;
+  transform: none;
+}
+
+:root[data-polish] #ui #pause .lock-note {
+  margin: calc(16 * var(--u)) 0 0;
+  color: var(--ink);
+}
+
+:root[data-polish] #ui #pause .pause-legend {
+  display: flex;
+  position: absolute;
+  left: var(--gx);
+  bottom: 6vh;
+}
+
+:root[data-polish] #ui #pause .pause-legend .arrows,
+:root[data-polish] #ui #pause[data-context='title'] .pause-legend .esc-resume,
+:root[data-polish] #ui #pause:not([data-context='title']) .pause-legend .esc-back {
+  display: none;
+}
+
+:root[data-polish][data-input='keys'] #ui #pause .pause-legend .arrows {
+  display: inline-flex;
+}
+
+/* ---- Panel: one tab at a time, nothing scrolls. Its heading shares the "Paused" baseline. */
+:root[data-polish] #ui #pause .panel {
+  max-height: none;
+  max-width: calc(600 * var(--u));
+  padding: 0;
+  overflow: visible;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+:root[data-polish] #ui #pause .panel h3 {
+  margin: 0 0 calc(22 * var(--u));
+  font: 400 max(18px, calc(22 * var(--u))) / 1.1 var(--serif);
+  letter-spacing: 0.02em;
+}
+
+:root[data-polish] #ui #pause .panel section {
+  margin: 0;
+}
+
+:root[data-polish] #ui #pause .panel [role='tabpanel']:not(.is-active) {
+  display: none;
+}
+
+:root[data-polish] #ui #pause .panel [role='tabpanel'].is-active {
+  animation: lui-rise-4 180ms var(--ease-out) both;
+}
+
+:root[data-polish] #ui #pause .panel [role='tabpanel'] > h4 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- Tab strip */
+.sw-tabs {
+  display: none;
+}
+
+:root[data-polish] #ui .sw-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: calc(26 * var(--u));
+  margin: 0 0 calc(14 * var(--u));
+  border-bottom: 1px solid var(--hair);
+}
+
+:root[data-polish] #ui .sw-tab {
+  position: relative;
+  margin: 0 0 -1px;
+  padding: calc(10 * var(--u)) 0 calc(11 * var(--u));
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+  font: 600 var(--label-size) / 1.2 var(--sans);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  transition: color var(--t-fast) linear;
+}
+
+:root[data-polish] #ui .sw-tab:hover {
+  color: var(--ink-2);
+}
+
+:root[data-polish] #ui .sw-tab[aria-selected='true'] {
+  color: var(--ink);
+}
+
+:root[data-polish] #ui .sw-tab::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0.18em;
+  bottom: 0;
+  height: 2px;
+  background: var(--ink);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform var(--t-base) var(--ease-out);
+}
+
+:root[data-polish] #ui .sw-tab[aria-selected='true']::after {
+  transform: scaleX(1);
+}
+
+/* Focused tab: full ink, a heavier underline and the standard two-tone ring. No diamond: on
+   a tab strip it jams against the label and hangs off the panel's left line. */
+:root[data-polish] #ui .sw-tab:focus-visible {
+  color: var(--ink);
+  outline: 1px solid var(--ink);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 5px rgb(var(--shade-rgb) / 0.7);
+}
+
+:root[data-polish] #ui .sw-tab:focus-visible::after {
+  height: 3px;
+  background: var(--ink);
+  transform: scaleX(1);
+}
+
+/* ---- Rows: label 200u, control, value 64u. */
+:root[data-polish] #ui .field {
+  position: relative;
+  grid-template-columns: calc(200 * var(--u)) minmax(0, 1fr) calc(64 * var(--u));
+  gap: 0 calc(16 * var(--u));
+  min-height: calc(44 * var(--u));
+}
+
+:root[data-polish] #ui .field.radio {
+  grid-template-columns: calc(200 * var(--u)) minmax(0, 1fr);
+}
+
+:root[data-polish] #ui .field.check,
+:root[data-polish] #ui .field.action {
+  grid-template-columns: calc(200 * var(--u)) auto minmax(0, 1fr);
+}
+
+:root[data-polish] #ui .field.radio legend {
+  width: calc(200 * var(--u));
+  line-height: calc(44 * var(--u));
+}
+
+:root[data-polish] #ui .field > label,
+:root[data-polish] #ui .field legend {
+  color: var(--ink-2);
+  font: 400 var(--body-size) / 1.3 var(--sans);
+  letter-spacing: 0.02em;
+  transition: color var(--t-fast) linear;
+}
+
+:root[data-polish] #ui .field:focus-within > label,
+:root[data-polish] #ui .field:focus-within legend {
+  color: var(--ink);
+}
+
+/* Row cursor: a diamond in the gutter of the focused row. */
+:root[data-polish] #ui .field::before {
+  content: '';
+  position: absolute;
+  left: calc(-18 * var(--u));
+  top: 50%;
+  width: calc(6 * var(--u));
+  height: calc(6 * var(--u));
+  margin-top: calc(-3 * var(--u));
+  background: var(--ink);
+  opacity: 0;
+  transform: translateX(calc(-4 * var(--u))) rotate(45deg);
+  transition: opacity var(--t-base) var(--ease-out), transform var(--t-base) var(--ease-out);
+}
+
+:root[data-polish] #ui .field:focus-within::before {
+  opacity: 1;
+  transform: rotate(45deg);
+}
+
+:root[data-polish] #ui .field output {
+  color: var(--ink-2);
+  font: 400 var(--body-size) / 1 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-polish] #ui .field:focus-within output {
+  color: var(--ink);
+}
+
+/* Optional "running High" hint the Auto-quality work may add after a control. */
+:root[data-polish] #ui .field .hint {
+  color: var(--ink-3);
+  font: 600 var(--label-size) / 1 var(--sans);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+/* ---- Segmented control: one hairline frame, cells divided by hairlines, no gaps. */
+:root[data-polish] #ui .seg {
+  flex-wrap: nowrap;
+  gap: 0;
+  width: fit-content;
+  border: 1px solid var(--hair-2);
+  border-radius: calc(2 * var(--u));
+}
+
+:root[data-polish] #ui .seg label + label span {
+  border-left: 1px solid var(--hair);
+}
+
+:root[data-polish] #ui .seg span {
+  min-width: calc(44 * var(--u));
+  height: calc(30 * var(--u));
+  box-sizing: border-box;
+  padding: 0 calc(12 * var(--u));
+  border: 0;
+  border-radius: 0;
+  color: var(--ink-2);
+  font: 500 max(12px, calc(13 * var(--u))) / calc(30 * var(--u)) var(--sans);
+  letter-spacing: 0.04em;
+  text-align: center;
+  transition: color var(--t-fast) linear;
+}
+
+:root[data-polish] #ui .seg label:hover span {
+  color: var(--ink);
+}
+
+:root[data-polish] #ui .seg input:checked + span {
+  background: var(--ink);
+  color: #0e0a07;
+}
+
+:root[data-polish] #ui .seg input:disabled + span {
+  opacity: 0.38;
+}
+
+:root[data-polish] #ui .seg input:focus-visible + span {
+  position: relative;
+  z-index: 1;
+  outline-offset: 2px;
+}
+
+/* ---- Slider: 2u track, ink up to the value, diamond thumb (larger with a ring when focused). */
+:root[data-polish] #ui input[type='range'] {
+  height: calc(24 * var(--u));
+}
+
+:root[data-polish] #ui input[type='range']:focus-visible {
+  outline: none;
+}
+
+:root[data-polish] #ui input[type='range']::-webkit-slider-runnable-track {
+  height: max(2px, calc(2 * var(--u)));
+  background: linear-gradient(90deg, var(--ink) var(--p), var(--hair-2) var(--p));
+}
+
+:root[data-polish] #ui input[type='range']::-moz-range-track {
+  height: max(2px, calc(2 * var(--u)));
+  background: var(--hair-2);
+}
+
+:root[data-polish] #ui input[type='range']::-webkit-slider-thumb {
+  width: calc(10 * var(--u));
+  height: calc(10 * var(--u));
+  margin-top: calc((max(2px, calc(2 * var(--u))) - 10 * var(--u)) / 2);
+  background: var(--ink);
+  box-shadow: 0 0 0 1px rgb(var(--shade-rgb) / 0.6);
+}
+
+:root[data-polish] #ui input[type='range']::-moz-range-thumb {
+  width: calc(9 * var(--u));
+  height: calc(9 * var(--u));
+  background: var(--ink);
+  box-shadow: 0 0 0 1px rgb(var(--shade-rgb) / 0.6);
+}
+
+:root[data-polish] #ui input[type='range']:is(:focus-visible, :active)::-webkit-slider-thumb {
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
+  margin-top: calc((max(2px, calc(2 * var(--u))) - 14 * var(--u)) / 2);
+  box-shadow: 0 0 0 2px rgb(var(--shade-rgb) / 0.9), 0 0 0 3px var(--ink);
+}
+
+:root[data-polish] #ui input[type='range']:is(:focus-visible, :active)::-moz-range-thumb {
+  width: calc(13 * var(--u));
+  height: calc(13 * var(--u));
+  box-shadow: 0 0 0 2px rgb(var(--shade-rgb) / 0.9), 0 0 0 3px var(--ink);
+}
+
+/* ---- Toggle: a 36x18u rectangle with the diamond thumb (a background, not a pseudo on the
+   input), and the state in words beside it. */
+:root[data-polish] #ui input.toggle {
+  width: calc(36 * var(--u));
+  height: calc(18 * var(--u));
+  border: 1px solid var(--hair-2);
+  border-radius: calc(2 * var(--u));
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 0 10 5 5 10 0 5Z' fill='%23f3ead8' fill-opacity='.66'/%3E%3C/svg%3E") no-repeat left calc(3 * var(--u)) center / calc(10 * var(--u)) calc(10 * var(--u)), none;
+  transition: border-color var(--t-fast) linear;
+}
+
+:root[data-polish] #ui input.toggle::after {
+  display: none;
+}
+
+:root[data-polish] #ui input.toggle:checked {
+  border-color: var(--ink);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 0 10 5 5 10 0 5Z' fill='%23f3ead8'/%3E%3C/svg%3E") no-repeat right calc(3 * var(--u)) center / calc(10 * var(--u)) calc(10 * var(--u)), rgb(243 234 216 / 0.12);
+}
+
+:root[data-polish] #ui input.toggle:hover {
+  border-color: var(--ink);
+}
+
+:root[data-polish] #ui .field.check::after {
+  content: 'Off';
+  justify-self: start;
+  margin-left: calc(12 * var(--u));
+  color: var(--ink-3);
+  font: 600 var(--label-size) / 1 var(--sans);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+:root[data-polish] #ui .field.check:has(input:checked)::after {
+  content: 'On';
+  color: var(--ink);
+}
+
+/* ---- Buttons in the panel */
+:root[data-polish] #ui button.ghost {
+  min-height: calc(32 * var(--u));
+  padding: 0 calc(14 * var(--u));
+  border: 1px solid var(--hair-2);
+  border-radius: calc(2 * var(--u));
+  background: rgb(var(--shade-rgb) / 0.3);
+  font: 600 var(--label-size) / 1 var(--sans);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  transition: border-color var(--t-fast) linear;
+}
+
+:root[data-polish] #ui button.ghost:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+:root[data-polish] #ui button.ghost:active:not(:disabled) {
+  transform: translateY(1px);
+  background: rgb(243 234 216 / 0.12);
+}
+
+/* Music row on the control column; the file name in body type. */
+:root[data-polish] #ui .field.music {
+  grid-template-columns: calc(200 * var(--u)) auto minmax(0, 1fr) auto;
+}
+
+:root[data-polish] #ui .field.music > button:first-child {
+  grid-column: 2;
+}
+
+:root[data-polish] #ui .field .file {
+  color: var(--ink-2);
+  font: 400 var(--body-size) / 1.3 var(--sans);
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+/* Reset progress: destructive, so an ember frame and the ember text colour on its own shade. */
+:root[data-polish] #ui .panel section[data-tab='Progress'] button.ghost {
+  min-height: calc(44 * var(--u));
+  padding: 0 calc(20 * var(--u));
+  border-color: rgb(216 116 74 / 0.85);
+  background: rgb(var(--shade-rgb) / 0.8);
+  color: var(--ember-text);
+}
+
+:root[data-polish] #ui .panel section[data-tab='Progress'] button.ghost:hover:not(:disabled) {
+  border-color: var(--ember-text);
+}
+
+/* ---- Confirm (one component, two homes). */
+:root[data-polish] #ui .confirm {
+  align-items: flex-start;
+  gap: calc(16 * var(--u));
+  text-align: left;
+  animation: lui-rise-4 180ms var(--ease-out) both;
+}
+
+:root[data-polish] #ui .confirm p,
+:root[data-polish] #ui .field.action .confirm p {
+  margin: 0;
+  color: var(--ink);
+  font: 400 max(17px, calc(22 * var(--u))) / 1.3 var(--serif);
+  letter-spacing: 0.02em;
+  text-shadow: var(--edge);
+}
+
+:root[data-polish] #ui .confirm .row {
+  gap: calc(12 * var(--u));
+}
+
+:root[data-polish] #ui .field.action .confirm {
+  flex-direction: column;
+  align-items: flex-start;
+  padding: calc(6 * var(--u)) 0;
+}
+
+:root[data-polish] #ui .confirm button,
+:root[data-polish] #ui #title nav .confirm button {
+  position: relative;
+  min-width: calc(120 * var(--u));
+  min-height: calc(44 * var(--u));
+  margin: 0;
+  padding: 0 calc(22 * var(--u)) 0 calc(28 * var(--u));
+  border: 1px solid var(--hair-2);
+  border-radius: calc(2 * var(--u));
+  background: rgb(var(--shade-rgb) / 0.5);
+  box-shadow: none;
+  color: var(--ink);
+  font: 600 var(--label-size) / 1 var(--sans);
+  letter-spacing: 0.18em;
+  text-align: left;
+  text-transform: uppercase;
+  text-shadow: none;
+  transition: border-color var(--t-fast) linear, opacity 150ms linear;
+}
+
+/* No inherited menu underline, no diamond except the highlighted choice's. */
+:root[data-polish] #ui .confirm button::after,
+:root[data-polish] #ui #title nav .confirm button::after {
+  display: none;
+}
+
+:root[data-polish] #ui .confirm button::before {
+  content: '';
+  position: absolute;
+  left: calc(11 * var(--u));
+  top: 50%;
+  width: calc(6 * var(--u));
+  height: calc(6 * var(--u));
+  margin-top: calc(-3 * var(--u));
+  background: currentColor;
+  opacity: 0;
+  transform: rotate(45deg);
+  transition: opacity var(--t-base) var(--ease-out);
+}
+
+:root[data-polish] #ui .confirm button:is(:hover, :focus, .is-default) {
+  border-color: var(--ink);
+}
+
+:root[data-polish] #ui .confirm button:is(:focus, .is-default)::before {
+  opacity: 1;
+}
+
+:root[data-polish] #ui .confirm button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgb(var(--shade-rgb) / 0.7);
+}
+
+:root[data-polish] #ui .confirm button.is-default,
+:root[data-polish] #ui #title nav .confirm button.is-default {
+  background: rgb(var(--shade-rgb) / 0.62);
+  box-shadow: none;
+  color: var(--ink);
+}
+
+:root[data-polish] #ui .confirm button.danger,
+:root[data-polish] #ui #title nav .confirm button.danger {
+  border-color: rgb(216 116 74 / 0.85);
+  background: rgb(var(--shade-rgb) / 0.8);
+  color: var(--ember-text);
+}
+
+:root[data-polish] #ui .confirm button.danger:is(:hover, :focus) {
+  border-color: var(--ember-text);
+}
+
+:root[data-polish] #ui .confirm button:active {
+  transform: translateY(1px);
+}
+
+/* Confirm comes up at full strength only once a click on it would count. */
+:root[data-polish] #ui .confirm:not([data-armed]) button.danger {
+  opacity: 0.5;
+}
+
+/* ---- Credits: an end card. */
+:root[data-polish] #ui #pause .panel[data-panel='credits'] p {
+  max-width: 34em;
+  margin: 0 0 calc(12 * var(--u));
+  color: var(--ink-2);
+  font: 400 max(13px, calc(15 * var(--u))) / 1.65 var(--sans);
+}
+
+:root[data-polish] #ui #pause .panel[data-panel='credits'] p:last-child {
+  margin-top: calc(24 * var(--u));
+  padding-top: calc(18 * var(--u));
+  border-top: 1px solid var(--hair);
+  color: var(--ink-3);
+  font-size: max(12px, calc(13 * var(--u)));
+}
+
+:root[data-polish] #ui #pause .music-credit {
+  grid-row: 2;
+  font-size: var(--label-size);
+  color: var(--ink-2);
+}
+
+/* ---- Compact */
+:root[data-polish][data-compact] #ui #pause {
+  grid-template-columns: calc(230 * var(--u)) minmax(0, 1fr);
+  column-gap: calc(24 * var(--u));
+  padding-top: 8vh;
+}
+
+/* A long context line wraps inside the side column instead of running into the tab strip. */
+:root[data-polish][data-compact] #ui #pause .pause-context {
+  max-width: 100%;
+}
+
+:root[data-polish][data-compact] #ui #pause .pause-context span {
+  max-width: 100%;
+  white-space: normal;
+}
+
+:root[data-polish][data-compact] #ui .field {
+  grid-template-columns: calc(150 * var(--u)) minmax(0, 1fr) calc(56 * var(--u));
+  min-height: calc(40 * var(--u));
+}
+
+:root[data-polish][data-compact] #ui .field.radio {
+  grid-template-columns: calc(150 * var(--u)) minmax(0, 1fr);
+}
+
+:root[data-polish][data-compact] #ui :is(.field.check, .field.action) {
+  grid-template-columns: calc(150 * var(--u)) auto minmax(0, 1fr);
+}
+
+:root[data-polish][data-compact] #ui .field.music {
+  grid-template-columns: calc(150 * var(--u)) auto minmax(0, 1fr) auto;
+}
+
+:root[data-polish][data-compact] #ui .field.radio legend {
+  width: calc(150 * var(--u));
+}
+
+:root[data-polish][data-compact] #ui .sw-tabs {
+  gap: calc(20 * var(--u));
+}
+
+/* A confirm open inside a row brings its own cursor. */
+:root[data-polish] #ui .field.action:has(.confirm)::before {
+  display: none;
+}

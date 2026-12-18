@@ -27,6 +27,12 @@ import { createNoise } from '../core/noise.js';
 import { mulberry32, hash2 } from '../core/rng.js';
 import { BEACON_SITES, FIRST_CAMP, CHART_HALF, REGION_INDEX, sampleTerrain, heightAt as hfHeightAt } from './heightfield.js';
 import { createRockMaterial, useRockShadows, hardnessAt, paletteForRegion, strataY, jointAt, PALETTE } from './rockMaterial.js';
+import { FORM_LOD, setFormationTier, formationFieldLook, formationTopExtra, cleanFormationNet, formationVertexLook } from './rockLook/formationShape.js';
+import { paveTuckNoise, setPaveRing } from './rockLook/pavementLook.js';
+import { buildCampLook } from './props/camp.js';
+import { createFormationContact } from './props/contactShadows.js';
+import { placeTalusExtra } from './rockLook/talus.js';
+import { buildBrinePoolsLook } from './props/brinePool.js';
 
 // ---------------------------------------------------------------------------------------
 // Conventions (WP2 spec 0.1)
@@ -53,8 +59,8 @@ const CONV = {
 const BUDGET = {
   low: { ring: 1, density: 0.35, cap: 1200, pave: 1, paveFar: 1, lod0: 350, lod1: 1400, sliceMs: 1.5 },
   medium: { ring: 2, density: 0.6, cap: 2500, pave: 2, paveFar: 2, lod0: 500, lod1: 1700, sliceMs: 2 },
-  high: { ring: 2, density: 0.85, cap: 4500, pave: 2, paveFar: 3, lod0: 650, lod1: 2600, sliceMs: 2.5 },
-  ultra: { ring: 3, density: 1.0, cap: 7000, pave: 3, paveFar: 4, lod0: 900, lod1: 3500, sliceMs: 3 },
+  high: { ring: 2, density: 0.85, cap: 4500, pave: 2, paveFar: 2, lod0: 650, lod1: 2600, sliceMs: 2.5 },
+  ultra: { ring: 3, density: 1.0, cap: 7000, pave: 3, paveFar: 2, lod0: 900, lod1: 3500, sliceMs: 3 },
 };
 
 /** Small-rock record layout (generateChunk, talus): GROUND is the support height under the rock. */
@@ -507,7 +513,7 @@ export function* buildPavementTile(world, tx, tz, lod, exclude) {
       const hz = hh[Math.min(V - 1, j + 1) * V + i] - hh[Math.max(0, j - 1) * V + i];
       const slope = Math.hypot(hx, hz) / (2 * cell);
       const k = nearExclusion(x, z, 0, 4) ? 0 : smoothstep(-0.3, 0.3, ee[o]);
-      yy[o] = h + bulge[o] + paveOffset(x, z, h, slope, cell) * k - (1 - k) * PAVE.TUCK;
+      yy[o] = h + bulge[o] + paveOffset(x, z, h, slope, cell) * k - (1 - k) * (PAVE.TUCK + paveTuckNoise(x, z));
     }
     if (j % 6 === 5) yield;
   }
@@ -552,11 +558,11 @@ export function* buildPavementTile(world, tx, tz, lod, exclude) {
   // A cell is paved where rock is really out (at least two corners clearly exposed), not
   // wherever a bed lies just under a thin sand skin: those drapes made wide, smooth sheets
   // over dune flanks that read as concrete ramps and floating plates.
-  const exposed = (i, j) => (ee[(j + 1) * V + i + 1] > 0.05 ? 1 : 0);
+  const exposed = (i, j) => (ee[(j + 1) * V + i + 1] > -0.3 ? 1 : 0); // look-props P2: any corner near the surface; the tuck draws the edge
   const emit = new Uint8Array(n * n);
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
-      if (exposed(i, j) + exposed(i + 1, j) + exposed(i, j + 1) + exposed(i + 1, j + 1) < 2) continue;
+      if (exposed(i, j) + exposed(i + 1, j) + exposed(i, j + 1) + exposed(i + 1, j + 1) < 1) continue;
       emit[j * n + i] = 1;
       const a = j * W + i;
       const b = a + 1;
@@ -1622,7 +1628,7 @@ function* fieldVertexAO(net, groundY, sandiness) {
 }
 
 /** Formation LODs: target surface quads (LOD 0) and cell size factors. */
-const FIELD_LOD = { quads0: 10000, minCell: 1.3, maxCell: 5.5, factor: [1, 2, 4] };
+const FIELD_LOD = FORM_LOD; // per quality tier (look-props P1a); Low = { quads0: 10000, minCell: 1.3, maxCell: 5.5, factor: [1, 2, 4] }
 /** Talus apron LODs: rows (subsets of the LOD 0 rows) and column divisor. */
 const APRON_ROWS = [12, 6, 3];
 
@@ -1651,6 +1657,7 @@ function jointCarve(shape, J, x, z, hn, rr, R) {
  * heightfield butte.
  */
 function formationField(shape, noiseBand) {
+  if (FORM_LOD) return formationFieldLook(shape, noiseBand, { angLerp, enclosureR, profileScale, jointCarve, hash32, levels: ENCL_LEVELS }); // look-props P1
   const { spec } = shape;
   const H = shape.height;
   const nzN = createNoise(spec.seed ^ 0x5151);
@@ -1724,13 +1731,14 @@ export function* buildFormationGeometry(world, shape, lod) {
   const surf = perim * H + area * (spec.kind === 'spire' ? 0.2 : 1);
   const c0 = Math.min(FIELD_LOD.maxCell, Math.max(FIELD_LOD.minCell, Math.sqrt(surf / FIELD_LOD.quads0)));
   const c = c0 * FIELD_LOD.factor[lod];
-  const pinMax = shape.pins.reduce((m, p) => Math.max(m, p[3]), 0);
+  const pinMax = Math.max(shape.pins.reduce((m, p) => Math.max(m, p[3]), 0), formationTopExtra(shape, { angLerp, enclosureR, profileScale }));
   const y0 = shape.baseY - 8;
   const y1 = shape.topY + pinMax + 4;
   const ext = rMax + 6 + 2 * c;
   const grid = { x0: spec.x - ext, y0, z0: spec.z - ext, nx: Math.ceil((2 * ext) / c) + 1, ny: Math.ceil((y1 - y0) / c) + 1, nz: Math.ceil((2 * ext) / c) + 1, c };
   // Per-height radial bounds for the cheap path (margin covers relief, flutes and cells).
   const fieldFn = formationField(shape, 1.3 + 2 * c);
+  fieldFn.setGrid?.(grid); // look-props: per-column cache
   const band = 2.5 * c + 2.5;
   const bounds = new Float32Array(grid.ny);
   for (let j = 0; j < grid.ny; j++) {
@@ -1753,9 +1761,9 @@ export function* buildFormationGeometry(world, shape, lod) {
     // Below the apron (estimated without the terrain) or the ground: hidden.
     return y > g + angLerp(shape.talus, phi) * Math.pow(1 - t, 1.8) - 2 - c;
   };
-  const net = yield* surfaceNets(grid, field, keep);
+  const net = cleanFormationNet(yield* surfaceNets(grid, field, keep), 40, (x, y, z) => !keep(x, y - 4 - 3 * c, z));
   const groundY = (x, z) => angLerp(shape.gBase, Math.atan2(z - spec.z, x - spec.x));
-  const aoF = yield* fieldVertexAO(net, groundY, 1);
+  const aoF = formationVertexLook(shape, net, yield* fieldVertexAO(net, groundY, 1), { world, skirtSurfaceY, angLerp }); // look-props
   yield;
   // Talus apron: polar rows sampling skirtSurfaceY (LOD rows are subsets of LOD 0 rows).
   const S = APRON_ROWS[lod];
@@ -2503,7 +2511,7 @@ const TITLE_SLICE_MS = 6;
 const ARRIVAL_SLICE_MS = 70;
 
 /** Instance capacity per archetype mesh, by type. */
-const CAPACITY = [2000, 800, 2500, 3000, 600];
+const CAPACITY = [3000, 800, 3500, 4500, 600]; // look-props P3: room for the second talus set
 
 /**
  * Screen-size LOD of a small rock: 0..2, or -1 to cull.
@@ -2529,6 +2537,7 @@ export function createScatterSystem(ctx) {
   const { scene, world, events } = ctx;
   const presetName = () => ctx.quality.preset ?? ctx.quality.level ?? 'medium';
   let B = BUDGET[presetName()] ?? BUDGET.medium;
+  setFormationTier(presetName());
   // Integration (wp/sand): ground-hugging rock (boulders, small rocks, crystals, salt,
   // pavement, camp props) falls into the baked far terrain shadow beyond the cascades. Tall
   // formations keep their own material without it: the bake reads the ground's shadow at a
@@ -2609,7 +2618,7 @@ export function createScatterSystem(ctx) {
 
   addJob(-10, buildArchetypes(), () => {
     archReady = true;
-    camp = buildCampDressing(world, rockMaterial, arch[ROCK_TYPE.BOULDER][1][1]);
+    camp = buildCampLook(ctx, world, rockMaterial, (t, v, l) => arch[t][v][l], { pavementTopAt }); // look-props P5 (was buildCampDressing)
     root.add(camp.group);
     instancesDirty = true;
     collidersDirty = true;
@@ -2621,7 +2630,7 @@ export function createScatterSystem(ctx) {
   const brinePools = [];
   addJob(1, planBrinePools(world), (list) => {
     brinePools.push(...list);
-    pools = buildBrinePools(list, saltMaterial);
+    pools = buildBrinePoolsLook(list, saltMaterial, ctx.world); // look-props P7 (was buildBrinePools)
     root.add(pools.group);
   });
 
@@ -2781,6 +2790,7 @@ export function createScatterSystem(ctx) {
       farTx = ftx;
       farTz = ftz;
       const RF = B.paveFar;
+      setPaveRing([paveMaterial, farMaterial], (ftx + 0.5) * F, (ftz + 0.5) * F, (RF + 0.5) * F);
       for (let dz = -RF; dz <= RF; dz++) {
         for (let dx = -RF; dx <= RF; dx++) requestTile(`f${ftx + dx},${ftz + dz}`, ftx + dx, ftz + dz, 2, 3 + Math.hypot(dx, dz));
       }
@@ -2867,6 +2877,7 @@ export function createScatterSystem(ctx) {
       addJob(formDistance(f) / 500, shapeFormation(world, f.spec), (shape) => {
         f.shape = shape;
         formShapes.push(shape);
+        formContact.add(shape); f.extra = placeTalusExtra(world, shape, { skirtSurfaceY, pavementTopAt, angLerp, archetypeHeight, REC, variants: VARIANTS }); // look-props P3
         let rMax = 0;
         for (const r of shape.block) rMax = Math.max(rMax, r);
         insertCollider(staticGrid, { x: f.spec.x, z: f.spec.z, r: rMax, polar: shape.block }, rMax);
@@ -2945,6 +2956,7 @@ export function createScatterSystem(ctx) {
   })();
   const blobMat = new THREE.MeshBasicMaterial({ map: blobTex, blending: THREE.MultiplyBlending, premultipliedAlpha: true, transparent: true, depthWrite: false, fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   const blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const formContact = createFormationContact(root, world, { skirtSurfaceY, angLerp, tier: presetName }); // look-props P3
   const BLOB_CAP = 1500;
   const blobs = new THREE.InstancedMesh(blobGeo, blobMat, BLOB_CAP);
   blobs.name = 'rock-contact-blobs';
@@ -2988,7 +3000,7 @@ export function createScatterSystem(ctx) {
       // Contact blob for rocks larger than 1 m, within 150 m.
       const size = Math.max(hgt, s);
       const flat = Math.abs(recs[o + REC.TILT_X]) < 0.3 && Math.abs(recs[o + REC.TILT_Z]) < 0.3;
-      if (size > 1 && flat && d < 150 && blobs.count < BLOB_CAP) {
+      if (size > 0.6 && flat && d < (B === BUDGET.low ? 40 : 150) && blobs.count < BLOB_CAP) {
         const r = 1.3 * arch[type][variant][lod].halfWidth * s;
         tmpE.set(recs[o + REC.TILT_X] * 0.5, recs[o + REC.YAW], recs[o + REC.TILT_Z] * 0.5);
         tmpQ.setFromEuler(tmpE);
@@ -3005,6 +3017,7 @@ export function createScatterSystem(ctx) {
     if (camp) for (const b of camp.blobs) blobs.setMatrixAt(blobs.count++, b);
     for (const e of chunks.values()) if (e.recs) pushRecords(e.recs, true);
     for (const f of talusActive) if (f.shape) pushRecords(f.shape.talusRecs, true);
+    for (const f of talusActive) if (f.extra) pushRecords(f.extra, true); // look-props P3 (collider-free, Medium+ by priority)
     // Upload only the buffers that hold instances (or just became empty); hide empty meshes.
     for (const byV of inst) {
       for (const byL of byV) {
@@ -3196,6 +3209,8 @@ export function createScatterSystem(ctx) {
 
   const offQuality = events.on('quality:change', () => {
     B = BUDGET[presetName()] ?? BUDGET.medium;
+    setFormationTier(presetName());
+    formContact.refresh();
     chunkCx = NaN;
     tileTx = NaN;
     farTx = NaN;
@@ -3242,6 +3257,8 @@ export function createScatterSystem(ctx) {
       updateChunks(sx, sz);
       updateTiles(sx, sz);
       updateForms();
+      formContact.update();
+      pools?.update?.(t);
       // (Wait for the camera to reach the arrival spot: the camera system runs after this.)
       const pp = ctx.state.player.position;
       if (burstFirst && !title && Math.hypot(camPos.x - pp.x, camPos.z - pp.z) < 80) {
@@ -3282,6 +3299,7 @@ export function createScatterSystem(ctx) {
       crystalMaterial.dispose();
       saltMaterial.dispose();
       pools?.dispose();
+      formContact.dispose();
       farMaterial.dispose();
     },
   };

@@ -26,6 +26,8 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../core/rng.js';
 import { regionWeights, REGION_COUNT } from './regions.js';
+import { bakeMicroDetail, MICRO_SLOPE } from './rockLook/microBake.js';
+import { paveJointFn, PAVE_JOINT, PAVE_POST, PAVE_NORMAL, PAVE_SINK, PAVE_FAR } from './rockLook/pavementLook.js';
 
 // ---------------------------------------------------------------------------------------
 // Conventions
@@ -75,15 +77,18 @@ const REGION_PALETTE = [PALETTE.camp, PALETTE.kessamir, PALETTE.salt, PALETTE.na
  * Linear sand albedo per region, matched to the terrain shader's sand (so sand on rock
  * ledges and drifts at rock bases meets the dunes without a seam).
  */
+// The terrain's own sand (sandMaterial.js, bible 2.6): tone B to A at 0.55, #B08456 .. #C2A075
+// (the same family as SAND_ALBEDO in lightTable.js); Ashen Stair #8C7460 .. #B79A78; Emberfall
+// #9A5536 .. #B8734A. The older, brighter values made aprons and sand caps stand out.
 const REGION_SAND = [
-  [0.7, 0.45, 0.235],
-  [0.68, 0.44, 0.23],
+  [0.492, 0.297, 0.14],
+  [0.492, 0.297, 0.14],
   [0.8, 0.78, 0.73],
-  [0.7, 0.47, 0.26],
-  [0.64, 0.45, 0.28],
-  [0.68, 0.42, 0.22],
-  [0.66, 0.44, 0.24],
-  [0.62, 0.26, 0.1],
+  [0.492, 0.297, 0.14],
+  [0.378, 0.256, 0.156],
+  [0.492, 0.297, 0.14],
+  [0.492, 0.297, 0.14],
+  [0.409, 0.135, 0.054],
 ];
 
 /**
@@ -107,7 +112,11 @@ export function paletteForRegion(regionIndex) {
  * @returns {number}
  */
 export function strataY(x, y, z) {
-  return y + 1.6 * Math.sin(x * 0.0023 + 1.3) * Math.sin(z * 0.0019 - 0.7) + 0.7 * Math.sin(x * 0.011 + z * 0.007) + 0.009 * x + 0.005 * z;
+  return (
+    y + 1.6 * Math.sin(x * 0.0023 + 1.3) * Math.sin(z * 0.0019 - 0.7) + 0.7 * Math.sin(x * 0.011 + z * 0.007) + 0.009 * x + 0.005 * z +
+    // look-props P1c: band edges not ruled (depends on x, z only; mirrored in rkStrataY).
+    0.55 * Math.sin(x * 0.017 + 0.6) * Math.sin(z * 0.013 - 1.1) + 0.45 * Math.sin(x * 0.011 - z * 0.014 + 2.3) + 0.2 * Math.sin(x * 0.11 + z * 0.07) * Math.sin(z * 0.09 - x * 0.13)
+  );
 }
 
 /**
@@ -384,23 +393,29 @@ vec3 voro( vec2 p, float per ) {
 // Height in metres over one tile; also returns the cavity amount. Mode 0: grain, lumps,
 // a sparse broken crack set and a few solution pits. Mode 2: broad lumps only.
 float rockH( vec2 uv, out float cav ) {
+	// One return at the end, every path assigns h and cav (an early return made the HLSL
+	// translator warn about an uninitialized f_rockH).
+	float h = 0.0;
+	cav = 0.0;
 	float lumps = fbm( uv * 4.0, 4.0, 5 );
 	if ( uMode > 1.5 ) {
 		cav = clamp( ( 0.45 - lumps ) * 2.0, 0.0, 1.0 );
-		return 0.06 * lumps + 0.015 * fbm( uv * 16.0 + 4.1, 16.0, 3 );
+		h = 0.06 * lumps + 0.015 * fbm( uv * 16.0 + 4.1, 16.0, 3 );
+	} else {
+		vec2 w = vec2( fbm( uv * 6.0, 6.0, 3 ), fbm( uv * 6.0 + vec2( 5.2, 1.3 ), 6.0, 3 ) ) - 0.5;
+		float grain = fbm( uv * 48.0, 48.0, 3 );
+		vec3 v1 = voro( uv * 4.0 + w * 0.15, 4.0 );
+		float m1 = smoothstep( 0.6, 0.7, fbm( uv * 3.0 + 9.1, 3.0, 2 ) ) * smoothstep( 0.35, 0.6, fbm( uv * 13.0 + 1.9, 13.0, 2 ) );
+		float c1 = ( 1.0 - smoothstep( 0.0, 0.025, v1.y - v1.x ) ) * m1;
+		vec3 v2 = voro( uv * 11.0 + w * 0.3, 11.0 );
+		float m2 = smoothstep( 0.62, 0.72, fbm( uv * 5.0 + 2.3, 5.0, 2 ) ) * smoothstep( 0.35, 0.6, fbm( uv * 17.0 + 4.4, 17.0, 2 ) );
+		float c2 = ( 1.0 - smoothstep( 0.0, 0.03, v2.y - v2.x ) ) * m2;
+		vec3 vp = voro( uv * 20.0, 20.0 );
+		float pit = ( 1.0 - smoothstep( 0.04, 0.2, vp.x ) ) * step( 0.93, vp.z );
+		cav = clamp( c1 * 0.4 + c2 * 0.3 + pit * 0.6 + ( 0.4 - lumps ) * 0.15, 0.0, 1.0 );
+		h = 0.012 * lumps + 0.0025 * grain - 0.0035 * c1 - 0.0012 * c2 - 0.004 * pit;
 	}
-	vec2 w = vec2( fbm( uv * 6.0, 6.0, 3 ), fbm( uv * 6.0 + vec2( 5.2, 1.3 ), 6.0, 3 ) ) - 0.5;
-	float grain = fbm( uv * 48.0, 48.0, 3 );
-	vec3 v1 = voro( uv * 4.0 + w * 0.15, 4.0 );
-	float m1 = smoothstep( 0.6, 0.7, fbm( uv * 3.0 + 9.1, 3.0, 2 ) ) * smoothstep( 0.35, 0.6, fbm( uv * 13.0 + 1.9, 13.0, 2 ) );
-	float c1 = ( 1.0 - smoothstep( 0.0, 0.025, v1.y - v1.x ) ) * m1;
-	vec3 v2 = voro( uv * 11.0 + w * 0.3, 11.0 );
-	float m2 = smoothstep( 0.62, 0.72, fbm( uv * 5.0 + 2.3, 5.0, 2 ) ) * smoothstep( 0.35, 0.6, fbm( uv * 17.0 + 4.4, 17.0, 2 ) );
-	float c2 = ( 1.0 - smoothstep( 0.0, 0.03, v2.y - v2.x ) ) * m2;
-	vec3 vp = voro( uv * 20.0, 20.0 );
-	float pit = ( 1.0 - smoothstep( 0.04, 0.2, vp.x ) ) * step( 0.93, vp.z );
-	cav = clamp( c1 * 0.4 + c2 * 0.3 + pit * 0.6 + ( 0.4 - lumps ) * 0.15, 0.0, 1.0 );
-	return 0.012 * lumps + 0.0025 * grain - 0.0035 * c1 - 0.0012 * c2 - 0.004 * pit;
+	return h;
 }
 void main() {
 	vec2 uv = vUv;
@@ -409,7 +424,8 @@ void main() {
 		return;
 	}
 	float e = 1.0 / uRes;
-	float cav, dummy;
+	float cav = 0.0;
+	float dummy = 0.0;
 	float h = rockH( uv, cav );
 	float hx = rockH( uv + vec2( e, 0.0 ), dummy ) - rockH( uv - vec2( e, 0.0 ), dummy );
 	float hy = rockH( uv + vec2( 0.0, e ), dummy ) - rockH( uv - vec2( 0.0, e ), dummy );
@@ -550,6 +566,8 @@ export function getRockResources(renderer) {
   const detail = bakeTarget(renderer, DETAIL_SIZE, 0).texture;
   const macro = bakeTarget(renderer, 512, 2).texture;
   const noise = bakeTarget(renderer, NOISE_SIZE, 1).texture;
+  // Rock ground micro detail (look-props P2).
+  const micro = bakeMicroDetail(renderer).texture;
   const sand = buildSandMap();
   const uniforms = {
     tRkStrata: { value: strata },
@@ -558,6 +576,7 @@ export function getRockResources(renderer) {
     tRkMacro: { value: macro },
     tRkNoise: { value: noise },
     tRkSand: { value: sand },
+    tRkMicro: { value: micro },
     uRkLedge: { value: 0.07 },
     uRkCap: { value: capUniform() },
     uRkFacet: { value: 0.0 },
@@ -583,7 +602,8 @@ export const ROCK_GLSL = /* glsl */ `
 #define RK_PERIOD ${STRATA_PERIOD.toFixed(1)}
 #define RK_ROWS ${(PALETTE_SLOTS * ROWS_PER_PALETTE).toFixed(1)}
 float rkStrataY( vec3 p ) {
-	return p.y + 1.6 * sin( p.x * 0.0023 + 1.3 ) * sin( p.z * 0.0019 - 0.7 ) + 0.7 * sin( p.x * 0.011 + p.z * 0.007 ) + 0.009 * p.x + 0.005 * p.z;
+	return p.y + 1.6 * sin( p.x * 0.0023 + 1.3 ) * sin( p.z * 0.0019 - 0.7 ) + 0.7 * sin( p.x * 0.011 + p.z * 0.007 ) + 0.009 * p.x + 0.005 * p.z
+		+ 0.55 * sin( p.x * 0.017 + 0.6 ) * sin( p.z * 0.013 - 1.1 ) + 0.45 * sin( p.x * 0.011 - p.z * 0.014 + 2.3 ) + 0.2 * sin( p.x * 0.11 + p.z * 0.07 ) * sin( p.z * 0.09 - p.x * 0.13 );
 }
 float rkRow( float palette ) {
 	return ( floor( palette + 0.5 ) * ${ROWS_PER_PALETTE.toFixed(1)} + ${(ROWS_PER_PALETTE / 2).toFixed(1)} ) / RK_ROWS;
@@ -657,6 +677,9 @@ gl_Position = projectionMatrix * mvPosition;
 const STD_VERT_PARS = /* glsl */ `
 ${VERT_PARS}
 attribute vec4 aRockAO;
+#ifdef RK_PAVE
+uniform vec3 uRkPaveC;
+#endif
 varying vec3 vRkW;
 varying vec3 vRkN;
 varying vec4 vRkRock;
@@ -670,6 +693,10 @@ vRkW = rkW.xyz;
 vRkN = rkWn;
 vRkRock = aRock;
 vRkAO = aRockAO;
+#ifdef RK_PAVE
+${PAVE_SINK}
+vRkW = rkW.xyz;
+#endif
 vec4 mvPosition = viewMatrix * rkW;
 gl_Position = projectionMatrix * mvPosition;
 `;
@@ -680,6 +707,13 @@ uniform sampler2D tRkHard;
 uniform sampler2D tRkDetail;
 uniform sampler2D tRkMacro;
 uniform sampler2D tRkNoise;
+uniform sampler2D tRkMicro;
+#ifdef RK_PAVE
+${paveJointFn(JOINT_A, JOINT_B)}
+#define RK_Y1_GAIN ${MICRO_SLOPE.toFixed(1)}
+#else
+#define RK_Y1_GAIN 8.0
+#endif
 #ifdef RK_HOLE
 uniform vec4 uRkHole;
 #endif
@@ -728,7 +762,19 @@ rkTw /= rkTw.x + rkTw.y + rkTw.z;
 const float rkS1 = 1.0 / ${DETAIL_TILE_M.toFixed(2)};
 const float rkS2 = 1.0 / 17.3;
 vec4 rkX1 = texture2D( tRkDetail, vec2( rkP.z, rkSy ) * rkS1 );
+#ifdef RK_PAVE
+// Rock ground: the micro tile at two scales (2.6 m, and 0.83 m turned by 35 degrees), the
+// first one's strength varied by a broad noise, so nothing repeats every 2.6 m.
+vec4 rkY1 = texture2D( tRkMicro, rkP.xz * rkS1 + 0.23 );
+vec4 rkY1b = texture2D( tRkMicro, mat2( 0.819, -0.574, 0.574, 0.819 ) * rkP.xz / 0.83 + 0.61 );
+float rkF0 = rkFade( rkFp, 0.011 );
+float rkY1k = 1.0 + 0.45 * sin( rkP.x * 0.83 + 1.3 * sin( rkP.z * 0.61 ) ) * sin( rkP.z * 0.71 + 1.7 * sin( rkP.x * 0.47 ) );
+rkY1.xy = 0.5 + ( rkY1.xy - 0.5 ) * rkY1k + mat2( 0.819, 0.574, -0.574, 0.819 ) * ( rkY1b.xy - 0.5 ) * 0.7 * rkF0;
+rkY1.b += ( rkY1b.b - 0.5 ) * 0.3 * rkF0;
+rkY1.a = max( rkY1.a * rkY1k, rkY1b.a * 0.6 * rkF0 );
+#else
 vec4 rkY1 = texture2D( tRkDetail, rkP.xz * rkS1 );
+#endif
 vec4 rkZ1 = texture2D( tRkDetail, vec2( rkP.x, rkSy ) * rkS1 );
 vec4 rkX2 = texture2D( tRkMacro, vec2( rkP.z, rkSy ) * rkS2 + 0.37 );
 vec4 rkY2 = texture2D( tRkMacro, rkP.xz * rkS2 + 0.61 );
@@ -737,7 +783,7 @@ float rkF1 = rkFade( rkFp, 0.03 );
 float rkF2 = rkFade( rkFp, 0.2 );
 float rkF3 = rkFade( rkFp, 1.2 );
 vec2 rkSx = ( rkX1.xy - 0.5 ) * 8.0 * rkF1 + ( rkX2.xy - 0.5 ) * 8.0 * rkF2 * 0.8;
-vec2 rkSyy = ( rkY1.xy - 0.5 ) * 8.0 * rkF1 + ( rkY2.xy - 0.5 ) * 8.0 * rkF2 * 0.8;
+vec2 rkSyy = ( rkY1.xy - 0.5 ) * RK_Y1_GAIN * rkF1 + ( rkY2.xy - 0.5 ) * 8.0 * rkF2 * 0.8;
 vec2 rkSz = ( rkZ1.xy - 0.5 ) * 8.0 * rkF1 + ( rkZ2.xy - 0.5 ) * 8.0 * rkF2 * 0.8;
 vec3 rkG = rkTw.x * vec3( 0.0, rkSx.y, rkSx.x ) + rkTw.y * vec3( rkSyy.x, 0.0, rkSyy.y ) + rkTw.z * vec3( rkSz.x, rkSz.y, 0.0 );
 float rkH1 = rkX1.b * rkTw.x + rkY1.b * rkTw.y + rkZ1.b * rkTw.z;
@@ -769,24 +815,19 @@ vec4 rkBY = texture2D( tRkMacro, rkP.xz / 5.1 + 0.53 );
 vec4 rkBZ = texture2D( tRkMacro, vec2( rkP.x, rkSy * 1.3 ) / 5.1 + 0.29 );
 float rkFB = rkFade( rkFp, 0.45 ) * ( 1.0 - 0.6 * rkTalus );
 #ifdef RK_PAVE
-rkFB *= 0.15;
+rkFB *= 0.3;
 #endif
 rkG += ( rkTw.x * vec3( 0.0, rkBX.y - 0.5, rkBX.x - 0.5 ) + rkTw.y * vec3( rkBY.x - 0.5, 0.0, rkBY.y - 0.5 ) + rkTw.z * vec3( rkBZ.x - 0.5, rkBZ.y - 0.5, 0.0 ) ) * 8.0 * 3.4 * rkFB;
 float rkBH = rkBX.b * rkTw.x + rkBY.b * rkTw.y + rkBZ.b * rkTw.z;
 rkDh = mix( rkDh, rkDh * 0.6 + rkBH * 0.4, rkFB );
 
+// Half-metre noise: patina patches, and the width of pavement cracks along their length.
+vec4 rkN3 = texture2D( tRkNoise, rkP.xz / 3.7 + 0.3 );
 #ifdef RK_PAVE
-// Joints: narrow dark cracks along the shared joint network, sand caught in them, and
-// rounded shoulders (geometry near the camera, shading further out).
-vec4 rkJ = rkJoint( rkP.xz );
-float rkJw = ( 0.012 + 0.022 * rkN2.g ) * ( 0.3 + 1.5 * rkJ.w ) * ( 1.0 + 0.8 * rkJ.y );
-float rkCrack = ( 1.0 - smoothstep( rkJw, rkJw + max( rkFp, 0.004 ), rkJ.x ) ) * min( 1.0, 2.0 * rkJw / max( rkFp, 1e-4 ) );
-float rkShoulder = ( 1.0 - smoothstep( 0.0, 0.32 + 0.25 * rkJ.y, rkJ.x ) ) * ( 0.35 + 0.65 * rkJ.w );
-// The joint net is projected from above: on steep faces it would stretch into long comb
-// strips, so it fades out there and the strata bands carry the face instead.
-float rkFlat = smoothstep( 0.72, 0.88, rkN0.y );
-rkCrack *= rkFlat;
-rkShoulder *= rkFlat;
+// Pits and grain shade only up close: beyond 6 m they would stipple the ground.
+rkCav *= 1.0 - 0.85 * smoothstep( 5.0, 12.0, rkDist );
+// Joints as real cracks (look-props P2, rockLook/pavementLook.js); no shoulder band.
+${PAVE_JOINT}
 #endif
 
 vec3 rkAlb;
@@ -814,6 +855,8 @@ if ( uRkMode < 1.5 ) {
 	rkAlb *= 0.88 + 0.24 * rkJ.z;
 	#endif
 	rkAlb *= 1.0 + 0.04 * sin( rkLamPh ) * rkLam;
+	// Colour along a bed varies (look-props P1c): each bed picks its own mix of two broad noises.
+	rkAlb *= 0.88 + 0.24 * mix( rkN1.r, rkN1.b, fract( rkHd.a * 7.31 ) );
 	rkAlb *= 0.78 + 0.44 * rkDh;
 	rkAlb *= 0.88 + 0.24 * rkN1.r;
 	#ifdef RK_PAVE
@@ -836,19 +879,25 @@ if ( uRkMode < 1.5 ) {
 	// Weathered tops: bleached toward the sand tone, mottled with dark patina.
 	float rkTop = smoothstep( 0.55, 0.9, rkN0.y );
 	float rkBl = dot( rkAlb, vec3( 0.2126, 0.7152, 0.0722 ) );
-	vec3 rkBleach = mix( rkAlb, rkBl * vec3( 1.5, 1.22, 1.0 ) * 1.2, 0.55 ) * ( 0.92 + 0.16 * rkN2.g );
+	// (toward the ground's sand tone, not toward white: pale caps on boulders read as snow)
+	vec3 rkBleach = mix( rkAlb, mix( rkBl * vec3( 1.5, 1.22, 1.0 ) * 1.2, rkSandCol * 1.05, 0.6 ), 0.5 ) * ( 0.92 + 0.16 * rkN2.g );
 	#ifdef RK_PAVE
 	rkAlb = mix( rkAlb, rkBleach, rkTop * 0.3 );
 	#else
 	rkAlb = mix( rkAlb, rkBleach, rkTop * 0.8 );
 	#endif
-	float rkPat = texture2D( tRkNoise, rkP.xz / 3.7 + 0.3 ).g * 0.7 + rkN2.r * 0.4;
+	float rkPat = rkN3.g * 0.7 + rkN2.r * 0.4;
 	float rkPatina = smoothstep( 0.6, 0.8, rkPat ) * rkTop;
 	#ifdef RK_PAVE
-	// Pavement: sparse small dark lichen and manganese spots instead of broad clouds.
-	float rkSpot = 1.0 - smoothstep( 0.05, 0.12, texture2D( tRkNoise, rkP.xz / 2.3 + 0.7 ).a + 0.12 * ( rkN2.r - 0.5 ) );
-	rkPatina = rkSpot * smoothstep( 0.45, 0.7, rkN1.g ) * rkTop;
-	rkAlb = mix( rkAlb, rkAlb * vec3( 0.42, 0.36, 0.33 ), rkPatina * 0.6 );
+	// Pavement: sparse ragged patches of dark lichen and manganese, 0.2-0.6 m, in a few areas
+	// (ragged at the scale of the grain; the old Voronoi dots read as stippling at distance).
+	float rkSpot = smoothstep( 0.6, 0.68, rkN3.g * 0.6 + rkN3.b * 0.4 + 0.25 * ( rkY1.b - 0.5 ) * rkF1 );
+	rkPatina = rkSpot * smoothstep( 0.5, 0.7, rkN1.g ) * smoothstep( 0.45, 0.6, rkN2.b ) * rkTop;
+	rkAlb = mix( rkAlb, rkAlb * vec3( 0.5, 0.44, 0.4 ), rkPatina * 0.55 );
+	// Grain: light and dark grains as a fine speckle of the colour, up close.
+	rkAlb *= 1.0 + ( 0.45 * ( rkY1b.b - 0.5 ) - 0.15 * rkY1b.a ) * rkF0 + 0.22 * ( rkY1.b - 0.5 ) * rkF1;
+	// Mineral staining at the scale of a hand to a stride.
+	rkAlb *= 0.9 + 0.2 * rkN3.g;
 	#else
 	rkAlb = mix( rkAlb, rkAlb * vec3( 0.6, 0.52, 0.47 ), rkPatina * 0.35 );
 	#endif
@@ -887,7 +936,7 @@ rkSandAmt += rkTalus * smoothstep( 0.55, 0.85, rkN0.y + 0.5 * ( rkN1.g - 0.5 ) +
 #ifdef RK_PAVE
 rkSandAmt = smoothstep( 0.75, 0.95, rkUp ) * smoothstep( 0.8, 1.0, rkLow ) * 0.35;
 rkSandAmt += rkShoulder * smoothstep( 0.4, 0.7, rkN1.g + 0.3 * rkN2.b ) * 0.55 * smoothstep( 0.6, 0.85, rkN0.y );
-rkSandAmt += rkCrack * smoothstep( 0.62, 0.75, rkN2.g + 0.3 * rkN1.b );
+rkSandAmt += rkFill;
 #endif
 rkSandAmt = clamp( rkSandAmt * vRkAO.w * uRkSandiness, 0.0, 1.0 );
 vec3 rkSandC = rkSandCol * ( 0.9 + 0.2 * rkN2.g );
@@ -907,13 +956,16 @@ rkRough = mix( rkRough, 0.96, clamp( rkCav, 0.0, 1.0 ) * 0.5 );
 #ifdef RK_PAVE
 rkAO = mix( 1.0, rkAO, 0.5 );
 rkAO *= mix( 0.62, 1.0, 1.0 - rkShoulder * ( 1.0 - rkSandAmt ) );
-rkAlb = mix( rkAlb, rkAlb * mix( 0.2, 0.7, rkSandAmt ), rkCrack );
-rkAO *= 1.0 - 0.5 * rkCrack;
+${PAVE_POST}
+${PAVE_FAR}
 #endif
 diffuseColor.rgb = rkAlb * mix( 1.0, rkAO, 0.55 );
 
 vec3 rkGf = rkG * ( 1.0 - 0.75 * rkSandAmt );
 vec3 rkNW = normalize( rkN0 - ( rkGf - dot( rkGf, rkN0 ) * rkN0 ) );
+#ifdef RK_PAVE
+${PAVE_NORMAL}
+#endif
 `;
 
 const FRAG_NORMAL = /* glsl */ `
@@ -951,6 +1003,8 @@ export function createRockMaterial(ctx, opts = {}) {
     uRkSandiness: { value: opts.sandiness ?? (modeName === 'salt' || modeName === 'crystal' ? 0.2 : 1) },
     uRkTint: { value: new THREE.Color(opts.color ?? 0xffffff) },
     uRkHole: { value: new THREE.Vector4(0, 0, 0, 0) },
+    // Far pavement ring: centre x, z and half size (rockLook/pavementLook.js setPaveRing).
+    uRkPaveC: { value: new THREE.Vector3(0, 0, 1e6) },
   };
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0 });
   material.name = `sandwake-rock-${modeName}`;
@@ -972,7 +1026,7 @@ export function createRockMaterial(ctx, opts = {}) {
     fs = patch(fs, '#include <aomap_fragment>', FRAG_AO, 'after');
     shader.fragmentShader = fs;
   };
-  material.customProgramCacheKey = () => `sandwake-rock-2${opts.hole ? '-hole' : ''}${opts.pavement ? '-pave' : ''}`;
+  material.customProgramCacheKey = () => `sandwake-rock-4${opts.hole ? '-hole' : ''}${opts.pavement ? '-pave' : ''}`;
   material.userData.depthMaterial = res.depth;
   material.userData.rockUniforms = own;
   return material;

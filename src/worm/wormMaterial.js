@@ -1,11 +1,21 @@
 /**
- * Waker hide: GPU-baked procedural mask textures, the spine-deform shader chunk shared by
- * every Waker part, and all Waker materials with matching shadow-depth materials
- * (WP1 spec sections 2.1, 3).
+ * The Waker's hide (docs/specs/waker-worm-design.md): GPU-baked bark-and-leather masks, the
+ * spine-deform shader chunk shared by every Waker part, and every Waker material with a
+ * matching shadow-depth material.
  *
  * Every Waker vertex is authored in spine space `q = (lateral, dorsal, s)` and bent in the
- * vertex shader by `tSpine` (91 x 3 RGBA float texels, see wormMesh.js). One uniforms object
- * is shared by every material so `wormSystem` drives the whole creature through it.
+ * vertex shader by `tSpine` (WORM.NODE x 3 RGBA float texels, see wormMesh.js). One uniforms
+ * object is shared by every material, so `wormSystem` drives the whole creature through it.
+ *
+ * Parts and their deform paths:
+ * - `tube`  the ringed body: position = (theta, relief offset m, s), `aRing` = (ring
+ *           coordinate, relief-in-geometry flag, ring length, radius factor). The rings bunch
+ *           inside a bend and stretch outside, and a slow peristaltic swell runs tail-ward.
+ * - `lip`   the four lips: three key poses (closed, half, open) blended by the mouth-open
+ *           amount (`uJaw`, 0..1; below MOUTH_DEAD the mouth is closed).
+ * - `tooth` instanced teeth on the lips' inner faces (they fold flat as the lips close) and
+ *           on down the throat.
+ * - `rigid` static spine-space parts: the gullet and the Caller's rig.
  *
  * Frame convention: the spine texture stores forward `f` (toward the snout) and an up hint.
  * The shader derives `r = cross(f, up)` (the animal's right) and `u = cross(r, f)`, and maps
@@ -14,16 +24,67 @@
  * @module worm/wormMaterial
  */
 import * as THREE from 'three';
+import { WORM, bodyRadiusGLSL } from './wormSim.js';
 
-/** Number of spine nodes and their spacing (WP1 2.1). */
-export const SPINE_NODES = 91;
-export const SPINE_DS = 160 / 90;
+/** Number of spine nodes and their spacing: the simulation's, one source of truth. */
+export const SPINE_NODES = WORM.NODE;
+export const SPINE_DS = WORM.DS;
+/** The head swings into a turn over the first HEAD_YAW_S metres (the head length). */
+export const HEAD_YAW_S = WORM.HEAD_LEN;
+const f1 = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
 
-/** Hide bake sizes per quality preset (WP1 3.1). */
+/** Hide bake size per quality preset (one tileable 8 m square). */
 export const BAKE_SIZE = { low: 512, medium: 1024, high: 2048, ultra: 2048 };
 
-/** Plate parallax steps per preset: none on Low, one offset step on Medium, POM above. */
-export const POM_STEPS = { low: 0, medium: 1, high: 12, ultra: 16 };
+/**
+ * Ring-groove parallax steps per preset, used where the rings are not in the geometry (the
+ * simpler rings far along the body): none on Low.
+ */
+export const POM_STEPS = { low: 0, medium: 3, high: 6, ultra: 10 };
+
+/** Peak emissive strength of the groove glow (times uTeal, at uGrooveGlow = 1): faint. */
+export const GROOVE_GLOW = 0.3;
+/** Teeth curve toward a point this far down the throat: [nearest arc position, depth beyond]. */
+export const TOOTH_AIM = [4, 16];
+/** Tooth curvature: sideways offset of the tip as a fraction of the length. */
+export const TOOTH_CURVE = 0.3;
+/** Gullet rib spacing, metres (wormMesh GULLET_RIB uses the same number). */
+export const GULLET_RIB_M = 1.5;
+
+/** World size of one hide tile, metres (u around the body, v along it). */
+export const HIDE_TILE_M = 8;
+
+/**
+ * Mouth-open amounts (`uJaw`, the sim's `state.jaw`) at or below this are a closed mouth: the
+ * cruise mouth stays shut and its teeth are not drawn. MOUTH_DEAD..1 maps onto closed..open.
+ */
+export const MOUTH_DEAD = 0.1;
+
+/**
+ * Gape: as the mouth opens the head and throat distend, so the open maw is as wide as the
+ * body behind it. ROOT_S: arc position of the lip root (full distension from there forward);
+ * END_S: where the distension has faded out; K: radius factor at the lip root for the closed,
+ * half and open poses.
+ */
+export const GAPE = Object.freeze({ ROOT_S: 4, END_S: 50, K: [1, 1.4, 1.7] });
+
+/**
+ * JS twin of the shader's gape factor: radius multiplier at arc s for a mouth-open amount.
+ * @param {number} s arc length behind the snout
+ * @param {number} jaw mouth-open amount 0..1 (uJaw)
+ */
+export function gapeAt(s, jaw) {
+  const t = Math.min(1, Math.max(0, (jaw - MOUTH_DEAD) / (1 - MOUTH_DEAD)));
+  const k = GAPE.K[0] * (1 - t) * (1 - 2 * t) + GAPE.K[1] * 4 * t * (1 - t) + GAPE.K[2] * t * (2 * t - 1);
+  const x = Math.min(1, Math.max(0, (s - GAPE.ROOT_S) / (GAPE.END_S - GAPE.ROOT_S)));
+  return 1 + (k - 1) * (1 - x * x * (3 - 2 * x));
+}
+
+/** Band profile exponent of a ring (wormMesh RING_FLAT uses the same number). */
+export const RING_PROFILE = 0.5;
+
+/** Peristaltic swell: amplitude (fraction of radius) and wavelength, metres (design 2). */
+export const SWELL = { amp: 0.03, wave: 60 };
 
 /**
  * Resolve the quality preset name with a safe default.
@@ -48,9 +109,25 @@ export const HEAD_YAW_SIGN = -1;
  * @param {number} yaw uHeadYaw (spec convention)
  */
 export function headYawLateral(s, yaw) {
-  if (s >= 11) return 0;
-  const t = Math.min(1, Math.max(0, (11 - s) / 11));
-  return HEAD_YAW_SIGN * yaw * (11 - s) * t * t * (3 - 2 * t);
+  if (s >= HEAD_YAW_S) return 0;
+  const t = Math.min(1, Math.max(0, (HEAD_YAW_S - s) / HEAD_YAW_S));
+  return HEAD_YAW_SIGN * yaw * (HEAD_YAW_S - s) * t * t * (3 - 2 * t);
+}
+
+/**
+ * JS twin of the shader's peristaltic swell factor (radius multiplier) at arc s for phase p.
+ * The swell fades out over the head, around the saddle (the rider sits on a fixed height) and
+ * toward the tail tip.
+ * @param {number} s
+ * @param {number} phase  uPeri
+ */
+export function swellAt(s, phase) {
+  const sm = (a, b, x) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  const saddle = 1 - Math.exp(-(((s - WORM.SADDLE_S) / 22) ** 2));
+  return 1 + SWELL.amp * Math.sin(2 * Math.PI * (s / SWELL.wave - phase)) * sm(20, 60, s) * saddle * (1 - sm(360, WORM.LENGTH, s));
 }
 
 // ---------------------------------------------------------------------------------------
@@ -61,14 +138,15 @@ const SPINE_GLSL = /* glsl */ `
 uniform highp sampler2D tSpine;
 uniform float uDS;
 uniform float uTime;
+uniform float uPeri;
 uniform float uJaw;
 uniform float uJawLow;
 uniform float uHeadYaw;
-uniform float uSail;
 uniform float uSpeed01;
+uniform float uFlutter;
 struct WkFrame { vec3 p; vec3 f; vec3 u; vec3 r; float rad; float sandY; float em; };
 WkFrame wkSpineAt( float s ) {
-	float x = clamp( s / uDS, 0.0, 89.999 );
+	float x = clamp( s / uDS, 0.0, ${f1(WORM.NODE - 1.001)} );
 	int i = int( x ); float k = x - float( i );
 	vec4 a0 = texelFetch( tSpine, ivec2( i, 0 ), 0 ), a1 = texelFetch( tSpine, ivec2( i + 1, 0 ), 0 );
 	vec4 b0 = texelFetch( tSpine, ivec2( i, 1 ), 0 ), b1 = texelFetch( tSpine, ivec2( i + 1, 1 ), 0 );
@@ -81,27 +159,50 @@ WkFrame wkSpineAt( float s ) {
 	fr.em = mix( c0.w, c1.w, k );
 	return fr;
 }
+vec3 wkSpineF( float s ) {
+	float x = clamp( s / uDS, 0.0, ${f1(WORM.NODE - 1.001)} );
+	int i = int( x ); float k = x - float( i );
+	return normalize( mix( texelFetch( tSpine, ivec2( i, 1 ), 0 ).xyz, texelFetch( tSpine, ivec2( i + 1, 1 ), 0 ).xyz, k ) );
+}
 // Spine space -> object space. Past either end the body continues straight along f.
 vec3 wkBend( vec3 q, WkFrame fr ) {
-	float sc = clamp( q.z, 0.0, 160.0 );
+	float sc = clamp( q.z, 0.0, ${f1(WORM.LENGTH)} );
 	return fr.p + fr.r * q.x + fr.u * q.y - fr.f * ( q.z - sc );
 }
 vec3 wkBendN( vec3 n, WkFrame fr ) { return normalize( fr.r * n.x + fr.u * n.y - fr.f * n.z ); }
 float wkSmooth( float x ) { x = clamp( x, 0.0, 1.0 ); return x * x * ( 3.0 - 2.0 * x ); }
-// Rest radius profile (WP1 1, bodyRadius): rigid parts are authored against it.
-float wkRestR( float s ) {
-	if ( s < 11.0 ) return 3.2 + 2.4 * wkSmooth( s / 11.0 );
-	if ( s < 30.0 ) return 5.6 + 0.4 * wkSmooth( ( s - 11.0 ) / 19.0 );
-	if ( s < 85.0 ) return 6.0;
-	return 1.2 + 4.8 * ( 1.0 - pow( min( 1.0, ( s - 85.0 ) / 75.0 ), 1.6 ) );
+// Mouth-open amount -> pose parameter: closed below the dead zone.
+float wkJawT( float j ) { return clamp( ( j - ${f1(MOUTH_DEAD)} ) / ${f1(1 - MOUTH_DEAD)}, 0.0, 1.0 ); }
+// Rest radius profile (bodyRadius): rigid parts are authored against it.
+${bodyRadiusGLSL('wkRestR')}
+// Peristaltic swell (swellAt in JS): faded over the head, around the saddle and at the tail.
+float wkSwell( float s ) {
+	float sad = 1.0 - exp( - pow( ( s - ${f1(WORM.SADDLE_S)} ) / 22.0, 2.0 ) );
+	return 1.0 + ${f1(SWELL.amp)} * sin( 6.28318 * ( s / ${f1(SWELL.wave)} - uPeri ) ) * smoothstep( 20.0, 60.0, s ) * sad * ( 1.0 - smoothstep( 360.0, ${f1(WORM.LENGTH)}, s ) );
 }
-// The head looks into the turn before the body follows (WP1 2.3). uHeadYaw keeps its spec
-// meaning: positive turns the head toward spec +r = cross(up, f), which is -x in this spine
-// space (x runs along cross(f, up)). See headYawLateral() for the JS twin.
-float wkHeadYaw( float s ) { return s < 11.0 ? ${HEAD_YAW_SIGN.toFixed(1)} * uHeadYaw * ( 11.0 - s ) * smoothstep( 11.0, 0.0, s ) : 0.0; }
-vec3 wkRodrigues( vec3 v, vec3 k, float a ) {
-	float c = cos( a ), s = sin( a );
-	return v * c + cross( k, v ) * s + k * dot( k, v ) * ( 1.0 - c );
+// The head looks into the turn before the body follows. uHeadYaw keeps its spec meaning:
+// positive turns the head toward spec +r = cross(up, f), which is -x in this spine space.
+float wkHeadYaw( float s ) { return s < ${f1(HEAD_YAW_S)} ? ${HEAD_YAW_SIGN.toFixed(1)} * uHeadYaw * ( ${f1(HEAD_YAW_S)} - s ) * smoothstep( ${f1(HEAD_YAW_S)}, 0.0, s ) : 0.0; }
+vec3 wkLag( vec3 a, vec3 b, vec3 c, float t ) {
+	return a * ( 1.0 - t ) * ( 1.0 - 2.0 * t ) + b * 4.0 * t * ( 1.0 - t ) + c * t * ( 2.0 * t - 1.0 );
+}
+// Gape (gapeAt in JS): the head and throat distend as the mouth opens.
+float wkGape( float s ) {
+	float t = wkJawT( max( uJaw, uJawLow ) );
+	float k = ${f1(GAPE.K[0])} * ( 1.0 - t ) * ( 1.0 - 2.0 * t ) + ${f1(GAPE.K[1])} * 4.0 * t * ( 1.0 - t ) + ${f1(GAPE.K[2])} * t * ( 2.0 * t - 1.0 );
+	return 1.0 + ( k - 1.0 ) * ( 1.0 - smoothstep( ${f1(GAPE.ROOT_S)}, ${f1(GAPE.END_S)}, s ) );
+}
+// Rigid spine-space point: follow the live radius (and the swell), the head yaw and the bend.
+void wkRigid( inout vec3 q, inout vec3 n, inout vec3 t, out WkFrame fr ) {
+	float s = q.z;
+	fr = wkSpineAt( s );
+	float sc = clamp( s, 0.0, ${f1(WORM.LENGTH)} );
+	float k = fr.rad / wkRestR( sc ) * wkSwell( sc );
+	q.xy *= k;
+	q.x += wkHeadYaw( s );
+	n = wkBendN( n, fr );
+	t = wkBendN( t, fr );
+	q = wkBend( q, fr );
 }
 varying vec3 vWkPos;
 varying vec3 vWkN;
@@ -112,197 +213,158 @@ varying vec2 vWkM;
 varying float vWkS;
 varying float vWkSandY;
 varying vec4 vWkVar;
-varying vec2 vWkDim;
+varying vec4 vWkDim;
+varying vec4 vWkG;
 `;
 
 /** Per-kind attribute declarations and `wkDeform(out pos, out normal)` bodies. */
 const DEFORM = {
-  // Overlapping keratin plates: InstancedBufferGeometry, position = (u - 0.5, lift units, v).
-  plate: /* glsl */ `
-attribute float aRing;
-attribute float aTheta;
-attribute vec4 aDim;
-attribute vec3 aVar;
-void wkDeform( out vec3 P, out vec3 N ) {
-	float s = aRing + position.z * aDim.x;
-	WkFrame fr = wkSpineAt( s );
-	// Front tapers a little so the leading edge tucks under the ring ahead.
-	float th = aTheta + position.x * aDim.y * ( 0.86 + 0.14 * clamp( position.z, 0.0, 1.0 ) );
-	// aDim.w: shingle layer. Upper-layer plates ride over both neighbours in the ring.
-	float rd = fr.rad + ( position.y + aDim.w ) * aDim.z;
-	vec3 q = vec3( sin( th ) * rd * 1.06 + wkHeadYaw( s ), cos( th ) * rd * 0.94, s );
-	vec3 eA = normalize( vec3( cos( th ) * 1.06, - sin( th ) * 0.94, 0.0 ) );
-	vec3 eR = normalize( vec3( sin( th ) / 1.06, cos( th ) / 0.94, 0.0 ) );
-	// Normals through the inverse metric of the plate's anisotropic scale.
-	vec3 nl = vec3( normal.x / max( aDim.y * rd, 0.05 ), normal.y / max( aDim.z, 0.05 ), normal.z / aDim.x );
-	P = wkBend( q, fr );
-	N = wkBendN( nl.x * eA + nl.y * eR + vec3( 0.0, 0.0, nl.z ), fr );
-	vWkT = wkBendN( eA, fr );
-	vWkB = wkBendN( vec3( 0.0, 0.0, 1.0 ), fr );
-	// Face class: 0 top, 1 underside strip, 2 skirt (own tileable strip UVs, not remapped
-	// plate UVs).
-	float wkSkirt = 1.0 - step( 0.3, abs( normal.y ) );
-	float wkUnder = step( normal.y, - 0.7 );
-	float wkWide = aDim.y * rd;
-	vWkUV = vec2( position.x + 0.5, position.z );
-	if ( wkSkirt > 0.5 ) vWkUV = vec2( ( position.x + 0.5 ) * wkWide / 5.0 + position.z * aDim.x / 5.0, position.y * aDim.z / 5.0 + aVar.z );
-	vWkM = vec2( ( position.x + 0.5 ) * wkWide, position.z * aDim.x + position.y * aDim.z * wkSkirt );
-	vWkDim = vec2( wkWide, aDim.x );
-	vWkS = s;
-	vWkSandY = fr.sandY;
-	vWkVar = vec4( aVar, wkUnder + 2.0 * wkSkirt );
-}
-`,
-  // Tubes (the glowing core): position = (theta, radius factor, s); normal in the local
-  // (across, radial, along) frame.
+  // The ringed body. position = (theta from dorsal, relief offset m, s); normal = local
+  // (around, radial, along) of the rest surface including the relief.
   tube: /* glsl */ `
-attribute vec2 aEmit;
+attribute vec4 aRing;
+attribute vec4 aGroove;
 void wkDeform( out vec3 P, out vec3 N ) {
 	float s = position.z;
 	WkFrame fr = wkSpineAt( s );
 	float th = position.x;
-	float rd = max( fr.rad - 0.25, 0.2 ) * position.y;
-	vec3 q = vec3( sin( th ) * rd * 1.06 + wkHeadYaw( s ), cos( th ) * rd * 0.94, s );
-	vec3 eA = normalize( vec3( cos( th ), - sin( th ), 0.0 ) );
-	vec3 eR = normalize( vec3( sin( th ) / 1.06, cos( th ) / 0.94, 0.0 ) );
+	vec2 cs = vec2( sin( th ), cos( th ) );
+	// Bend: -df/ds points to the centre of the bend. Rings bunch (deeper grooves) on the
+	// inside and stretch (shallower) on the outside.
+	vec3 dF = ( wkSpineF( s + 3.0 ) - wkSpineF( s - 3.0 ) ) / 6.0;
+	float bunch = clamp( - ( dot( dF, fr.r ) * cs.x + dot( dF, fr.u ) * cs.y ) * fr.rad, -0.4, 0.4 );
+	float belly = smoothstep( 0.2, 0.9, - cs.y );
+	float gk = ( 1.0 + 2.0 * bunch ) * ( 1.0 - 0.45 * belly );
+	float sc = clamp( s, 0.0, ${f1(WORM.LENGTH)} );
+	float rd = fr.rad * wkSwell( sc ) * wkGape( s ) * aRing.w + position.y * gk;
+	vec3 q = vec3( cs.x * rd * 1.06 + wkHeadYaw( s ), cs.y * rd * 0.94, s );
+	vec3 eA = normalize( vec3( cs.y * 1.06, - cs.x * 0.94, 0.0 ) );
+	vec3 eR = normalize( vec3( cs.x / 1.06, cs.y / 0.94, 0.0 ) );
+	vec3 nl = normalize( vec3( normal.x, normal.y, normal.z * gk ) );
 	P = wkBend( q, fr );
-	N = wkBendN( normal.x * eA + normal.y * eR + vec3( 0.0, 0.0, normal.z ), fr );
+	N = wkBendN( nl.x * eA + nl.y * eR + vec3( 0.0, 0.0, nl.z ), fr );
 	vWkT = wkBendN( eA, fr );
 	vWkB = wkBendN( vec3( 0.0, 0.0, 1.0 ), fr );
-	vWkUV = uv / 5.0;
-	vWkM = uv;
+	float rr = wkRestR( sc );
+	vWkUV = vec2( th * rr, s );
+	vWkM = vWkUV;
 	vWkS = s;
 	vWkSandY = fr.sandY;
-	vWkVar = vec4( 3.0, 1.0, aEmit );
-	vWkDim = vec2( 1.0 );
+	vWkVar = vec4( th, aRing.x, aRing.y, aRing.z );
+	vWkDim = vec4( bunch, belly, rr, aRing.w );
+	vWkG = aGroove;
 }
 `,
-  // Rigid parts (bone set, petals): authored in spine space at the rest radius, scaled by
-  // the live radius. Petals (aPetal >= 0) rotate about their hinge first.
+  // The four lips: three key poses (position = closed, aMid, aOpen) blended by the jaw.
+  // aLip = (dorsal weight, side 0 hide .. 1 flesh, v root..rim, across -1..1).
+  lip: /* glsl */ `
+attribute vec3 aMid;
+attribute vec3 aOpen;
+attribute vec3 aNMid;
+attribute vec3 aNOpen;
+attribute vec4 aLip;
+void wkDeform( out vec3 P, out vec3 N ) {
+	float t = wkJawT( mix( uJawLow, uJaw, aLip.x ) );
+	vec3 q = wkLag( position, aMid, aOpen, t );
+	vec3 n = normalize( wkLag( normal, aNMid, aNOpen, t ) + vec3( 0.0, 0.0, 1e-4 ) );
+	vec3 tg = normalize( cross( vec3( 0.0, 0.0, 1.0 ), n ) + vec3( 1e-4, 0.0, 0.0 ) );
+	float s0 = q.z;
+	WkFrame fr;
+	wkRigid( q, n, tg, fr );
+	P = q;
+	N = n;
+	vWkT = tg;
+	vWkB = normalize( cross( n, tg ) );
+	vWkUV = uv;
+	vWkM = uv;
+	vWkS = s0;
+	vWkSandY = fr.sandY;
+	vWkVar = aLip;
+	vWkDim = vec4( t, 0.0, 0.0, 0.0 );
+	vWkG = vec4( 0.0 );
+}
+`,
+  // Teeth: instanced thick cones (unit radius, unit height along +y). iC0..2 = base point and
+  // iD0..2 = axis for the closed, half and open poses (the axis lies flat along the gum while
+  // closed and stands up as the lips peel back); iS = (base radius, length, dorsal weight,
+  // seed, + 1 when broken). The shader curves each tooth toward the throat.
+  tooth: /* glsl */ `
+attribute vec3 iC0;
+attribute vec3 iC1;
+attribute vec3 iC2;
+attribute vec3 iD0;
+attribute vec3 iD1;
+attribute vec3 iD2;
+attribute vec4 iS;
+void wkDeform( out vec3 P, out vec3 N ) {
+	float t = wkJawT( mix( uJawLow, uJaw, iS.z ) );
+	vec3 c = wkLag( iC0, iC1, iC2, t );
+	vec3 d = normalize( wkLag( iD0, iD1, iD2, t ) + vec3( 0.0, 0.0, 1e-4 ) );
+	// Curve toward a point down the throat.
+	vec3 g = vec3( 0.0, 0.0, max( c.z, ${f1(TOOTH_AIM[0])} ) + ${f1(TOOTH_AIM[1])} ) - c;
+	vec3 bt = normalize( g - d * dot( g, d ) + vec3( 1e-4, 0.0, 0.0 ) );
+	vec3 tg = cross( d, bt );
+	float grow = 0.35 + 0.65 * smoothstep( 0.0, 0.35, t );
+	float len = iS.y * grow;
+	float rb = iS.x * ( 0.6 + 0.4 * grow );
+	float y = position.y;
+	float curve = ${f1(TOOTH_CURVE)};
+	vec3 q = c + ( tg * position.x + bt * position.z ) * rb + d * ( y * len ) + bt * ( curve * y * y * len );
+	vec3 nl = normalize( tg * normal.x / rb + bt * normal.z / rb + d * ( normal.y / len - 2.0 * curve * y * normal.z / rb ) );
+	float s0 = q.z;
+	WkFrame fr;
+	wkRigid( q, nl, tg, fr );
+	P = q;
+	N = nl;
+	vWkT = tg;
+	vWkB = normalize( cross( nl, tg ) );
+	vWkUV = vec2( atan( position.z, position.x ) * rb + iS.w * 7.0, y * len );
+	vWkM = vWkUV;
+	vWkS = s0;
+	vWkSandY = fr.sandY;
+	vWkVar = vec4( y, iS.w, t, 0.0 );
+	vWkDim = vec4( 0.0 );
+	vWkG = vec4( 0.0 );
+}
+`,
+  // Static spine-space parts. aPart = (part, flutter weight, misc, misc); aCol = linear colour.
+  // part: 0 gullet wall, 1 gullet end, 2 rope / strap, 3 woven pad, 4 cloth strip.
   rigid: /* glsl */ `
-attribute vec2 aEmit;
-attribute vec4 aHinge;
-attribute vec3 aAxis;
-attribute vec4 aTan;
+attribute vec4 aPart;
+attribute vec3 aCol;
+varying vec3 vWkCol;
 void wkDeform( out vec3 P, out vec3 N ) {
 	vec3 q = position;
 	vec3 n = normal;
-	vec3 t = aTan.xyz;
-	if ( aHinge.w >= 0.0 ) {
-		float a = ( aHinge.w < 1.5 ? uJaw : uJawLow ) * 0.9599;
-		q = aHinge.xyz + wkRodrigues( q - aHinge.xyz, aAxis, a );
-		n = wkRodrigues( n, aAxis, a );
-		t = wkRodrigues( t, aAxis, a );
+	if ( aPart.y > 0.0 ) {
+		// Cloth strips flutter backward in the wind of travel, more toward the free end.
+		vec2 rad = normalize( q.xy + vec2( 1e-4 ) );
+		vec2 acr = vec2( rad.y, - rad.x );
+		float w = aPart.y;
+		float spd = 0.35 + 0.65 * uSpeed01;
+		float ph = uTime * ( 5.0 + 7.0 * uSpeed01 ) - q.z * 1.7 + aPart.z * 6.28;
+		float lift = w * w * ( 0.25 + 0.9 * spd ) * ( 0.6 + 0.4 * sin( ph ) );
+		q.xy += rad * lift + acr * w * ( 0.25 * sin( ph * 0.7 + 1.3 ) ) * ( 0.5 + uFlutter );
+		q.z += w * 0.4 * spd;
+		n = normalize( n + vec3( acr * 0.6 * cos( ph ), 0.0 ) * w );
 	}
-	float s = q.z;
-	WkFrame fr = wkSpineAt( s );
-	float k = fr.rad / wkRestR( clamp( s, 0.0, 160.0 ) );
-	q.xy *= k;
-	q.x += wkHeadYaw( s );
-	P = wkBend( q, fr );
-	N = wkBendN( n, fr );
-	vWkT = wkBendN( t, fr );
-	vWkB = normalize( cross( N, vWkT ) ) * aTan.w;
-	vWkUV = uv / 5.0;
+	vec3 tg = normalize( cross( vec3( 0.0, 0.0, 1.0 ), n ) + vec3( 1e-4, 0.0, 0.0 ) );
+	float s0 = q.z;
+	q.xy *= wkGape( s0 );
+	WkFrame fr;
+	wkRigid( q, n, tg, fr );
+	P = q;
+	N = n;
+	vWkT = tg;
+	vWkB = normalize( cross( n, tg ) );
+	vWkUV = uv;
 	vWkM = uv;
-	vWkS = s;
+	vWkS = s0;
 	vWkSandY = fr.sandY;
-	vWkVar = vec4( 3.0, 1.0, aEmit );
-	vWkDim = vec2( 1.0 );
-}
-`,
-  // Sail spines: instanced bent blades. position = (across -1..1, height 0..1, chord -1..1).
-  spine: /* glsl */ `
-attribute vec4 aSpine;
-vec3 wkBladeAxis( float h, float H, float sweep0, out vec3 dir ) {
-	float bend = 0.45;
-	float phi = sweep0 + bend * h;
-	dir = vec3( 0.0, cos( phi ), sin( phi ) );
-	float c = ( sin( sweep0 + bend * h ) - sin( sweep0 ) ) / bend;
-	float d = ( cos( sweep0 ) - cos( sweep0 + bend * h ) ) / bend;
-	return H * vec3( 0.0, c, d );
-}
-void wkDeform( out vec3 P, out vec3 N ) {
-	float s0 = aSpine.x, th = aSpine.y, H = aSpine.z;
-	float h = position.y;
-	float sweep0 = 0.436 + ( 1.0 - uSail ) * 0.698;
-	vec3 dirL;
-	vec3 ax = wkBladeAxis( h, H, sweep0, dirL );
-	// Local blade frame: radial out (y), along s (z), across (x).
-	vec3 eA = normalize( vec3( cos( th ), - sin( th ), 0.0 ) );
-	vec3 eR = normalize( vec3( sin( th ), cos( th ), 0.0 ) );
-	vec3 eZ = vec3( 0.0, 0.0, 1.0 );
-	vec3 dirQ = eR * dirL.y + eZ * dirL.z;
-	vec3 chord = normalize( - eR * dirL.z + eZ * dirL.y );
-	// Visibly tapered ray: a heavy bony root boss narrowing to a hooked point.
-	float boss = 1.0 + 0.9 * ( 1.0 - smoothstep( 0.0, 0.2, h ) );
-	float wChord = ( 0.55 * pow( 1.0 - h, 1.1 ) + 0.04 ) * boss * ( 0.7 + 0.04 * H );
-	float wSide = ( 0.34 * pow( 1.0 - h, 1.2 ) + 0.03 ) * boss;
-	float sMid = s0 + ax.z;
-	WkFrame fr0 = wkSpineAt( s0 );
-	float rootR = fr0.rad - 0.35;
-	vec3 root = vec3( sin( th ) * rootR * 1.06, cos( th ) * rootR * 0.94, s0 );
-	vec3 q = root + eR * ax.y + eZ * ax.z + eA * position.x * wSide + chord * position.z * wChord;
-	vec3 nl = normalize( eA * position.x / wSide + chord * position.z / wChord );
-	WkFrame fr = wkSpineAt( q.z );
-	P = wkBend( q, fr );
-	N = wkBendN( nl, fr );
-	vWkT = wkBendN( chord, fr );
-	vWkB = wkBendN( dirQ, fr );
-	vWkUV = uv / 5.0 + vec2( aSpine.w * 3.7, 0.0 );
-	vWkM = uv;
-	vWkS = q.z;
-	vWkSandY = fr.sandY;
-	vWkVar = vec4( 3.0, 1.0, 0.0, 0.0 );
-	vWkDim = vec2( 1.0 );
-}
-`,
-  // Membranes between consecutive spines in a row: position = (a 0..1, b 0..1, 0),
-  // aMem = (sA, sB, theta, side), aMemH = (heightA, heightB, seed).
-  membrane: /* glsl */ `
-attribute vec4 aMem;
-attribute vec3 aMemH;
-vec3 wkBladePoint( float s0, float th, float H, float h ) {
-	float sweep0 = 0.436 + ( 1.0 - uSail ) * 0.698;
-	float bend = 0.45;
-	float c = ( sin( sweep0 + bend * h ) - sin( sweep0 ) ) / bend;
-	float d = ( cos( sweep0 ) - cos( sweep0 + bend * h ) ) / bend;
-	WkFrame fr0 = wkSpineAt( s0 );
-	float rootR = fr0.rad - 0.35;
-	vec3 eR = normalize( vec3( sin( th ), cos( th ), 0.0 ) );
-	return vec3( sin( th ) * rootR * 1.06, cos( th ) * rootR * 0.94, s0 ) + eR * H * c + vec3( 0.0, 0.0, H * d );
-}
-void wkDeform( out vec3 P, out vec3 N ) {
-	float a = position.x, b = position.y;
-	float th = aMem.z;
-	// Catenary sag between ray tips: the free edge hangs in a scallop, deepest mid-panel.
-	float sa = sin( 3.14159 * a );
-	float sag = 1.0 - 0.3 * pow( sa, 0.8 ) * smoothstep( 0.2, 1.0, b );
-	float hb = b * sag * 0.97;
-	vec3 qa = wkBladePoint( aMem.x, th, aMemH.x, hb );
-	vec3 qb = wkBladePoint( aMem.y, th, aMemH.y, hb );
-	vec3 q = mix( qa, qb, a );
-	float edge = b * sa;
-	vec3 eA = normalize( vec3( cos( th ), - sin( th ), 0.0 ) );
-	float sp = 3.0 + 9.0 * uSpeed01;
-	// Billow: the panel bellies outward under wind and speed, plus flutter at the free edge.
-	float bil = ( 0.35 + 0.55 * uSpeed01 ) * sa * sin( 3.14159 * min( b * 1.1, 1.0 ) ) * mix( aMemH.x, aMemH.y, a ) * 0.09;
-	float flut = 0.18 * sin( q.z * 1.7 + uTime * sp + aMemH.z * 6.0 ) * edge;
-	q += eA * aMem.w * bil + eA * flut;
-	// Normal tilt from the billow slope along a (approximate, keeps lighting curved).
-	float dBil = ( 0.35 + 0.55 * uSpeed01 ) * 3.14159 * cos( 3.14159 * a ) * sin( 3.14159 * min( b * 1.1, 1.0 ) ) * 0.09 * mix( aMemH.x, aMemH.y, a );
-	vec3 alongQ = normalize( vec3( 0.0, 0.0, max( abs( aMem.y - aMem.x ), 0.5 ) ) );
-	WkFrame fr = wkSpineAt( q.z );
-	P = wkBend( q, fr );
-	N = wkBendN( normalize( eA * aMem.w - alongQ * dBil * aMem.w / max( abs( aMem.y - aMem.x ), 0.5 ) ), fr );
-	vWkT = wkBendN( vec3( 0.0, 0.0, 1.0 ), fr );
-	vWkB = wkBendN( normalize( vec3( sin( th ), cos( th ), 0.0 ) ), fr );
-	vWkUV = vec2( q.z / 5.0, hb * mix( aMemH.x, aMemH.y, a ) / 5.0 );
-	vWkM = vec2( q.z, hb * mix( aMemH.x, aMemH.y, a ) );
-	vWkS = q.z;
-	vWkSandY = fr.sandY;
-	vWkVar = vec4( a, b, aMemH.z, 0.0 );
-	vWkDim = vec2( 1.0 );
+	vWkVar = aPart;
+	vWkDim = vec4( 0.0 );
+	vWkCol = aCol;
+	vWkG = vec4( 0.0 );
 }
 `,
 };
@@ -332,21 +394,23 @@ const FRAG_PARS = /* glsl */ `
 uniform sampler2D tHideA;
 uniform sampler2D tHideB;
 uniform sampler2D tDetail;
-uniform vec3 cDark;
-uniform vec3 cMid;
+uniform vec3 cHide;
+uniform vec3 cOchre;
+uniform vec3 cUmber;
+uniform vec3 cDust;
+uniform vec3 cBelly;
 uniform vec3 cCrack;
-uniform vec3 cPale;
-uniform vec3 cStain;
-uniform vec4 uMatParams;   // crack multiplier, wear multiplier, roughness offset, texture scale
+uniform vec3 cFlesh;
+uniform vec3 cFleshDeep;
+uniform vec3 cBone;
+uniform vec3 cAmber;
 uniform vec3 uTeal;
-uniform vec3 uThroat;
-uniform vec3 uBacklit;
-uniform float uGlow;
-uniform float uSurge;
+uniform float uGrooveGlow;
 uniform float uDust;
 uniform float uWet;
 uniform float uTime;
-uniform float uJaw;
+uniform float uPeri;
+uniform float uSilhouette;
 uniform vec3 uSandColor;
 uniform vec3 uSunDirW;
 uniform vec3 uSunColW;
@@ -360,219 +424,288 @@ varying vec2 vWkM;
 varying float vWkS;
 varying float vWkSandY;
 varying vec4 vWkVar;
-varying vec2 vWkDim;
+varying vec4 vWkDim;
+varying vec4 vWkG;
+#ifdef WK_RIG
+varying vec3 vWkCol;
+#endif
 float wkHash( float n ) { return fract( sin( n ) * 43758.5453 ); }
-vec2 wkTile( vec2 uv, float tile ) {
-	vec2 o = vec2( mod( tile, 2.0 ), floor( tile * 0.5 ) ) * 0.5;
-	return o + 0.012 + clamp( uv, 0.0, 1.0 ) * ( 0.5 - 0.024 );
+// Ring profile below the crown (metres, <= 0) at distance x from the nearest groove centre:
+// a low convex band and a narrow groove. Matches ringOffset() in wormMesh.js closely.
+float wkRingH( float x, float L, float gw, float b, float d ) {
+	float band = - b * ( 1.0 - pow( max( sin( 3.14159 * clamp( x / L, 0.0, 0.5 ) ), 1e-4 ), ${f1(RING_PROFILE)} ) );
+	return band - d * ( 1.0 - smoothstep( 0.0, gw, x ) );
 }
 `;
 
 const FRAG_MAP = /* glsl */ `
-float wkMirror = 1.0;
-vec4 wkA; vec4 wkHB; float wkLow;
-vec2 wkPU = vWkUV;
-float wkPomShadow = 1.0;
-float wkFace = vWkVar.w;   // plates: 0 top, 1 underside, 2 skirt
 vec3 wkNw = normalize( vWkN );
-#ifdef WK_PLATE
-	bool wkSkirtF = wkFace > 1.5;
-	float wkTileI = floor( vWkVar.x + 0.5 );
-	wkMirror = vWkVar.y;
-	if ( wkMirror < 0.0 && ! wkSkirtF ) wkPU.x = 1.0 - wkPU.x;
-	if ( wkSkirtF ) {
-		vec2 wkUvs = wkPU * 1.3;
-		vec2 wkSuv = vec2( 0.5 ) + 0.012 + fract( wkUvs ) * ( 0.5 - 0.024 );
-		vec2 wkGx = dFdx( wkUvs ) * 0.476, wkGy = dFdy( wkUvs ) * 0.476;
-		wkA = textureGrad( tHideA, wkSuv, wkGx, wkGy );
-		wkHB = textureGrad( tHideB, wkSuv, wkGx, wkGy );
-		wkLow = 0.45;
-	} else {
+vec3 wkTw = normalize( vWkT );
+vec3 wkBw = normalize( vWkB );
+vec3 wkV = normalize( cameraPosition - vWkPos );
+vec3 wkN = wkNw;
+vec3 wkAlb = cHide;
+float wkRough = 0.85;
+float wkAO = 1.0;
+float wkSpecK = 1.0;
+vec3 wkEmit = vec3( 0.0 );
+float wkHs = vWkPos.y - vWkSandY;
+float wkPx = length( fwidth( vWkPos ) );
+#if defined( WK_HIDE ) || defined( WK_LIP )
+	// Hide texture: one tileable 8 m square of bark and leather (furrows along the body,
+	// polygonal cracking, pits, sand-polished high spots).
+	#ifdef WK_HIDE
+		float wkTh = vWkVar.x;
+		float wkRc = vWkVar.y;
+		float wkGeo = vWkVar.z;
+		float wkLr = max( vWkVar.w, 0.5 );
+		float wkRid = floor( wkRc );
+		float wkH1 = wkHash( wkRid * 1.713 + 3.1 );
+		float wkH2 = wkHash( wkRid * 2.371 + 7.7 );
+		float wkGw = max( vWkG.x, 0.05 );
+		float wkB = vWkG.y;
+		float wkD = vWkG.z;
+		// Pixel footprint along the body, metres: rings resolve, then fade to their average.
+		float wkAaW = fwidth( wkRc ) * wkLr;
+		float wkAa = 1.0 - smoothstep( 0.6 * wkGw, 2.5 * wkGw, wkAaW );
+		float wkPh = wkRc - wkRid;
 		#if WK_POM > 0
-		if ( wkFace < 0.5 ) {
-			// Parallax occlusion in the plate's tangent frame (relief depth ~9 cm).
-			vec3 wkT0 = normalize( vWkT ), wkB0 = normalize( vWkB );
-			vec3 wkVw = normalize( cameraPosition - vWkPos );
-			vec3 wkVt = vec3( dot( wkVw, wkT0 ) * wkMirror, dot( wkVw, wkB0 ), max( dot( wkVw, wkNw ), 0.12 ) );
-			vec2 wkPd = wkVt.xy / wkVt.z * 0.09 / max( vWkDim, vec2( 0.5 ) );
-			vec2 wkG0 = dFdx( wkPU ) * 0.476, wkG1 = dFdy( wkPU ) * 0.476;
-			#if WK_POM == 1
-				float wkH0 = textureGrad( tHideA, wkTile( wkPU, wkTileI ), wkG0, wkG1 ).r;
-				wkPU -= wkPd * ( 1.0 - wkH0 ) * 0.5;
-			#else
-				const float wkLayers = float( WK_POM );
-				vec2 wkDuv = wkPd / wkLayers;
-				float wkCur = 0.0;
-				float wkD = 1.0 - textureGrad( tHideA, wkTile( wkPU, wkTileI ), wkG0, wkG1 ).r;
-				vec2 wkUvP = wkPU;
-				float wkDp = wkD;
-				for ( int i = 0; i < WK_POM; i ++ ) {
-					if ( wkCur >= wkD ) break;
-					wkUvP = wkPU;
-					wkDp = wkD;
-					wkPU -= wkDuv;
-					wkCur += 1.0 / wkLayers;
-					wkD = 1.0 - textureGrad( tHideA, wkTile( wkPU, wkTileI ), wkG0, wkG1 ).r;
-				}
-				// Linear refine between the last two layers.
-				float wkA1 = wkD - wkCur, wkA0 = wkDp - ( wkCur - 1.0 / wkLayers );
-				float wkW = clamp( wkA1 / ( wkA1 - wkA0 + 1e-5 ), 0.0, 1.0 );
-				wkPU = mix( wkPU, wkUvP, wkW );
-				// Height-field self-shadow: a few taps from the hit toward the sun.
-				vec3 wkLt = vec3( dot( uSunDirW, wkT0 ) * wkMirror, dot( uSunDirW, wkB0 ), dot( uSunDirW, wkNw ) );
-				if ( wkLt.z > 0.02 ) {
-					float wkHh = 1.0 - mix( wkD, wkDp, wkW );
-					vec2 wkLd = wkLt.xy / max( wkLt.z, 0.08 ) * 0.09 / max( vWkDim, vec2( 0.5 ) );
-					float wkOcc = 0.0;
-					for ( int i = 1; i <= 4; i ++ ) {
-						float f = float( i ) / 4.0;
-						float hs = textureGrad( tHideA, wkTile( wkPU + wkLd * f * ( 1.0 - wkHh ), wkTileI ), wkG0, wkG1 ).r;
-						wkOcc = max( wkOcc, ( hs - ( wkHh + f * ( 1.0 - wkHh ) ) ) * 6.0 );
-					}
-					wkPomShadow = 1.0 - clamp( wkOcc, 0.0, 0.75 );
-				}
-			#endif
+		if ( wkGeo < 0.5 && wkAa > 0.01 ) {
+			// Groove parallax along the body where the rings are not in the geometry.
+			float vn = max( dot( wkV, wkNw ), 0.15 );
+			float vb = dot( wkV, wkBw );
+			float stepS = - vb / vn / float( WK_POM );
+			float depth = 0.0;
+			float ph = wkPh;
+			for ( int i = 0; i < WK_POM; i ++ ) {
+				float xg = min( ph, 1.0 - ph ) * wkLr;
+				float hh = - wkRingH( xg, wkLr, wkGw, wkB, wkD );
+				if ( depth >= hh ) break;
+				depth += ( wkB + wkD ) / float( WK_POM );
+				ph = clamp( ph + stepS * ( wkB + wkD ) / float( WK_POM ) / wkLr, 0.0, 1.0 );
+			}
+			wkPh = mix( wkPh, ph, wkAa );
 		}
 		#endif
-		vec2 wkAuv = wkTile( wkPU, wkTileI );
-		wkA = texture( tHideA, wkAuv );
-		wkHB = texture( tHideB, wkAuv );
-		wkLow = textureLod( tHideA, wkAuv, 5.0 ).r;
+		// Ragged groove edges: lumps of 1 to 2 m push the groove line about.
+		float wkRag = texture( tHideB, vWkUV / vec2( 7.0, 5.0 ) + vec2( wkH2 * 0.31, 0.0 ) ).a - 0.5;
+		float wkDg = min( wkPh, 1.0 - wkPh ) * wkLr * ( 1.0 + 1.1 * wkRag * wkAa );
+		// A ring stays readable as a band long after its groove is thinner than a pixel.
+		float wkAaR = 1.0 - smoothstep( 0.22, 0.55, fwidth( wkRc ) );
+		float wkBand = ( 1.0 - smoothstep( 0.0, 0.32, min( wkPh, 1.0 - wkPh ) + wkRag * 0.12 ) ) * wkAaR;
+		float wkFw = texture( tHideB, vWkUV / vec2( 19.0, 47.0 ) + vec2( wkH1 * 0.53, wkH2 * 0.2 ) ).a;
+		float wkFw2 = texture( tHideB, vWkUV / vec2( 5.3, 8.7 ) + vec2( wkH1 * 0.53, wkH2 * 0.2 ) ).a;
+		// Secondary creases: most rings carry a shallower fold part of the way round.
+		float wkC1 = mix( 0.3, 0.7, wkHash( wkRid * 5.137 + 1.9 ) );
+		float wkCs = step( 0.35, wkHash( wkRid * 4.71 + 2.3 ) ) * clamp( 0.6 + 0.9 * sin( wkTh * ( 2.0 + floor( wkH1 * 3.0 ) ) + wkH2 * 6.28 ), 0.0, 1.0 );
+		float wkCd = ( wkPh - wkC1 - 0.03 * sin( wkTh * 7.0 + wkH1 * 9.0 ) ) * wkLr + wkRag * 0.35;
+		float wkCrease = ( 1.0 - smoothstep( 0.0, 0.3, abs( wkCd ) ) ) * wkCs * wkAa * ( 0.4 + 0.6 * smoothstep( 0.3, 0.6, wkFw2 ) );
+		// Long furrows along the body, 2 to 4 m apart, meandering, broken at every ring.
+		float wkFx = vWkUV.x / 3.3 + 1.2 * wkFw + 0.6 * wkFw2 + wkH1 * 5.0;
+		float wkFf = abs( fract( wkFx ) - 0.5 ) * 2.0;
+		// Furrows come and go along the ring and from ring to ring: never a grid.
+		float wkFk = smoothstep( 0.42, 0.62, wkFw2 + 0.3 * ( wkFw - 0.5 ) + 0.2 * ( wkH2 - 0.5 ) ) * ( 1.0 - smoothstep( 0.5, 2.5, wkPx ) );
+		float wkFwid = 0.1 + 0.16 * wkFw;
+		float wkFurrow = ( 1.0 - smoothstep( 0.0, wkFwid, wkFf ) ) * wkFk;
+		float wkFurWall = smoothstep( 0.0, wkFwid, wkFf ) * ( 1.0 - smoothstep( wkFwid, wkFwid + 0.3, wkFf ) ) * wkFk * ( fract( wkFx ) < 0.5 ? - 1.0 : 1.0 );
+		float wkDors = cos( wkTh );
+		float wkSide = abs( sin( wkTh ) );
+		float wkBelly = vWkDim.y;
+		float wkGmAvg = clamp( 1.3 * wkGw / ( 0.5 * wkLr ), 0.0, 1.0 ) * 0.5;
+		float wkGm = mix( wkGmAvg, 1.0 - smoothstep( 0.0, wkGw * 1.3, wkDg ), wkAa );
+		float wkFloor = mix( wkGmAvg * 0.4, 1.0 - smoothstep( 0.0, wkGw * 0.6, wkDg ), wkAa );
+		// Forks and merges: a few rings carry a short slanted groove on one flank.
+		float wkFs = wkH1 > 0.5 ? 1.0 : - 1.0;
+		float wkF0 = mix( 0.8, 1.5, wkH2 );
+		float wkSpan = smoothstep( wkF0, wkF0 + 0.25, wkTh * wkFs ) * ( 1.0 - smoothstep( wkF0 + 0.5, wkF0 + 0.85, wkTh * wkFs ) ) * step( 0.78, wkHash( wkRid * 3.3 + 9.1 ) );
+		float wkDf = abs( wkPh - 0.5 - 0.1 * ( wkTh * wkFs - wkF0 ) ) * wkLr;
+		float wkFork = ( 1.0 - smoothstep( 0.0, wkGw * 0.9, wkDf ) ) * wkSpan * wkAa;
+		wkGm = max( wkGm, max( wkFork * 0.8, wkCrease * 0.6 ) );
+		// Analytic ring relief where the geometry has none (simpler rings far along the body).
+		float wkWall = ( 1.0 - smoothstep( wkGw * 0.3, wkGw * 1.3, wkDg ) );
+		vec3 wkXd = ( wkPh < 0.5 ? 1.0 : - 1.0 ) * wkBw;
+		float wkTilt = ( 1.0 - wkGeo ) * wkAa * ( wkWall * 1.1 + 0.2 * abs( cos( 3.14159 * wkPh ) ) );
+		wkTilt += wkFork * 0.8;
+		wkN = normalize( wkNw - wkXd * wkTilt );
+		// Crease and furrow walls (in shading at every tier).
+		wkN = normalize( wkN + wkBw * sign( - wkCd ) * wkCrease * ( 1.0 - wkCrease ) * 1.5 + wkTw * wkFurWall * 0.6 );
+		vec2 wkRuv = vWkUV + vec2( wkH1, wkH2 ) * 37.0;
+	#else
+		// Lip hide: radial wrinkles converging on the seam.
+		float wkSideL = vWkVar.y;
+		float wkVl = vWkVar.z;
+		float wkAc = vWkVar.w;
+		float wkDors = 0.5;
+		float wkSide = 0.5;
+		float wkBelly = 0.0;
+		float wkGm = 0.0;
+		float wkFloor = 0.0;
+		float wkAa = 1.0;
+		float wkBand = 0.0;
+		float wkFurrow = 0.0;
+		float wkH1 = 0.3;
+		float wkH2 = 0.6;
+		float wkLr = 3.0;
+		float wkDg = 1.0;
+		vec2 wkRuv = vWkUV;
+	#endif
+	vec2 wkTuv = wkRuv / ${f1(HIDE_TILE_M)};
+	vec4 wkTA = texture( tHideA, wkTuv );
+	vec4 wkTB = texture( tHideB, wkTuv );
+	float wkMacro = texture( tHideB, wkRuv / 61.0 + vec2( 0.37, 0.11 ) ).a;
+	// Close-up grit (the rider's 2 m view).
+	float wkNear = 1.0 - smoothstep( 0.004, 0.03, wkPx );
+	vec4 wkD4 = texture( tDetail, vWkM / 0.9 );
+	vec3 wkNt = vec3( ( wkTB.rg * 2.0 - 1.0 ) * 0.75, 0.0 );
+	wkNt.xy += ( wkD4.rg * 2.0 - 1.0 ) * 0.35 * wkNear;
+	wkAlb = mix( cHide, cOchre, smoothstep( 0.3, 0.75, wkMacro + 0.3 * ( wkH1 - 0.5 ) ) );
+	// Ring-to-ring tone, grime gathered toward the grooves, dark furrows.
+	wkAlb *= ( 0.86 + 0.26 * wkTA.r ) * ( 0.88 + 0.24 * wkH2 ) * ( 1.0 - 0.3 * wkBand ) * ( 1.0 - 0.35 * wkFurrow );
+	float wkCrack = wkTA.a * ( 1.0 - 0.6 * wkBelly ) * ( 0.55 + 0.45 * wkMacro );
+	float wkCrown = smoothstep( 0.15, 0.4, wkDg / wkLr );
+	float wkPolish = wkTA.b * mix( wkCrown, 1.0, wkBelly );
+	wkAlb = mix( wkAlb, cDust * 1.08, wkPolish * 0.25 );
+	// Cracks: dark where open, dust-filled (paler) on the upper body.
+	float wkCrackDust = smoothstep( 0.2, 0.8, wkNw.y ) * uDust * ( 1.0 - wkBelly );
+	wkAlb = mix( wkAlb, mix( cCrack, cDust * 0.92, wkCrackDust * 0.7 ), wkCrack * 0.45 );
+	wkAlb *= 1.0 - 0.3 * wkTB.b;
+	wkAlb = mix( wkAlb, cBelly, wkBelly * 0.75 );
+	wkAlb *= 0.92 + 0.16 * wkD4.b * wkNear;
+	float wkTop = smoothstep( 0.35, 0.95, wkNw.y ) * ( 1.0 - wkBelly );
+	wkAlb = mix( wkAlb, cDust, wkTop * 0.4 * uDust );
+	wkAlb = mix( wkAlb, cUmber, wkGm * 0.85 );
+	wkRough = 0.88 - wkPolish * 0.13 - wkBelly * 0.1 + wkCrack * 0.08 + ( wkD4.b - 0.5 ) * 0.1 * wkNear;
+	wkAO = ( 1.0 - 0.6 * wkGm ) * mix( 0.6, 1.0, wkTA.g ) * ( 1.0 - 0.3 * wkCrack ) * ( 1.0 - 0.3 * wkBand ) * ( 1.0 - 0.5 * wkFurrow );
+	wkSpecK = mix( 0.35, 0.7, wkPolish );
+	#ifdef WK_LIP
+		// Radial wrinkles on the outer lip, converging toward the rim.
+		float wkWr = sin( wkAc * 31.0 + sin( wkVl * 9.0 ) * 1.2 ) * smoothstep( 0.05, 0.6, wkVl );
+		wkNt.x += 0.35 * wkWr;
+		wkAO *= 1.0 - 0.25 * max( 0.0, - wkWr ) * smoothstep( 0.05, 0.6, wkVl );
+		// Lip-edge darkening into the seam.
+		wkAlb *= mix( 1.0, 0.7, smoothstep( 0.75, 1.0, abs( wkAc ) ) * ( 1.0 - vWkDim.x ) );
+	#endif
+	wkNt.z = sqrt( max( 0.05, 1.0 - dot( wkNt.xy, wkNt.xy ) ) );
+	wkN = normalize( wkTw * wkNt.x + wkBw * wkNt.y + wkN * wkNt.z );
+	#ifdef WK_HIDE
+		// Head: a ring of shallow sense dimples behind the lips, and radial wrinkles.
+		if ( vWkS < 16.0 ) {
+			float wkA = ( wkTh + 3.14159 ) / 6.28318 * 14.0;
+			float wkAf = fract( wkA ) - 0.5;
+			vec2 wkDd = vec2( wkAf * 6.28318 / 14.0 * vWkDim.z / 0.85, ( vWkS - 10.0 ) / 0.75 );
+			float wkDl = length( wkDd );
+			float wkDm = 1.0 - smoothstep( 0.6, 1.05, wkDl );
+			wkN = normalize( wkN + ( wkTw * wkDd.x + wkBw * wkDd.y ) * wkDm * 0.7 );
+			wkAO *= 1.0 - 0.35 * wkDm;
+			wkAlb *= 1.0 - 0.12 * wkDm;
+			float wkRw = sin( wkTh * 46.0 + sin( vWkS * 0.9 ) * 0.6 ) * ( 1.0 - smoothstep( 4.0, 13.0, vWkS ) );
+			wkN = normalize( wkN + wkTw * 0.3 * wkRw * wkAa );
+		}
+		// Sand packed in the upper grooves and lying in drifts on the back.
+		float wkSandG = clamp( wkFloor * 1.3 + 0.35 * wkGm, 0.0, 1.0 ) * smoothstep( -0.2, 0.45, wkDors ) * smoothstep( -0.2, 0.4, wkNw.y + 0.15 ) * ( 0.7 + 0.3 * wkTA.g );
+		float wkDn = texture( tHideB, vWkUV / vec2( 27.0, 41.0 ) + vec2( wkH1 * 0.07, 0.0 ) ).a;
+		float wkDrift = smoothstep( 0.5, 0.64, wkDn + 0.3 * wkGm + 0.08 * wkTB.b ) * smoothstep( 0.6, 0.94, wkNw.y );
+		float wkSand = clamp( max( wkSandG, wkDrift ), 0.0, 1.0 ) * uDust;
+		wkAlb = mix( wkAlb, uSandColor * ( 0.86 + 0.16 * wkTA.g ), wkSand );
+		wkRough = mix( wkRough, 0.95, wkSand );
+		wkN = normalize( mix( wkN, wkNw, wkSand * 0.8 ) );
+		wkAO = mix( wkAO, max( wkAO, 0.8 ), wkSand );
+		wkSpecK = mix( wkSpecK, 0.4, wkSand );
+		// Identity: faint teal light from deep inside the flank grooves (never a stripe).
+		// Only the groove floor, in patches along the groove: a glow from within, never a stripe.
+		float wkPatch = smoothstep( 0.38, 0.62, wkFw2 + 0.22 * sin( wkTh * 3.0 + wkH1 * 6.28 ) );
+		float wkDeep = mix( wkGmAvg * 0.2, 1.0 - smoothstep( 0.0, wkGw * 0.5, wkDg ), wkAa ) * ( 0.25 + 0.75 * wkPatch );
+		float wkFlank = smoothstep( 0.3, 0.8, wkSide ) * ( 1.0 - 0.6 * wkBelly );
+		float wkLook = mix( 0.5, 1.0, smoothstep( 0.0, 0.6, dot( wkV, wkNw ) ) );
+		float wkPulse = 0.75 + 0.25 * sin( vWkS * 0.105 - uPeri * 6.28318 );
+		wkEmit = uTeal * uGrooveGlow * ${f1(GROOVE_GLOW)} * wkFlank * ( 1.0 - 0.85 * wkSand ) * wkPulse * ( wkDeep * wkLook + 0.05 * wkGm );
+	#endif
+#endif
+#ifdef WK_LIP
+	// Inner face: dark gum ridges running in the teeth's spiral rows; hidden while closed.
+	{
+		float wkSf = smoothstep( 0.3, 0.9, vWkVar.y );
+		float wkGp = vWkVar.z * 46.0 + vWkVar.w * 5.5;
+		float wkFold = sin( wkGp );
+		vec3 wkFl = mix( cFlesh, cFleshDeep, clamp( smoothstep( 0.7, 0.0, vWkVar.z ) * 0.7 + 0.3 - 0.3 * wkFold, 0.0, 1.0 ) );
+		wkFl *= 0.8 + 0.25 * wkTA.r;
+		wkAlb = mix( wkAlb, wkFl, wkSf );
+		wkRough = mix( wkRough, 0.5 + 0.15 * wkTA.g, wkSf );
+		vec3 wkNf = normalize( wkNw + wkBw * 0.4 * cos( wkGp ) );
+		wkN = normalize( mix( wkN, wkNf, wkSf ) );
+		wkAO = mix( wkAO, mix( 0.3, 1.0, smoothstep( 0.0, 0.6, vWkVar.z ) ) * mix( 0.4, 1.0, smoothstep( 0.1, 0.5, vWkDim.x ) ) * ( 0.8 + 0.2 * wkFold ), wkSf );
+		wkSpecK = mix( wkSpecK, 0.6, wkSf );
 	}
-#else
-	vec2 wkUvs = wkPU * uMatParams.w;
-	vec2 wkAuv = vec2( 0.5 ) + 0.012 + fract( wkUvs ) * ( 0.5 - 0.024 );
-	vec2 wkGx = dFdx( wkUvs ) * 0.476, wkGy = dFdy( wkUvs ) * 0.476;
-	wkA = textureGrad( tHideA, wkAuv, wkGx, wkGy );
-	wkHB = textureGrad( tHideB, wkAuv, wkGx, wkGy );
-	wkLow = 0.5 + 0.35 * sin( vWkS * 0.21 + wkPU.x * 2.0 ) * sin( vWkS * 0.067 + 1.3 );
 #endif
-float wkFp = length( fwidth( vWkM ) );
-float wkDf = 1.0 - smoothstep( 0.006, 0.03, wkFp );
-vec4 wkD4 = texture( tDetail, vWkM / 0.75 );
-float wkCrack = clamp( wkA.a * uMatParams.x, 0.0, 1.0 );
-float wkWear = clamp( wkA.b * uMatParams.y, 0.0, 1.0 );
-// Openness: 1 on exposed relief, 0 in the deepest recesses (baked from height vs. its blur).
-float wkCav = wkA.g;
-float wkRecess = 1.0 - wkCav;
-// Low-frequency scars and staining along the body so no two 20 m stretches match.
-float wkScarN = sin( vWkS * 0.091 + 1.7 ) * sin( vWkS * 0.037 + 0.4 ) * sin( vWkS * 0.23 + wkPU.x );
-float wkScar = smoothstep( 0.35, 0.6, wkScarN );
-vec3 wkAlb = mix( cDark, cMid, smoothstep( 0.25, 0.75, wkLow + 0.3 * wkHB.b - 0.15 + 0.25 * vWkVar.z ) );
-float wkLipV = 0.0;
-#ifdef WK_PLATE
-	wkAlb = mix( wkAlb, cStain, 0.35 * smoothstep( 0.5, 0.8, fract( wkPU.x * 5.0 + wkLow * 2.0 ) ) * wkPU.y );
-	wkAlb *= 0.86 + 0.28 * vWkVar.z;
-	if ( wkFace < 1.5 ) wkLipV = wkPU.y;
+#ifdef WK_FLESH
+	// Gullet: dark and ribbed, falling away to black, with a faint teal glow far down.
+	{
+		float wkDepth = clamp( vWkVar.z, 0.0, 1.0 );
+		float wkDark = 1.0 - smoothstep( 0.0, 0.55, wkDepth );
+		float wkRib = sin( vWkS * 6.28318 / ${f1(GULLET_RIB_M)} );
+		wkAlb = mix( cFlesh, cFleshDeep, 0.6 + 0.4 * wkRib ) * ( 0.04 + 0.96 * wkDark * wkDark );
+		wkN = normalize( wkNw + wkBw * 0.55 * cos( vWkS * 6.28318 / ${f1(GULLET_RIB_M)} ) );
+		wkAO = ( 0.03 + 0.5 * wkDark * wkDark ) * ( 0.75 + 0.25 * wkRib );
+		if ( vWkVar.x > 0.5 ) { wkAlb = vec3( 0.004 ); wkAO = 0.02; }
+		wkRough = 0.7;
+		wkSpecK = 0.25 * wkDark * wkDark;
+		float wkDeepG = smoothstep( 0.5, 1.0, wkDepth );
+		wkEmit = uTeal * ( 0.018 + 0.05 * uGrooveGlow ) * wkDeepG * wkDeepG * ( 0.7 + 0.3 * wkRib );
+	}
 #endif
-wkAlb = mix( wkAlb, cPale * 0.9, wkScar * 0.3 );
-wkAlb = mix( wkAlb, cCrack, wkCrack );
-wkAlb = mix( wkAlb, cPale, wkWear * 0.7 );
-float wkRough = mix( 0.80, 0.50, wkWear );
-wkRough = mix( wkRough, 0.95, wkCrack );
-wkRough += ( wkHB.b - 0.5 ) * 0.12 + ( wkD4.b - 0.5 ) * 0.12 * wkDf + uMatParams.z;
-// Sand dusting: only in recesses and in the sheltered strip behind the lip ahead, never on
-// worn edges or the rear lips. Capped on open plate tops so the hide stays darker than sand.
-float wkUp = smoothstep( 0.3, 0.9, wkNw.y );
-float wkShelter = 0.0;
-#ifdef WK_PLATE
-	if ( wkFace < 0.5 ) wkShelter = 1.0 - smoothstep( 0.05, 0.38, wkPU.y );
+#ifdef WK_TOOTH
+	// Teeth: thick and opaque, ivory to amber-brown, darker worn tips, sand-stained bases.
+	{
+		vec4 wkTA = texture( tHideA, vWkUV / 2.6 );
+		float wkY = vWkVar.x;
+		float wkSeed = fract( vWkVar.y );
+		float wkBroken = step( 1.0, vWkVar.y );
+		vec3 wkIv = mix( cBone, cAmber, smoothstep( 0.3, 0.95, wkSeed ) * 0.85 );
+		wkAlb = wkIv * ( 0.82 + 0.26 * wkTA.r );
+		// Growth lines along the tooth and fine cracks.
+		wkAlb *= 0.92 + 0.08 * sin( wkY * 23.0 + wkSeed * 40.0 );
+		wkAlb = mix( wkAlb, cCrack, wkTA.a * 0.3 );
+		float wkTip = smoothstep( mix( 0.55, 0.2, wkBroken ), 1.0, wkY );
+		wkAlb = mix( wkAlb, cAmber * 0.4, wkTip * 0.8 );
+		wkAlb = mix( wkAlb, uSandColor * 0.62, ( 1.0 - smoothstep( 0.0, 0.32, wkY ) ) * 0.7 );
+		wkRough = mix( 0.48, 0.72, wkTA.g ) + 0.15 * wkTip;
+		wkAO = mix( 0.3, 1.0, smoothstep( 0.0, 0.5, wkY ) );
+		wkSpecK = 0.85;
+	}
 #endif
-float wkDust = wkUp * clamp( wkRecess * 1.1 * ( 1.0 - 0.75 * wkCrack ) + wkShelter * 0.75 + ( wkHB.b - 0.55 ) * 0.5, 0.0, 1.0 );
-wkDust = min( wkDust, mix( 0.4, 1.0, max( wkRecess, wkShelter ) ) );
-wkDust *= ( 1.0 - wkWear ) * ( 1.0 - smoothstep( 0.78, 0.95, wkLipV ) ) * uDust;
-wkAlb = mix( wkAlb, uSandColor * ( 0.86 + 0.16 * wkD4.b ), wkDust );
-wkRough = mix( wkRough, 0.93, wkDust );
-// Damp band where the body has just come out of the sand, plus contact darkening.
-float wkHs = vWkPos.y - vWkSandY;
-float wkWet = ( 1.0 - smoothstep( 0.0, 2.2, wkHs ) ) * uWet;
-wkAlb *= mix( 1.0, 0.6, wkWet );
-wkRough = mix( wkRough, 0.34, wkWet * 0.7 );
-wkAlb = mix( wkAlb, uSandColor * 0.55, wkWet * step( 0.62, wkHB.b ) * 0.45 );
-float wkContact = mix( 0.55, 1.0, smoothstep( 0.0, 1.5, wkHs ) );
-// Cavity is applied once, to indirect light, with a floor: blacks are not crushed.
-float wkOccl = wkCav;
-#ifdef WK_PLATE
-	if ( wkFace < 0.5 ) wkOccl = min( wkOccl, mix( 0.35, 1.0, smoothstep( 0.0, 0.32, wkPU.y ) ) );
-	else if ( wkFace < 1.5 ) wkOccl = 0.45;
+#ifdef WK_RIG
+	// The Caller's rig: rope, straps, a woven pad and cloth strips (vertex colours).
+	{
+		wkAlb = vWkCol;
+		float wkPart = vWkVar.x;
+		if ( wkPart > 2.5 && wkPart < 3.5 ) {
+			// Woven pad: over-under weave with faded stripes.
+			vec2 w = vWkUV * vec2( 22.0, 22.0 );
+			float wv = step( 0.5, fract( floor( w.x ) * 0.5 + floor( w.y ) * 0.5 ) );
+			float wf = mix( sin( fract( w.x ) * 3.14159 ), sin( fract( w.y ) * 3.14159 ), wv );
+			wkAlb *= 0.78 + 0.3 * wf;
+			wkN = normalize( wkNw + ( wv > 0.5 ? wkTw : wkBw ) * 0.3 * cos( ( wv > 0.5 ? fract( w.x ) : fract( w.y ) ) * 3.14159 ) );
+			wkRough = 0.9;
+		} else if ( wkPart > 1.5 && wkPart < 2.5 ) {
+			// Rope: twisted strands.
+			float tw = sin( vWkUV.x * 40.0 + vWkUV.y * 12.0 );
+			wkAlb *= 0.8 + 0.25 * tw;
+			wkN = normalize( wkNw + wkTw * 0.4 * cos( vWkUV.x * 40.0 + vWkUV.y * 12.0 ) );
+			wkRough = 0.88;
+		} else {
+			wkRough = 0.82;
+		}
+		wkAlb = mix( wkAlb, uSandColor * 0.9, 0.18 * uDust * smoothstep( 0.4, 0.9, wkNw.y ) );
+		wkSpecK = 0.5;
+	}
 #endif
-float wkAO = mix( 0.55, 1.0, wkOccl ) * wkContact;
-// Tangent-space normal: baked relief + micro detail, flattened under dust.
-vec3 wkNt = vec3( ( wkHB.rg * 2.0 - 1.0 ) * vec2( wkMirror, 1.0 ), 0.0 );
-wkNt.xy += ( wkD4.rg * 2.0 - 1.0 ) * 0.3 * wkDf;
-wkNt.z = sqrt( max( 0.05, 1.0 - dot( wkNt.xy, wkNt.xy ) ) );
-wkNt = normalize( mix( normalize( wkNt ), vec3( 0.0, 0.0, 1.0 ), wkDust * 0.6 ) );
-// Emissive.
-vec3 wkEmit = vec3( 0.0 );
-float wkPulse = uSurge * pow( 0.5 + 0.5 * sin( 6.2832 * ( vWkS / 55.0 - uTime * 1.1 ) ), 6.0 );
-#ifdef WK_PLATE
-	// Teal leaks from the recess under each lip: the underside strip and the front of the
-	// plate that sits under the lip ahead.
-	float wkFrontG = 0.6 * ( 1.0 - smoothstep( 0.0, 0.11, wkPU.y ) ) * step( wkFace, 0.5 ) * smoothstep( 9.8, 10.8, vWkS );
-	float wkSeam = step( 0.5, wkFace ) * step( wkFace, 1.5 ) * 0.7 * smoothstep( 0.55, 0.9, wkPU.y )
-		+ wkFrontG * wkFrontG * ( 0.55 + 0.45 * wkRecess )
-		+ wkCrack * 0.2 * ( 1.0 - smoothstep( 0.05, 0.22, wkPU.y ) ) * step( wkFace, 0.5 );
-	wkEmit = uTeal * wkSeam * ( uGlow * 1.5 + wkPulse * 3.5 ) * ( 1.0 - wkDust );
-#endif
-#ifdef WK_CORE
-	// The core is only ever seen as a thin line deep in a recess: dark, faint glow in cracks.
-	wkEmit = uTeal * ( uGlow * 0.07 + wkPulse * 0.6 ) * ( 0.25 + 0.75 * wkCrack ) * vWkVar.z;
-	// Throat: dark gullet with a small glow deep inside only.
-	wkEmit += uThroat * 0.6 * pow( vWkVar.w, 5.0 );
-	wkAlb = cDark;
-	wkRough = 0.55;
-	wkAO = mix( 0.25, 1.0, 1.0 - vWkVar.w );
-	wkAlb *= mix( 1.0, 0.35, vWkVar.w );
-#endif
-#ifdef WK_RIGID
-	// Sense sockets: dark rim and wall, glow falling off from the socket floor.
-	float wkSock = vWkVar.z;
-	wkAlb *= 1.0 - 0.8 * smoothstep( 0.02, 0.35, wkSock );
-	wkAO *= 1.0 - 0.5 * smoothstep( 0.02, 0.5, wkSock );
-	wkEmit = uTeal * pow( smoothstep( 0.2, 1.0, wkSock ), 1.5 ) * ( 1.5 + 3.5 * uGlow ) + uThroat * vWkVar.w;
-#endif
-#ifdef WK_PALATE
-	// Wet flesh with longitudinal folds; out of sight until the jaw is clearly open.
-	float wkFold = sin( vWkM.x * 6.2832 );
-	wkAlb = mix( cDark, cMid, 0.5 + 0.5 * wkFold ) * ( 0.8 + 0.2 * wkHB.b );
-	wkNt = normalize( vec3( 0.35 * cos( vWkM.x * 6.2832 ) + ( wkHB.r - 0.5 ) * 0.3, ( wkHB.g - 0.5 ) * 0.3, 1.0 ) );
-	wkRough = 0.28;
-	wkDust = 0.0;
-	wkAO = mix( 0.5, 1.0, 0.5 + 0.5 * wkFold ) * mix( 0.35, 1.0, smoothstep( 0.15, 0.4, uJaw ) );
-	wkEmit = uThroat * 0.15 * vWkVar.w * smoothstep( 0.18, 0.45, uJaw );
-#endif
-#ifdef WK_MEMBRANE
-	// Thin translucent leather: dark root to amber edge, radiating veins and ribs.
-	float wkA0 = vWkVar.x, wkB0 = vWkVar.y;
-	float wkRay = wkA0 * 4.0 + 0.18 * sin( wkB0 * 4.0 + vWkVar.z * 9.0 ) * wkB0;
-	float wkVeinD = abs( fract( wkRay ) - 0.5 );
-	float wkVein = ( 1.0 - smoothstep( 0.0, 0.05 + 0.03 * ( 1.0 - wkB0 ), wkVeinD ) ) * ( 0.35 + 0.65 * ( 1.0 - wkB0 ) );
-	float wkCross = ( 1.0 - smoothstep( 0.0, 0.025, abs( fract( wkB0 * 7.0 + 0.3 * sin( wkA0 * 9.0 + vWkVar.z * 5.0 ) ) - 0.5 ) ) ) * 0.4 * wkB0;
-	float wkVeinAll = max( wkVein, wkCross );
-	float wkWrinkle = 0.8 + 0.2 * wkHB.b;
-	vec3 wkRoot = cDark * 0.8;
-	vec3 wkEdgeC = cPale;
-	wkAlb = mix( wkRoot, mix( cMid, wkEdgeC, smoothstep( 0.5, 1.0, wkB0 ) ), smoothstep( 0.0, 0.7, wkB0 ) );
-	wkAlb = mix( wkAlb, cCrack, wkVeinAll * 0.7 ) * wkWrinkle;
-	// Vein relief in membrane space (a, height).
-	float wkVs = sign( fract( wkRay ) - 0.5 );
-	wkNt = normalize( vec3( 0.0, 0.0, 1.0 ) + vec3( wkVs * wkVein * 0.5, 0.0, 0.0 ) + vec3( ( wkHB.rg * 2.0 - 1.0 ) * 0.25, 0.0 ) );
-	wkCav = 1.0;
-	wkAO = wkContact;
-	wkAlb = mix( wkAlb, uSandColor, wkDust * 0.4 );
-	wkRough = 0.72;
-	// Holes and tatters from a dedicated mask: torn notches along the free edge, a few holes.
-	float wkTat = wkHash( floor( vWkM.x * 0.9 ) + vWkVar.z * 31.0 );
-	if ( wkB0 > 0.86 + 0.14 * fract( vWkM.x * 0.37 + wkTat ) && wkTat > 0.55 ) discard;
-	vec2 wkHc = vec2( fract( vWkVar.z * 7.1 ) * 0.6 + 0.2, 0.55 + 0.3 * fract( vWkVar.z * 13.7 ) );
-	if ( fract( vWkVar.z * 3.3 ) > 0.6 && length( ( vec2( wkA0, wkB0 ) - wkHc ) * vec2( 2.5, 1.6 ) ) < 0.09 + 0.03 * wkHB.b ) discard;
-	vec3 wkNf = gl_FrontFacing ? wkNw : - wkNw;
-	vec3 wkV = normalize( cameraPosition - vWkPos );
-	float wkThick = clamp( 0.25 + 0.75 * ( 1.0 - wkB0 ) * 0.6 + wkVeinAll * 0.6, 0.0, 1.0 );
-	float wkTr = pow( clamp( - dot( wkNf, uSunDirW ), 0.0, 1.0 ), 1.5 ) * ( 0.5 + 0.5 * pow( clamp( dot( - wkV, uSunDirW ), 0.0, 1.0 ), 2.0 ) );
-	vec3 wkTint = mix( uBacklit * 0.6, uBacklit * vec3( 1.25, 1.0, 0.7 ), smoothstep( 0.2, 1.0, wkB0 ) );
-	wkEmit = wkTint * wkTint * uSunColW * wkTr * 0.6 * ( 1.0 - wkThick ) * wkWrinkle * 2.2;
-#endif
+// Damp band where the body has just come out of the sand, and contact darkening.
+float wkWet = ( 1.0 - smoothstep( 0.0, 2.5, wkHs ) ) * uWet;
+wkAlb *= mix( 1.0, 0.62, wkWet );
+wkRough = mix( wkRough, 0.4, wkWet * 0.6 );
+float wkContact = mix( 0.55, 1.0, smoothstep( 0.0, 2.0, wkHs ) );
+wkAO *= wkContact;
+if ( uSilhouette > 0.5 ) { wkAlb = vec3( 0.0 ); wkEmit = vec3( 0.0 ); }
 diffuseColor.rgb = wkAlb;
 `;
 
@@ -582,14 +715,9 @@ float roughnessFactor = clamp( wkRough, 0.3, 0.98 );
 
 const FRAG_NORMAL = /* glsl */ `
 {
-	vec3 wkTw = normalize( vWkT );
-	vec3 wkBw = normalize( vWkB );
-	vec3 wkNg = wkNw;
-	#ifdef WK_MEMBRANE
-		if ( ! gl_FrontFacing ) wkNg = - wkNg;
-	#endif
-	vec3 wkNn = normalize( wkTw * wkNt.x + wkBw * wkNt.y + wkNg * wkNt.z );
-	normal = normalize( mat3( viewMatrix ) * wkNn );
+	vec3 wkNg = wkN;
+	if ( ! gl_FrontFacing ) wkNg = - wkNg;
+	normal = normalize( mat3( viewMatrix ) * wkNg );
 }
 `;
 
@@ -599,18 +727,23 @@ totalEmissiveRadiance += wkEmit;
 
 const FRAG_AO = /* glsl */ `
 {
-	reflectedLight.directDiffuse *= wkPomShadow;
-	reflectedLight.directSpecular *= wkPomShadow * mix( 0.6, 1.0, wkCav );
+	reflectedLight.directSpecular *= wkSpecK;
 	reflectedLight.indirectDiffuse *= wkAO;
-	reflectedLight.indirectSpecular *= wkAO;
+	reflectedLight.indirectSpecular *= wkAO * wkSpecK;
 	// Warm bounce from the lit sand below and a soft sky rim, so the shadow side keeps form.
 	vec3 wkNW = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );
 	vec3 wkVv = normalize( cameraPosition - vWkPos );
 	float wkDown = clamp( 0.5 - 0.5 * wkNW.y, 0.0, 1.0 );
 	float wkSunUp = clamp( uSunDirW.y * 2.5 + 0.15, 0.0, 1.0 );
-	reflectedLight.indirectDiffuse += diffuseColor.rgb * uSunColW * uSandColor * wkDown * 0.9 * wkSunUp * mix( 0.6, 1.0, wkAO );
+	reflectedLight.indirectDiffuse += diffuseColor.rgb * uSunColW * uSandColor * wkDown * 0.45 * wkSunUp * mix( 0.6, 1.0, wkAO );
 	float wkRim = pow( 1.0 - clamp( dot( wkNW, wkVv ), 0.0, 1.0 ), 4.0 ) * clamp( 0.5 + 0.5 * wkNW.y, 0.0, 1.0 );
-	reflectedLight.indirectSpecular += uSkyColW * wkRim * 0.22 * wkAO;
+	reflectedLight.indirectSpecular += uSkyColW * wkRim * 0.07 * wkAO * wkSpecK;
+	if ( uSilhouette > 0.5 ) {
+		reflectedLight.directDiffuse = vec3( 0.0 );
+		reflectedLight.directSpecular = vec3( 0.0 );
+		reflectedLight.indirectDiffuse = vec3( 0.0 );
+		reflectedLight.indirectSpecular = vec3( 0.0 );
+	}
 }
 `;
 
@@ -629,101 +762,95 @@ function patch(src, marker, code, mode) {
 }
 
 /**
- * @typedef {Object} Palette
- * @property {string} dark
- * @property {string} mid
- * @property {string} crack
- * @property {string} pale
- * @property {string} [stain]
- * @property {number} [crackMul]
- * @property {number} [wearMul]
- * @property {number} [roughOffset]
- * @property {number} [texScale]   tile repeats per 5 m (tileable parts)
+ * The desert's own colours (sRGB): warm grey-brown to ochre tan hide, umber grooves, a pale
+ * dusty top, a pale smooth belly, dark umber gums and gullet, ivory to amber-brown teeth. No
+ * orange, no red.
  */
-
-/**
- * Palettes (sRGB), tuned against realism bible 5 (albedo floor 0.045 linear).
- * @type {Record<string, Palette>}
- */
-export const PALETTES = {
-  plate: { dark: '#30261f', mid: '#54453a', crack: '#2a2019', pale: '#958570', stain: '#5e4a35', crackMul: 1, wearMul: 0.7, roughOffset: 0, texScale: 1 },
-  bone: { dark: '#7a6c58', mid: '#a89a80', crack: '#463a2e', pale: '#d6cab2', crackMul: 0.5, wearMul: 1.1, roughOffset: 0.02, texScale: 1.6 },
-  horn: { dark: '#3a2a20', mid: '#5b3f2a', crack: '#24180f', pale: '#b08a58', crackMul: 0.8, wearMul: 0.9, roughOffset: -0.15, texScale: 1.1 },
-  palate: { dark: '#22100c', mid: '#4c2a22', crack: '#2a0d0a', pale: '#9a5444', crackMul: 0.3, wearMul: 0.3, roughOffset: -0.25, texScale: 3 },
-  core: { dark: '#1d1512', mid: '#1d1512', crack: '#100a08', pale: '#1d1512', crackMul: 1, wearMul: 0, roughOffset: 0, texScale: 1.5 },
-  spine: { dark: '#6c604f', mid: '#958770', crack: '#3c3127', pale: '#cfc2a8', crackMul: 0.4, wearMul: 1, roughOffset: 0, texScale: 2.5 },
-  membrane: { dark: '#3a2419', mid: '#7a4a30', crack: '#3a2018', pale: '#b07a48', crackMul: 0, wearMul: 0, roughOffset: 0, texScale: 1 },
+export const PALETTE = {
+  hide: '#5d5448',
+  ochre: '#7b6a52',
+  umber: '#2f251d',
+  dust: '#978a74',
+  belly: '#a39580',
+  crack: '#2a231c',
+  flesh: '#3f322d',
+  fleshDeep: '#17110f',
+  bone: '#d9cfb4',
+  amber: '#8f6a3e',
 };
+/** @deprecated name kept for the module contract: per-part palettes are now one PALETTE. */
+export const PALETTES = { hide: PALETTE };
 
 /**
- * Shared uniforms driven by `wormSystem` (WP1 3.2 table) plus the spine texture.
+ * Shared uniforms driven by `wormSystem` (rig numbers) and `wormMesh.update` (light, glow,
+ * peristalsis phase), plus the spine texture and the baked hide.
  * @param {THREE.DataTexture} spineTexture
  * @param {{tHideA: THREE.Texture, tHideB: THREE.Texture, tDetail: THREE.Texture}} tex
  * @returns {Record<string, {value: any}>}
  */
 export function createWakerUniforms(spineTexture, tex) {
+  const c = (hex) => ({ value: new THREE.Color(hex) });
   return {
     tSpine: { value: spineTexture },
     uDS: { value: SPINE_DS },
     uTime: { value: 0 },
+    uPeri: { value: 0 },
     uJaw: { value: 0.05 },
     uJawLow: { value: 0.05 },
     uHeadYaw: { value: 0 },
-    uSail: { value: 1 },
     uSpeed01: { value: 0 },
+    uFlutter: { value: 0.3 },
+    /** wormSystem's glow reading (speed, roar flash); folded into uGrooveGlow by the mesh. */
     uGlow: { value: 0.35 },
+    uGrooveGlow: { value: 0 },
     uSurge: { value: 0 },
     uDust: { value: 0.85 },
     uWet: { value: 0.4 },
+    uSilhouette: { value: 0 },
     uSandColor: { value: new THREE.Color('#c8a474') },
-    uTeal: { value: new THREE.Color('#2fe0c8') },
-    uThroat: { value: new THREE.Color('#ff7a30').multiplyScalar(1.4) },
-    uBacklit: { value: new THREE.Color('#e08a48') },
+    uTeal: { value: new THREE.Color('#2fd8c0') },
     uSunDirW: { value: new THREE.Vector3(0, 1, 0) },
     uSunColW: { value: new THREE.Color(1, 1, 1) },
     uSkyColW: { value: new THREE.Color(0.45, 0.55, 0.75) },
+    cHide: c(PALETTE.hide),
+    cOchre: c(PALETTE.ochre),
+    cUmber: c(PALETTE.umber),
+    cDust: c(PALETTE.dust),
+    cBelly: c(PALETTE.belly),
+    cCrack: c(PALETTE.crack),
+    cFlesh: c(PALETTE.flesh),
+    cFleshDeep: c(PALETTE.fleshDeep),
+    cBone: c(PALETTE.bone),
+    cAmber: c(PALETTE.amber),
     tHideA: { value: tex.tHideA },
     tHideB: { value: tex.tHideB },
     tDetail: { value: tex.tDetail },
   };
 }
 
+/** Shading define per part. */
+const SHADE = { hide: 'WK_HIDE', lip: 'WK_LIP', flesh: 'WK_FLESH', tooth: 'WK_TOOTH', rig: 'WK_RIG' };
+
 /**
  * Build one Waker colour material and its shadow-depth twin.
- * @param {'plate'|'tube'|'rigid'|'spine'|'membrane'} kind  deform path
- * @param {Palette} pal
+ * @param {'tube'|'lip'|'tooth'|'rigid'} kind  deform path
+ * @param {'hide'|'lip'|'flesh'|'tooth'|'rig'} shade  shading path
  * @param {Record<string, {value: any}>} shared  uniforms from createWakerUniforms
- * @param {{core?: boolean, palate?: boolean, pom?: number, side?: THREE.Side, name: string}} opts  pom: parallax steps (plates)
+ * @param {{pom?: number, side?: THREE.Side, name: string}} opts  pom: groove parallax steps
  * @returns {{ material: THREE.MeshStandardMaterial, depth: THREE.MeshDepthMaterial }}
  */
-export function createWakerMaterial(kind, pal, shared, opts) {
-  const own = {
-    cDark: { value: new THREE.Color(pal.dark) },
-    cMid: { value: new THREE.Color(pal.mid) },
-    cCrack: { value: new THREE.Color(pal.crack) },
-    cPale: { value: new THREE.Color(pal.pale) },
-    cStain: { value: new THREE.Color(pal.stain || pal.mid) },
-    uMatParams: { value: new THREE.Vector4(pal.crackMul ?? 1, pal.wearMul ?? 1, pal.roughOffset ?? 0, pal.texScale ?? 1) },
-  };
-  const defines = {};
-  if (kind === 'plate') {
-    defines.WK_PLATE = '';
-    defines.WK_POM = String(opts.pom ?? 0);
-  } else if (kind === 'membrane') defines.WK_MEMBRANE = '';
-  else if (opts.palate) defines.WK_PALATE = '';
-  else if (opts.core) defines.WK_CORE = '';
-  else defines.WK_RIGID = '';
-
+export function createWakerMaterial(kind, shade, shared, opts) {
+  const defines = { [SHADE[shade]]: '', WK_POM: String(opts.pom ?? 0) };
   const material = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.75,
+    roughness: 0.85,
     metalness: 0,
     side: opts.side ?? THREE.FrontSide,
   });
   material.name = `waker-${opts.name}`;
   material.defines = defines;
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, shared, own);
+    Object.assign(shader.uniforms, shared);
     let vs = shader.vertexShader;
     vs = patch(vs, '#include <common>', SPINE_GLSL + DEFORM[kind], 'after');
     vs = patch(vs, '#include <beginnormal_vertex>', VERT_AFTER_BEGINNORMAL, 'after');
@@ -738,7 +865,7 @@ export function createWakerMaterial(kind, pal, shared, opts) {
     fs = patch(fs, '#include <aomap_fragment>', FRAG_AO, 'after');
     shader.fragmentShader = fs;
   };
-  material.customProgramCacheKey = () => `waker-${opts.name}-2-${material.defines.WK_POM ?? ''}`;
+  material.customProgramCacheKey = () => `waker6-${opts.name}-${material.defines.WK_POM ?? ''}`;
 
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   depth.name = `waker-${opts.name}-depth`;
@@ -749,12 +876,12 @@ export function createWakerMaterial(kind, pal, shared, opts) {
     vs = patch(vs, '#include <begin_vertex>', DEPTH_AFTER_BEGIN, 'after');
     shader.vertexShader = vs;
   };
-  depth.customProgramCacheKey = () => `waker-${opts.name}-depth-2`;
+  depth.customProgramCacheKey = () => `waker6-${opts.name}-depth`;
   return { material, depth };
 }
 
 // ---------------------------------------------------------------------------------------
-// GPU bake of the hide masks (WP1 3.1)
+// GPU bake of the hide masks
 // ---------------------------------------------------------------------------------------
 
 const BAKE_VERT = /* glsl */ `
@@ -770,12 +897,12 @@ vec2 bkHash2( vec2 p ) {
 	return fract( sin( p ) * 43758.5453 );
 }
 float bkHash1( vec2 p ) { return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }
-// Value noise with optional integer period (period <= 0: no wrap).
+// Value noise with integer period.
 float bkNoise( vec2 p, vec2 per ) {
 	vec2 i = floor( p ), f = fract( p );
 	vec2 u = f * f * ( 3.0 - 2.0 * f );
 	vec2 i1 = i + 1.0;
-	if ( per.x > 0.0 ) { i = mod( i, per ); i1 = mod( i1, per ); }
+	i = mod( i, per ); i1 = mod( i1, per );
 	float a = bkHash1( i ), b = bkHash1( vec2( i1.x, i.y ) ), c = bkHash1( vec2( i.x, i1.y ) ), d = bkHash1( i1 );
 	return mix( mix( a, b, u.x ), mix( c, d, u.x ), u.y );
 }
@@ -788,14 +915,13 @@ float bkFbm( vec2 p, vec2 per, int oct ) {
 	}
 	return s;
 }
-// Worley F1 and F2 with optional period.
+// Worley F1 and F2 with period.
 vec2 bkWorley( vec2 p, vec2 per ) {
 	vec2 i = floor( p ), f = fract( p );
 	float f1 = 8.0, f2 = 8.0;
 	for ( int y = - 1; y <= 1; y ++ ) for ( int x = - 1; x <= 1; x ++ ) {
 		vec2 g = vec2( float( x ), float( y ) );
-		vec2 c = i + g;
-		if ( per.x > 0.0 ) c = mod( c, per );
+		vec2 c = mod( i + g, per );
 		vec2 o = bkHash2( c );
 		float d = length( g + o - f );
 		if ( d < f1 ) { f2 = f1; f1 = d; } else if ( d < f2 ) { f2 = d; }
@@ -804,7 +930,8 @@ vec2 bkWorley( vec2 p, vec2 per ) {
 }
 `;
 
-// Pass 1: height field per atlas tile. Out: R height, G crack, B pits/grain, A scratches.
+// Pass 1: height field of one tileable 8 m square (u around the body, v along it).
+// Out: R height, G crack, B pits, A scratches.
 const BAKE_HEIGHT = /* glsl */ `
 ${BAKE_COMMON}
 float bkSeg( vec2 p, vec2 a, vec2 b ) {
@@ -813,68 +940,60 @@ float bkSeg( vec2 p, vec2 a, vec2 b ) {
 	return length( pa - ba * h );
 }
 void main() {
-	vec2 tileId = floor( vUv * 2.0 );
-	vec2 uv = fract( vUv * 2.0 );
-	float tile = tileId.x + 2.0 * tileId.y;
-	bool tileable = tile > 2.5;
-	vec2 off = vec2( tile * 17.31, tile * 9.77 );
-	float u = uv.x, v = uv.y;
-	float H = 0.0;
-	// Fissure space stretched along the body so cracks run lengthwise and branch.
-	vec2 per3 = tileable ? vec2( 4.0, 1.0 ) : vec2( 0.0 );
-	vec2 per7 = tileable ? vec2( 9.0, 3.0 ) : vec2( 0.0 );
-	vec2 warp = vec2( bkFbm( uv * 4.0 + off, tileable ? vec2( 4.0 ) : vec2( 0.0 ), 4 ), bkFbm( uv * 4.0 + off + 7.3, tileable ? vec2( 4.0 ) : vec2( 0.0 ), 4 ) ) - 0.5;
-	vec2 wM = bkWorley( vec2( u * 4.0, v * 1.2 ) + warp * 0.55 + off, per3 );
-	float crackM = 1.0 - smoothstep( 0.0, 0.055, wM.y - wM.x );
-	vec2 wm = bkWorley( vec2( u * 9.0, v * 2.5 ) + warp * 0.9 + off * 1.3, per7 );
-	float crackm = ( 1.0 - smoothstep( 0.0, 0.035, wm.y - wm.x ) ) * smoothstep( 0.35, 0.6, bkFbm( uv * 3.0 + off + 3.1, tileable ? vec2( 3.0 ) : vec2( 0.0 ), 3 ) );
-	if ( ! tileable ) {
-		// Dome and growth lamellae: flat shelves with a sharp rear-facing drop.
-		float au = abs( 2.0 * u - 1.0 );
-		H += 0.55 * sqrt( max( 0.0, 1.0 - au * au ) ) * smoothstep( 0.0, 0.15, v );
-		float d = v + 0.4 * pow( au, 1.6 ) + 0.035 * bkFbm( uv * 3.0 + off, vec2( 0.0 ), 3 );
-		float x = d * 9.0 + 1.5 * bkFbm( uv * 5.0 + off, vec2( 0.0 ), 3 );
-		H += 0.05 * smoothstep( 0.0, 0.8, fract( x ) ) * ( 1.0 - smoothstep( 0.8, 1.0, fract( x ) ) ) + 0.08 * d;
-		crackM *= smoothstep( 0.02, 0.1, v ) * smoothstep( 0.02, 0.08, 0.5 - abs( u - 0.5 ) );
-	} else {
-		H += 0.35 + 0.25 * bkFbm( uv * vec2( 3.0, 2.0 ) + off, vec2( 3.0, 2.0 ), 4 );
-		float x = ( v + 0.05 * bkFbm( uv * vec2( 4.0, 4.0 ), vec2( 4.0 ), 3 ) ) * 10.0;
-		H += 0.025 * smoothstep( 0.0, 0.8, fract( x ) ) * ( 1.0 - smoothstep( 0.8, 1.0, fract( x ) ) );
-	}
-	H -= 0.60 * crackM + 0.45 * crackm;
-	// Pitting: two scales, size and density varied by a low-frequency mask so the pits gather
-	// in weathered patches instead of a uniform stipple.
-	float pd = bkFbm( uv * 2.5 + off + 19.0, tileable ? vec2( 2.0, 2.0 ) : vec2( 0.0 ), 3 );
-	vec2 wp = bkWorley( uv * vec2( 48.0, 40.0 ) + off, tileable ? vec2( 48.0, 40.0 ) : vec2( 0.0 ) );
-	float pr = 0.06 + 0.16 * bkHash1( floor( uv * vec2( 48.0, 40.0 ) + off ) ) * smoothstep( 0.35, 0.75, pd );
-	float pit = smoothstep( pr, pr * 0.3, wp.x ) * smoothstep( 0.42, 0.6, pd + 0.25 * bkNoise( uv * 14.0 + off, tileable ? vec2( 14.0 ) : vec2( 0.0 ) ) );
-	vec2 wq = bkWorley( uv * vec2( 14.0, 11.0 ) + off * 0.7, tileable ? vec2( 14.0, 11.0 ) : vec2( 0.0 ) );
-	float pitB = smoothstep( 0.16, 0.06, wq.x ) * step( 0.72, bkHash1( floor( uv * vec2( 14.0, 11.0 ) + off * 0.7 ) + 3.1 ) );
-	pit = max( pit, pitB );
-	H -= 0.08 * pit;
+	vec2 uv = vUv;
+	vec2 warp = vec2( bkFbm( uv * 4.0, vec2( 4.0 ), 4 ), bkFbm( uv * 4.0 + 7.3, vec2( 4.0 ), 4 ) ) - 0.5;
+	// Long furrows along the body (v), meandering, 0.3 to 0.8 m apart.
+	float fx = uv.x * 13.0 + warp.x * 1.6 + 0.8 * bkFbm( vec2( uv.x * 2.0, uv.y * 3.0 ), vec2( 2.0, 3.0 ), 3 );
+	float fur = abs( fract( fx ) - 0.5 ) * 2.0;
+	float furDepth = 0.5 + 0.5 * bkFbm( vec2( uv.x * 6.0, uv.y * 1.0 ), vec2( 6.0, 1.0 ), 3 );
+	float H = 0.45 + 0.24 * smoothstep( 0.0, 0.9, fur ) * furDepth;
+	// Elephant-hide wrinkles: two families of sinuous creases crossing the body at about
+	// +-35 degrees, broken and of varying depth, so the hide reads as folded leather.
+	vec2 w2 = warp * 1.4 + 0.25 * vec2( bkFbm( uv * 9.0 + 2.0, vec2( 9.0 ), 3 ), bkFbm( uv * 9.0 + 5.0, vec2( 9.0 ), 3 ) );
+	float la = abs( fract( uv.x * 16.0 + uv.y * 11.0 + w2.x * 3.0 ) - 0.5 ) * 2.0;
+	float lb = abs( fract( uv.x * 16.0 - uv.y * 11.0 + w2.y * 3.0 + 0.37 ) - 0.5 ) * 2.0;
+	float onA = smoothstep( 0.35, 0.6, bkFbm( uv * vec2( 7.0, 5.0 ) + 21.0, vec2( 7.0, 5.0 ), 3 ) );
+	float onB = smoothstep( 0.35, 0.6, bkFbm( uv * vec2( 7.0, 5.0 ) + 33.0, vec2( 7.0, 5.0 ), 3 ) );
+	float creaseA = ( 1.0 - smoothstep( 0.0, 0.16, la ) ) * onA;
+	float creaseB = ( 1.0 - smoothstep( 0.0, 0.16, lb ) ) * onB;
+	// Cushions between the creases.
+	H += 0.07 * smoothstep( 0.0, 0.6, min( la, lb ) );
+	// Polygonal cracking, 0.3 to 1 m, only in dry weathered patches.
+	vec2 wM = bkWorley( vec2( uv.x * 13.0, uv.y * 10.0 ) + warp * 1.3, vec2( 13.0, 10.0 ) );
+	float patchy = smoothstep( 0.5, 0.7, bkFbm( uv * 3.0 + 3.1, vec2( 3.0 ), 3 ) );
+	float crackM = ( 1.0 - smoothstep( 0.0, 0.035, wM.y - wM.x ) ) * patchy;
+	vec2 wm = bkWorley( vec2( uv.x * 30.0, uv.y * 26.0 ) + warp * 1.6, vec2( 30.0, 26.0 ) );
+	float crackm = ( 1.0 - smoothstep( 0.0, 0.04, wm.y - wm.x ) ) * patchy * 0.6;
+	H -= 0.22 * max( creaseA, creaseB ) + 0.3 * crackM + 0.15 * crackm;
+	float crackAll = max( max( creaseA, creaseB ) * 0.55, max( crackM, crackm ) );
+	// Pits and scars, gathered in patches.
+	float pd = bkFbm( uv * 2.5 + 19.0, vec2( 2.5 ), 3 );
+	vec2 wp = bkWorley( uv * vec2( 60.0, 52.0 ), vec2( 60.0, 52.0 ) );
+	float pr = 0.05 + 0.14 * bkHash1( floor( uv * vec2( 60.0, 52.0 ) ) ) * smoothstep( 0.45, 0.8, pd );
+	float pit = smoothstep( pr, pr * 0.3, wp.x ) * smoothstep( 0.42, 0.6, pd + 0.25 * bkNoise( uv * 14.0, vec2( 14.0 ) ) );
+	H -= 0.12 * pit;
 	// Scratches along the direction of travel.
 	float scr = 0.0;
-	for ( int i = 0; i < 40; i ++ ) {
-		float fi = float( i ) + tile * 41.0;
+	for ( int i = 0; i < 48; i ++ ) {
+		float fi = float( i );
 		vec2 c = vec2( bkHash1( vec2( fi, 1.3 ) ), bkHash1( vec2( fi, 7.1 ) ) );
-		float ang = ( bkHash1( vec2( fi, 3.7 ) ) - 0.5 ) * 0.42;
-		float len = 0.1 + 0.4 * bkHash1( vec2( fi, 5.9 ) );
-		float wdt = 0.002 + 0.002 * bkHash1( vec2( fi, 9.2 ) );
+		float ang = ( bkHash1( vec2( fi, 3.7 ) ) - 0.5 ) * 0.3;
+		float len = 0.05 + 0.25 * bkHash1( vec2( fi, 5.9 ) );
+		float wdt = 0.0012 + 0.0015 * bkHash1( vec2( fi, 9.2 ) );
 		vec2 dir = vec2( sin( ang ), cos( ang ) ) * len * 0.5;
-		vec2 q = uv;
-		if ( tileable ) q = c + mod( uv - c + 0.5, 1.0 ) - 0.5;
+		vec2 q = c + mod( uv - c + 0.5, 1.0 ) - 0.5;
 		float dd = bkSeg( q, c - dir, c + dir );
 		scr = max( scr, ( 1.0 - smoothstep( wdt * 0.5, wdt, dd ) ) * ( 0.5 + 0.5 * bkHash1( vec2( fi, 2.2 ) ) ) );
 	}
 	H -= 0.05 * scr;
-	float grain = bkFbm( uv * 90.0 + off, tileable ? vec2( 90.0 ) : vec2( 0.0 ), 3 );
-	H += ( grain - 0.5 ) * 0.06;
-	gl_FragColor = vec4( H, max( crackM, crackm * 0.85 ), clamp( pit * 0.7 + grain * 0.6, 0.0, 1.0 ), scr );
+	float grain = bkFbm( uv * 128.0, vec2( 128.0 ), 3 );
+	H += ( grain - 0.5 ) * 0.05;
+	gl_FragColor = vec4( H, crackAll, clamp( pit * 0.8 + grain * 0.3, 0.0, 1.0 ), scr );
 }
 `;
 
-// Pass 2: derived masks. uOut 0 -> tHideA (height, cavity, wear, crack), 1 -> tHideB
-// (normal xy, pits/grain, scratches).
+// Pass 2: derived masks. uOut 0 -> tHideA (height, openness, polish, crack), 1 -> tHideB
+// (normal xy, pits, macro: a smooth periodic noise for colour and drifts at large scales).
 const BAKE_DERIVE = /* glsl */ `
 ${BAKE_COMMON}
 uniform sampler2D tH;
@@ -883,9 +1002,6 @@ uniform float uOut;
 uniform float uNormalStrength;
 float hAt( vec2 p ) { return texture( tH, p ).r; }
 void main() {
-	vec2 tileId = floor( vUv * 2.0 );
-	vec2 uv = fract( vUv * 2.0 );
-	bool tileable = tileId.x + 2.0 * tileId.y > 2.5;
 	vec4 h = texture( tH, vUv );
 	float blur = textureLod( tH, vUv, 4.0 ).r;
 	float e = uTexel;
@@ -895,21 +1011,15 @@ void main() {
 	float gx = ( tr + 2.0 * r + br ) - ( tl + 2.0 * l + bl );
 	float gy = ( tl + 2.0 * t + tr ) - ( bl + 2.0 * b + br );
 	vec3 n = normalize( vec3( - gx * uNormalStrength, - gy * uNormalStrength, 1.0 ) );
-	// Openness: 1 on raised relief, falling toward 0 in recesses and crack floors.
-	float cav = clamp( 0.78 + 4.0 * ( h.r - blur ) - 0.5 * h.g, 0.0, 1.0 );
-	float wear = clamp( 3.5 * ( h.r - blur ) - 0.05, 0.0, 1.0 );
-	if ( ! tileable ) {
-		float dRear = ( 1.0 - 0.4 * pow( abs( 2.0 * uv.x - 1.0 ), 1.6 ) ) - uv.y;
-		float dSide = 0.5 - abs( uv.x - 0.5 );
-		wear += smoothstep( 0.12, 0.0, dRear ) + 0.5 * smoothstep( 0.06, 0.0, dSide );
-	}
-	wear = clamp( wear, 0.0, 1.0 ) * ( 1.0 - h.g );
-	if ( uOut < 0.5 ) gl_FragColor = vec4( clamp( h.r, 0.0, 1.0 ), cav, wear, h.g );
-	else gl_FragColor = vec4( n.xy * 0.5 + 0.5, h.b, h.a );
+	float cav = clamp( 0.8 + 4.0 * ( h.r - blur ) - 0.6 * h.g, 0.0, 1.0 );
+	float polish = clamp( 4.5 * ( h.r - blur ) - 0.05, 0.0, 1.0 ) * ( 1.0 - h.g );
+	float macro = bkFbm( vUv * 3.0, vec2( 3.0 ), 5 );
+	if ( uOut < 0.5 ) gl_FragColor = vec4( clamp( h.r, 0.0, 1.0 ), cav, polish, h.g );
+	else gl_FragColor = vec4( n.xy * 0.5 + 0.5, h.b, macro );
 }
 `;
 
-// Micro detail: tileable RG normal, B roughness.
+// Micro detail: tileable RG normal, B roughness (grit seen from the saddle).
 const BAKE_DETAIL = /* glsl */ `
 ${BAKE_COMMON}
 float dh( vec2 p ) {
@@ -925,9 +1035,9 @@ void main() {
 `;
 
 /**
- * Bake the hide mask textures on the GPU (WP1 3.1). Run once at startup.
+ * Bake the hide mask textures on the GPU. Run once at startup and on a preset change.
  * @param {THREE.WebGLRenderer} renderer
- * @param {number} size  atlas size (2 x 2 tiles)
+ * @param {number} size  texture size (one tileable HIDE_TILE_M square)
  * @returns {{ tHideA: THREE.Texture, tHideB: THREE.Texture, tDetail: THREE.Texture, dispose: () => void }}
  */
 export function bakeHideTextures(renderer, size) {
@@ -968,7 +1078,7 @@ export function bakeHideTextures(renderer, size) {
   };
 
   run(BAKE_HEIGHT, rtH);
-  const derive = { tH: { value: rtH.texture }, uTexel: { value: 1 / size }, uOut: { value: 0 }, uNormalStrength: { value: size / 1080 } };
+  const derive = { tH: { value: rtH.texture }, uTexel: { value: 1 / size }, uOut: { value: 0 }, uNormalStrength: { value: size / 900 } };
   run(BAKE_DERIVE, rtA, derive);
   derive.uOut.value = 1;
   run(BAKE_DERIVE, rtB, derive);
@@ -992,8 +1102,8 @@ export function bakeHideTextures(renderer, size) {
 }
 
 /**
- * Create every Waker material over one shared uniforms object. Keeps the stub's factory
- * name so `wormSystem` can call `createWormMaterial(ctx)` and pass the result to
+ * Create every Waker material over one shared uniforms object. Keeps the factory name so
+ * `wormSystem` can call `createWormMaterial(ctx)` and pass the result to
  * `createWormMesh(ctx, materials)`.
  * @param {import('../main.js').Ctx} ctx
  * @returns {WakerMaterials}
@@ -1010,14 +1120,12 @@ export function createWormMaterial(ctx) {
   spineTexture.needsUpdate = true;
   const uniforms = createWakerUniforms(spineTexture, baked);
 
-  const plate = createWakerMaterial('plate', PALETTES.plate, uniforms, { name: 'plate', pom: POM_STEPS[preset] });
-  const core = createWakerMaterial('tube', PALETTES.core, uniforms, { name: 'core', core: true });
-  const bone = createWakerMaterial('rigid', PALETTES.bone, uniforms, { name: 'bone' });
-  const horn = createWakerMaterial('rigid', PALETTES.horn, uniforms, { name: 'horn' });
-  const palate = createWakerMaterial('rigid', PALETTES.palate, uniforms, { name: 'palate', palate: true });
-  const spine = createWakerMaterial('spine', PALETTES.spine, uniforms, { name: 'spine' });
-  const membrane = createWakerMaterial('membrane', PALETTES.membrane, uniforms, { name: 'membrane', side: THREE.DoubleSide });
-  const all = [plate, core, bone, horn, palate, spine, membrane];
+  const hide = createWakerMaterial('tube', 'hide', uniforms, { name: 'hide', pom: POM_STEPS[preset] });
+  const lip = createWakerMaterial('lip', 'lip', uniforms, { name: 'lip' });
+  const flesh = createWakerMaterial('rigid', 'flesh', uniforms, { name: 'flesh' });
+  const tooth = createWakerMaterial('tooth', 'tooth', uniforms, { name: 'tooth' });
+  const rig = createWakerMaterial('rigid', 'rig', uniforms, { name: 'rig', side: THREE.DoubleSide });
+  const all = [hide, lip, flesh, tooth, rig];
   // Integration (wp/sand): the baked far terrain shadow, measured from the sand under each
   // spine node (vWkSandY is relative to the head, the group's origin), so the risen body
   // clears the crest that shades the sand it ploughs.
@@ -1029,8 +1137,8 @@ export function createWormMaterial(ctx) {
     const next = presetOf(ctx.quality);
     if (next === preset) return;
     preset = next;
-    plate.material.defines.WK_POM = String(POM_STEPS[preset]);
-    plate.material.needsUpdate = true;
+    hide.material.defines.WK_POM = String(POM_STEPS[preset]);
+    hide.material.needsUpdate = true;
     if (BAKE_SIZE[preset] !== bakeSize) {
       bakeSize = BAKE_SIZE[preset];
       const old = baked;
@@ -1048,13 +1156,11 @@ export function createWormMaterial(ctx) {
     spineData,
     spineTexture,
     textures: baked,
-    plate,
-    core,
-    bone,
-    horn,
-    palate,
-    spine,
-    membrane,
+    hide,
+    lip,
+    flesh,
+    tooth,
+    rig,
     /** Current preset the bundle is built for. */
     get preset() {
       return preset;
@@ -1073,17 +1179,16 @@ export function createWormMaterial(ctx) {
 }
 
 /**
+ * @typedef {{material: THREE.MeshStandardMaterial, depth: THREE.MeshDepthMaterial}} WakerMat
  * @typedef {Object} WakerMaterials
- * @property {Record<string, {value: any}>} uniforms  shared, see WP1 3.2 drivers
- * @property {Float32Array} spineData   91 x 3 x RGBA, written by wormMesh.writeSpine
+ * @property {Record<string, {value: any}>} uniforms  shared, see createWakerUniforms
+ * @property {Float32Array} spineData   WORM.NODE x 3 x RGBA, written by wormMesh.writeSpine
  * @property {THREE.DataTexture} spineTexture
  * @property {{tHideA: THREE.Texture, tHideB: THREE.Texture, tDetail: THREE.Texture}} textures
- * @property {{material: THREE.MeshStandardMaterial, depth: THREE.MeshDepthMaterial}} plate
- * @property {{material: THREE.MeshStandardMaterial, depth: THREE.MeshDepthMaterial}} core
- * @property {{material: THREE.MeshStandardMaterial, depth: THREE.MeshDepthMaterial}} bone
- * @property {{material: THREE.MeshStandardMaterial, depth: THREE.MeshDepthMaterial}} horn
- * @property {{material: THREE.MeshStandardMaterial, depth: THREE.MeshDepthMaterial}} palate
- * @property {{material: THREE.MeshStandardMaterial, depth: THREE.MeshDepthMaterial}} spine
- * @property {{material: THREE.MeshStandardMaterial, depth: THREE.MeshDepthMaterial}} membrane
+ * @property {WakerMat} hide   ringed body
+ * @property {WakerMat} lip    the four lips (hide outside, flesh inside)
+ * @property {WakerMat} flesh  the gullet
+ * @property {WakerMat} tooth  the teeth
+ * @property {WakerMat} rig    the Caller's rope-and-strap rig
  * @property {() => void} dispose
  */

@@ -1,0 +1,232 @@
+[
+  {
+    "name": "face-front",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:null});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+0.6108652381980153;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.095,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0,el=0;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(0.62);const c=ctx.camera;c.position.copy(hc).add(off);c.lookAt(hc.x,hc.y+0,hc.z);c.fov=30;c.near=0.02;c.updateProjectionMatrix();};",
+    "settle": 14
+  },
+  {
+    "name": "face-34-right",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:null});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+0.6108652381980153;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.095,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.6981317007977318,el=0.08726646259971647;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(0.66);const c=ctx.camera;c.position.copy(hc).add(off);c.lookAt(hc.x,hc.y+0,hc.z);c.fov=30;c.near=0.02;c.updateProjectionMatrix();};",
+    "settle": 1
+  },
+  {
+    "name": "face-34-left",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:null});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+0.6108652381980153;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.095,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=-0.6981317007977318,el=0.08726646259971647;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(0.66);const c=ctx.camera;c.position.copy(hc).add(off);c.lookAt(hc.x,hc.y+0,hc.z);c.fov=30;c.near=0.02;c.updateProjectionMatrix();};",
+    "settle": 1
+  },
+  {
+    "name": "face-profile-right",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:null});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+0.8726646259971648;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.095,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=1.5707963267948966,el=0;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(0.62);const c=ctx.camera;c.position.copy(hc).add(off);c.lookAt(hc.x,hc.y+0,hc.z);c.fov=30;c.near=0.02;c.updateProjectionMatrix();};",
+    "settle": 1
+  },
+  {
+    "name": "face-profile-left",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:null});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+0.8726646259971648;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.095,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=-1.5707963267948966,el=0;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(0.62);const c=ctx.camera;c.position.copy(hc).add(off);c.lookAt(hc.x,hc.y+0,hc.z);c.fov=30;c.near=0.02;c.updateProjectionMatrix();};",
+    "settle": 1
+  },
+  {
+    "name": "face-below",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:null});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+0.6108652381980153;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.095,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.2617993877991494,el=-0.6108652381980153;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(0.6);const c=ctx.camera;c.position.copy(hc).add(off);c.lookAt(hc.x,hc.y+0,hc.z);c.fov=32;c.near=0.02;c.updateProjectionMatrix();};",
+    "settle": 1
+  },
+  {
+    "name": "face-golden",
+    "x": 420,
+    "z": 220,
+    "time": 0.7,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:null});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+0.4363323129985824;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.095,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.5235987755982988,el=0.05235987755982989;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(0.75);const c=ctx.camera;c.position.copy(hc).add(off);c.lookAt(hc.x,hc.y+0,hc.z);c.fov=30;c.near=0.02;c.updateProjectionMatrix();};",
+    "settle": 1
+  },
+  {
+    "name": "face-golden-backlit",
+    "x": 420,
+    "z": 220,
+    "time": 0.715,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:null});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+3.2288591161895095;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.095,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.8726646259971648,el=0;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(0.75);const c=ctx.camera;c.position.copy(hc).add(off);c.lookAt(hc.x,hc.y+0,hc.z);c.fov=30;c.near=0.02;c.updateProjectionMatrix();};",
+    "settle": 1
+  },
+  {
+    "name": "face-noon",
+    "x": 420,
+    "z": 220,
+    "time": 0.5,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:null});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+0.5235987755982988;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.095,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.4363323129985824,el=0.05235987755982989;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(0.75);const c=ctx.camera;c.position.copy(hc).add(off);c.lookAt(hc.x,hc.y+0,hc.z);c.fov=30;c.near=0.02;c.updateProjectionMatrix();};",
+    "settle": 1
+  },
+  {
+    "name": "face-shade",
+    "x": 120,
+    "z": 0,
+    "time": 0.68,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:null});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+0.17453292519943295;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.095,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.5235987755982988,el=0.05235987755982989;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(0.75);const c=ctx.camera;c.position.copy(hc).add(off);c.lookAt(hc.x,hc.y+0,hc.z);c.fov=30;c.near=0.02;c.updateProjectionMatrix();};",
+    "settle": 1
+  },
+  {
+    "name": "face-night-open",
+    "x": 420,
+    "z": 220,
+    "time": 0.03,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:null});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+0;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.095,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.5235987755982988,el=0.05235987755982989;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(0.75);const c=ctx.camera;c.position.copy(hc).add(off);c.lookAt(hc.x,hc.y+0,hc.z);c.fov=30;c.near=0.02;c.updateProjectionMatrix();};",
+    "settle": 1
+  },
+  {
+    "name": "face-storm-wrapped",
+    "x": 420,
+    "z": 220,
+    "time": 0.6,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:null});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+0.5235987755982988;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({\"storm\":true});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.095,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.6108652381980153,el=0.05235987755982989;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(0.8);const c=ctx.camera;c.position.copy(hc).add(off);c.lookAt(hc.x,hc.y+0,hc.z);c.fov=30;c.near=0.02;c.updateProjectionMatrix();};",
+    "settle": 3
+  },
+  {
+    "name": "face-storm-bare",
+    "x": 420,
+    "z": 220,
+    "time": 0.6,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.storm&&ctx.debug.storm(75,0);ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:null});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+0.5235987755982988;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.095,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.6108652381980153,el=0.05235987755982989;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(0.8);const c=ctx.camera;c.position.copy(hc).add(off);c.lookAt(hc.x,hc.y+0,hc.z);c.fov=30;c.near=0.02;c.updateProjectionMatrix();};",
+    "settle": 6
+  },
+  {
+    "name": "face-ride",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:null});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+0.8726646259971648;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({\"mode\":\"ride\",\"saddle\":true});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.095,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.6108652381980153,el=0.08726646259971647;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(1.2);const c=ctx.camera;c.position.copy(hc).add(off);c.lookAt(hc.x,hc.y+0,hc.z);c.fov=32;c.near=c.__near;c.updateProjectionMatrix();};",
+    "settle": 1
+  },
+  {
+    "name": "face-gamecam-front",
+    "x": 420,
+    "z": 220,
+    "time": 0.68,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:null});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+0.6981317007977318;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.095,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.5235987755982988,el=0.13962634015954636;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(5);const c=ctx.camera;c.position.copy(hc).add(off);c.lookAt(hc.x,hc.y+0,hc.z);c.fov=50;c.near=c.__near;c.updateProjectionMatrix();};",
+    "settle": 1
+  },
+  {
+    "name": "face-30m",
+    "x": 420,
+    "z": 220,
+    "time": 0.7,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:null});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+0.6981317007977318;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.095,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.5235987755982988,el=0.03490658503988659;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(30);const c=ctx.camera;c.position.copy(hc).add(off);c.lookAt(hc.x,hc.y+0,hc.z);c.fov=30;c.near=c.__near;c.updateProjectionMatrix();};",
+    "settle": 1
+  },
+  {
+    "name": "face-eyes-macro",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:null});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+0.6108652381980153;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.095,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.20943951023931956,el=0;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(0.3);const c=ctx.camera;c.position.copy(hc).add(off);c.lookAt(hc.x,hc.y+0,hc.z);c.fov=24;c.near=0.02;c.updateProjectionMatrix();};",
+    "settle": 1
+  },
+  {
+    "name": "face-ear-macro",
+    "x": 420,
+    "z": 220,
+    "time": 0.7,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:null});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+2.443460952792061;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.095,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=1.6580627893946132,el=0;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(0.32);const c=ctx.camera;c.position.copy(hc).add(off);c.lookAt(hc.x,hc.y+0,hc.z);c.fov=26;c.near=0.02;c.updateProjectionMatrix();};",
+    "settle": 1
+  },
+  {
+    "name": "face-hair-top",
+    "x": 420,
+    "z": 220,
+    "time": 0.45,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:null});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+0.6981317007977318;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.095,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=2.792526803190927,el=0.6981317007977318;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(0.9);const c=ctx.camera;c.position.copy(hc).add(off);c.lookAt(hc.x,hc.y+0,hc.z);c.fov=32;c.near=0.02;c.updateProjectionMatrix();};",
+    "settle": 1
+  },
+  {
+    "name": "face-lod1-close",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:1});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+0.6108652381980153;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.095,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.4363323129985824,el=0.05235987755982989;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(0.9);const c=ctx.camera;c.position.copy(hc).add(off);c.lookAt(hc.x,hc.y+0,hc.z);c.fov=30;c.near=0.02;c.updateProjectionMatrix();};",
+    "settle": 1
+  },
+  {
+    "name": "face-low",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.settings.set('quality','low');ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:null});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+0.6108652381980153;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.095,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.4363323129985824,el=0.05235987755982989;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(1.2);const c=ctx.camera;c.position.copy(hc).add(off);c.lookAt(hc.x,hc.y+0,hc.z);c.fov=30;c.near=c.__near;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "face-medium",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.settings.set('quality','medium');ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:null});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+0.6108652381980153;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.095,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.4363323129985824,el=0.05235987755982989;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(0.75);const c=ctx.camera;c.position.copy(hc).add(off);c.lookAt(hc.x,hc.y+0,hc.z);c.fov=30;c.near=0.02;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "face-gamecam",
+    "x": 420,
+    "z": 220,
+    "time": 0.68,
+    "yaw": 0.35,
+    "pitch": 0.12,
+    "settle": 1.2,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let FACE=null,NF=0;window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));"
+  }
+]

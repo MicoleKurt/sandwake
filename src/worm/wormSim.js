@@ -1,98 +1,92 @@
 /**
- * Waker simulation (spec wp1-waker section 4). Pure and deterministic: no three.js, no
- * DOM, no Math.random, no allocation inside `step`.
+ * Waker simulation (spec wp1-waker section 4, scale in docs/specs/waker-scale.md). Pure and
+ * deterministic: no three.js, no DOM, no Math.random, no allocation inside `step`.
  *
  * Conventions: heading `h` in radians with forward = (sin h, 0, cos h). Increasing `h`
  * turns toward `rightH = (cos h, 0, -sin h)`, which is screen-left for a camera behind the
  * animal, so the ride glue maps the D key to a negative steer. Arc distance `s` is metres
- * behind the snout tip (0 = snout, 160 = tail tip).
+ * behind the snout tip (0 = snout, WORM.LENGTH = tail tip).
  *
- * The head lays a path of samples at uniform 0.5 m arc length; the 91 body nodes are
- * placed along that path (including breach lift) at true 3D arc length, so a dive, a breach
- * or a turn travels down the body by itself. A rear pose (roar) pitches the front 66 m up
- * on top of the path so the front third towers 40-50 m above the dunes.
+ * The head lays a path of samples at uniform PATH_STEP arc length; the WORM.NODE body nodes
+ * are placed along that path (including breach lift) at true 3D arc length, so a dive, a
+ * breach or a turn travels down the body by itself. A rear pose (roar) pitches the front
+ * REAR_BASE metres up on top of the path so the head towers about REAR_H above the dunes.
+ *
+ * Every other number in this file is derived from the shared constants below (`WORM`,
+ * `BODY`, `SCALE`), never from the old 160 m animal's literals.
  * @module worm/wormSim
  */
 
-/** Body and motion constants (spec 4). */
+// ---------------------------------------------------------------------------------------
+// Shared constants (the contract every other Waker module reads)
+// ---------------------------------------------------------------------------------------
+
+const LENGTH = 420;
+const NODE = 211;
+
+/** Body and motion constants (spec 4, waker-scale 1). */
 export const WORM = Object.freeze({
-  LENGTH: 160,
-  NODE: 91,
-  DS: 160 / 90,
-  SADDLE_S: 29,
+  /** Snout tip to tail tip, metres. */
+  LENGTH,
+  /** Spine nodes (spine texture width). */
+  NODE,
+  /** Arc distance between nodes, metres. */
+  DS: LENGTH / (NODE - 1),
+  /** Arc distance of the saddle behind the snout. */
+  SADDLE_S: 76,
+  /** Path sample spacing, metres. */
   PATH_STEP: 0.5,
-  PATH_CAP: 1024,
-  V_MIN: 6,
-  V_CRUISE: 28,
-  V_SURGE: 55,
-  MIN_RADIUS: 32,
+  /** Path ring-buffer capacity in samples (PATH_STEP * PATH_CAP = 1024 m of history). */
+  PATH_CAP: 2048,
+  V_MIN: 8,
+  V_CRUISE: 32,
+  V_SURGE: 62,
+  /** Minimum turn radius, metres (the tightest circle, 597 m round, is longer than the body). */
+  MIN_RADIUS: 95,
+  /** Head length (snout to the end of the head swell), metres. */
+  HEAD_LEN: 30,
+  /** Trunk radius, metres (38 m across). */
+  R_TRUNK: 19,
+  /** Tail tip radius, metres. */
+  R_TAIL: 3.5,
 });
 
 /**
- * Breach apex lift in metres. The spec starting value was 30; the target look requires
- * the front third 40-60 m above the dunes, so the apex is raised (docs/notes/worm-sim.md).
+ * Factors between the old 160 m authoring scale and this one. Art that was authored on the
+ * 160 m animal (head parts, tail finial, effect recipes, camera framings) is placed with these
+ * until the owning track re-authors it at full size.
+ * - HEAD_K: head parts (old head 11 m long).
+ * - TAIL_K: tail finial and collar (old tail tip radius 1.2 m).
+ * - LEN_K: positions along the body as a fraction of length.
+ * - RAD_K: trunk radius (old 6 m).
+ * - TURN_K: turning and rock-sensing distances (old minimum turn radius 32 m).
  */
-export const BREACH_H = 44;
-// Breach vertical profile (constant-acceleration pieces, C1): a 1.2 s thrust out of the
-// sand, a 2.5 g arc over the top, and a 0.9 s levelling-out as the head dives back in.
-// Thrust and levelling accelerations stay near 30-40 m/s2, so at 28 m/s the path bends
-// with a radius of ~20 m or more at the sand instead of hinging.
-const BR_G = 25;
-/** Saddle distance (m) inside which a circling or idle Waker waits for the Caller. */
-const SADDLE_WAIT = 40;
-const BR_T1 = 1.2;
-const BR_T2 = 0.9;
-/** Peak vertical speed for an accelerate-over-t1 then decelerate-at-BR_G rise to BREACH_H. */
-function brPeakV(t1) {
-  const a = 1 / (2 * BR_G);
-  const b = t1 / 2;
-  return (-b + Math.sqrt(b * b + 4 * a * BREACH_H)) / (2 * a);
-}
-const BR_V1 = brPeakV(BR_T1);
-const BR_V2 = brPeakV(BR_T2);
-const BR_TA = BR_T1 + BR_V1 / BR_G;
-/** Breach duration in seconds (about 4.9 s; the spec had 3 s for a 30 m apex). */
-export const BREACH_T = BR_TA + BR_V2 / BR_G + BR_T2;
-/** Breach lift fades out along the body between these arc distances (metres). */
-const LIFT_S0 = 30;
-const LIFT_S1 = 110;
+export const SCALE = Object.freeze({
+  HEAD_K: WORM.HEAD_LEN / 11,
+  TAIL_K: WORM.R_TAIL / 1.2,
+  LEN_K: WORM.LENGTH / 160,
+  RAD_K: WORM.R_TRUNK / 6,
+  TURN_K: WORM.MIN_RADIUS / 32,
+});
 
 /**
- * Rear pose (roar while not ridden). The body leaves the sand at s = REAR_BASE and the
- * raised part is staged: shoulders first, the head following, then a slow sink.
+ * Rest radius profile (spec 1, scaled): a tapered snout swelling over the head, a neck that
+ * grows into the trunk, a constant trunk, and a long taper to the tail tip.
  */
-export const REAR_BASE = 84;
-const REAR_PEAK = 1.18;
-const REAR_SHOULDER_IN = 1.8;
-const REAR_HEAD_DELAY = 0.35;
-const REAR_HEAD_IN = 3.2;
-const REAR_HOLD = 2.6;
-const REAR_OUT = 4.2;
-/** Ridden roar: the head lifts at most this much (radians) over s < HEAD_LIFT_S. */
-const HEAD_LIFT = 0.35;
-const HEAD_LIFT_S = 22;
-const HEAD_LIFT_TIME = 2.4;
-/** Rock-distance cache cell, metres (lower bounds via the 1-Lipschitz property). */
-const ROCK_CELL = 16;
-
-const TAU_E = 1.2;
-const K_SM = 1 - Math.exp(-0.5 / 9);
-const ROAR_JAW = 0.69;
-const ROAR_TIME = 1.4;
-const ROAR_COOLDOWN = 3;
-const STUN_TIME = 1.5;
-const ROCK_NEAR = 70;
-const TWO_PI = Math.PI * 2;
-
-// Path sample layout (7 floats).
-const PX = 0;
-const PZ = 1;
-const PYSM = 2;
-const PSAND = 3;
-const PROLL = 4;
-const PE = 5;
-const PLIFT = 6;
-const PSTRIDE = 7;
+export const BODY = Object.freeze({
+  /** Radius at the snout tip. */
+  R_TIP: 3.2 * SCALE.HEAD_K,
+  /** Radius at the end of the head (s = HEAD_LEN): the crest seats here, about 15 m. */
+  R_HEAD: 5.6 * SCALE.HEAD_K,
+  /** End of the head swell. */
+  HEAD_S: WORM.HEAD_LEN,
+  /** End of the neck: the trunk radius from here (the saddle sits on the trunk). */
+  NECK_S: 70,
+  /** Start of the tail taper. */
+  TAPER_S: 225,
+  /** Taper exponent. */
+  TAPER_EXP: 1.6,
+});
 
 /**
  * Cubic smoothstep of x clamped to 0..1.
@@ -116,7 +110,182 @@ export function smoothstep(a, b, x) {
 }
 
 /**
- * Speed factor used everywhere: smoothstep(6, 55, v).
+ * Body radius in metres at arc distance s (spec 1, scaled; the GLSL twin is generated from
+ * the same `BODY` numbers by `bodyRadiusGLSL`).
+ * @param {number} s metres behind the snout
+ * @returns {number}
+ */
+export function bodyRadius(s) {
+  const B = BODY;
+  if (s < B.HEAD_S) return B.R_TIP + (B.R_HEAD - B.R_TIP) * smooth(s / B.HEAD_S);
+  if (s < B.NECK_S) return B.R_HEAD + (WORM.R_TRUNK - B.R_HEAD) * smooth((s - B.HEAD_S) / (B.NECK_S - B.HEAD_S));
+  if (s < B.TAPER_S) return WORM.R_TRUNK;
+  const u = Math.min(1, (s - B.TAPER_S) / (WORM.LENGTH - B.TAPER_S));
+  return WORM.R_TAIL + (WORM.R_TRUNK - WORM.R_TAIL) * (1 - Math.pow(u, B.TAPER_EXP));
+}
+
+/**
+ * GLSL source of `bodyRadius` as `float <name>( float s )` (needs `wkSmooth`).
+ * @param {string} [name]
+ * @returns {string}
+ */
+export function bodyRadiusGLSL(name = 'wkRestR') {
+  const B = BODY;
+  const f = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
+  return `float ${name}( float s ) {
+	if ( s < ${f(B.HEAD_S)} ) return ${f(B.R_TIP)} + ${f(B.R_HEAD - B.R_TIP)} * wkSmooth( s / ${f(B.HEAD_S)} );
+	if ( s < ${f(B.NECK_S)} ) return ${f(B.R_HEAD)} + ${f(WORM.R_TRUNK - B.R_HEAD)} * wkSmooth( ( s - ${f(B.HEAD_S)} ) / ${f(B.NECK_S - B.HEAD_S)} );
+	if ( s < ${f(B.TAPER_S)} ) return ${f(WORM.R_TRUNK)};
+	return ${f(WORM.R_TAIL)} + ${f(WORM.R_TRUNK - WORM.R_TAIL)} * ( 1.0 - pow( min( 1.0, ( s - ${f(B.TAPER_S)} ) / ${f(WORM.LENGTH - B.TAPER_S)} ), ${f(B.TAPER_EXP)} ) );
+}`;
+}
+
+/** Radius at the snout tip and the head-to-rock distance at which the Waker collides. */
+const R0 = bodyRadius(0);
+const TK = SCALE.TURN_K;
+
+/**
+ * AI, contact and ride distances (metres) derived from the body. The ride, camera and world
+ * glue read these instead of their own literals.
+ */
+export const AI = Object.freeze({
+  /** The arrival pass goes this far beside the Caller (head path to Caller). */
+  PASS_OFFSET: 45,
+  /** Head within this of the Caller counts as the pass having happened. */
+  PASS_NEAR: 75,
+  /** `worm:arrive` (and its roar) fires inside this distance. */
+  ARRIVE: 100,
+  /** The far approach turns into the pass this far out. */
+  FAR_TO_PASS: 2.5 * WORM.MIN_RADIUS,
+  /** Speeds for the far approach, the pass and the circle. */
+  V_FAR: WORM.V_CRUISE,
+  V_PASS: 16,
+  V_CIRCLE: 12,
+  /** Crawl while a Caller closes on the saddle (from over 100 m away a walker on dune slopes
+   *  barely gained on the old 3 m/s). */
+  V_WAIT: 1,
+  V_LEAVE: 0.75 * WORM.V_CRUISE,
+  /** Orbit radius on open sand and its floor next to rock (never below the turn radius). */
+  ORBIT_R: 150,
+  ORBIT_MIN: WORM.MIN_RADIUS + 10,
+  /** The whole ring keeps this clear of rock. */
+  ORBIT_ROCK: WORM.R_TRUNK + 40,
+  /** Seconds a circling Waker stays before it leaves (a lap is about 78 s). */
+  CIRCLE_TIME: 90,
+  /** Saddle within this of the Caller: a circling or idle Waker slows and waits. */
+  // Above the pursuit floor: a Caller walking (5 m/s) straight at a saddle circling a 150 m
+  // ring at 12 m/s settles on a 62.5 m inner circle, lagging about sqrt(150^2 - 62.5^2) = 136 m
+  // behind it, so the Waker must start waiting from further out than that (just inside the
+  // ring, so a Caller standing still at the centre does not stop it).
+  SADDLE_WAIT: 150 - 10,
+  /** Spawn ring for a summon, and the approach line's rock clearance. */
+  SPAWN_MIN: 900,
+  SPAWN_MAX: 1400,
+  SPAWN_ROCK: 140,
+  /** Head-to-rock distance of a collision (head radius plus a margin). */
+  COLLIDE: R0 + 1.8,
+});
+
+/** Tether range from the Caller to the saddle, metres (waker-scale: up to 70 m). */
+export const MOUNT_RANGE = 70;
+/** Dismount lands this far from the saddle, sideways: the flank plus 6 m. */
+export const DISMOUNT_OUT = 1.06 * bodyRadius(WORM.SADDLE_S) + 6;
+
+/**
+ * Breach apex lift in metres (waker-scale: about 95 m, the front 150 m of body airborne).
+ */
+export const BREACH_H = 5 * WORM.R_TRUNK;
+// Breach vertical profile (constant-acceleration pieces, C1): a thrust out of the sand, a
+// 2.5 g arc over the top, and a levelling-out as the head dives back in. The thrust and
+// levelling times grow with the square root of the apex, so the bigger arc reads slower.
+const BR_G = 25;
+const BR_TK = Math.sqrt(BREACH_H / 44);
+const BR_T1 = 1.2 * BR_TK;
+const BR_T2 = 0.9 * BR_TK;
+/** Peak vertical speed for an accelerate-over-t1 then decelerate-at-BR_G rise to BREACH_H. */
+function brPeakV(t1) {
+  const a = 1 / (2 * BR_G);
+  const b = t1 / 2;
+  return (-b + Math.sqrt(b * b + 4 * a * BREACH_H)) / (2 * a);
+}
+const BR_V1 = brPeakV(BR_T1);
+const BR_V2 = brPeakV(BR_T2);
+const BR_TA = BR_T1 + BR_V1 / BR_G;
+/** Breach duration in seconds. */
+export const BREACH_T = BR_TA + BR_V2 / BR_G + BR_T2;
+/** Breach lift fades out along the body between these arc distances (metres). */
+const LIFT_S0 = 30 * SCALE.LEN_K;
+const LIFT_S1 = 95 * SCALE.LEN_K;
+/** Lowest speed a breach can start from. */
+export const BREACH_MIN_V = (20 / 28) * WORM.V_CRUISE;
+
+/** Target rear height of the head above the sand, metres (waker-scale: about 110 m). */
+export const REAR_H = 110;
+/** Arc-length scale of the rear pose relative to the old rear (head about 49 m up). */
+const RK = REAR_H / 49;
+/**
+ * Rear pose (roar while not ridden). The body leaves the sand at s = REAR_BASE and the
+ * raised part is staged: shoulders first, the head following, then a slow sink.
+ */
+export const REAR_BASE = 84 * RK;
+const REAR_PEAK = 1.18;
+const REAR_SHOULDER_IN = 1.8;
+const REAR_HEAD_DELAY = 0.35;
+const REAR_HEAD_IN = 3.2;
+const REAR_HOLD = 2.6;
+const REAR_OUT = 4.2;
+/** Ridden roar: the head lifts at most this much (radians) over s < HEAD_LIFT_S (ahead of the saddle). */
+const HEAD_LIFT = 0.35;
+const HEAD_LIFT_S = 0.75 * WORM.SADDLE_S;
+const HEAD_LIFT_TIME = 2.4;
+/** Rock-distance cache cell, metres (lower bounds via the 1-Lipschitz property). */
+const ROCK_CELL = 16;
+
+const TAU_E = 1.2;
+/** Terrain smoothing length of the body line, metres (1.5 trunk radii). */
+const SMOOTH_L = 1.5 * WORM.R_TRUNK;
+const K_SM = 1 - Math.exp(-WORM.PATH_STEP / SMOOTH_L);
+/** Peristalsis wavelength along the body, metres. */
+const PERI_L = WORM.LENGTH / 4;
+/** Slither: lateral wave amplitude and wavelength, metres. */
+const SLITHER_A = 0.9 * SCALE.RAD_K;
+const SLITHER_L = 70 * SCALE.LEN_K;
+const ROAR_JAW = 0.69;
+const ROAR_TIME = 1.4;
+const ROAR_COOLDOWN = 3;
+const STUN_TIME = 1.5;
+// Rock sensing and contact, all scaled with the turn radius (how far ahead the animal must
+// see to get round something) or with the head radius (contact).
+const ROCK_NEAR = 70 * TK;
+const FEELER_MIN = 40 * TK;
+const FEELER_MAX = 150 * TK;
+const AVOID_NEAR = 15 * TK;
+const AVOID_FAR = 45 * TK;
+const CAP_NEAR = 10 * TK;
+const CAP_FAR = 60 * TK;
+const EDGE_BLEND = 150 * TK;
+const BREACH_CLEAR = 60 * TK;
+const COLLIDE = AI.COLLIDE;
+const STUN_PUSH = COLLIDE + 1;
+const STEP_BLOCK = 0.4 * COLLIDE;
+/** Yaw rate a blocked head can lever itself round at (the old minimum radius at V_MIN). */
+const CONTACT_TURN = WORM.V_MIN / (WORM.MIN_RADIUS / TK);
+const EXACT_NEAR = 6 * COLLIDE;
+const EXACT_REQ = 2.4 * COLLIDE;
+const TWO_PI = Math.PI * 2;
+
+// Path sample layout (7 floats).
+const PX = 0;
+const PZ = 1;
+const PYSM = 2;
+const PSAND = 3;
+const PROLL = 4;
+const PE = 5;
+const PLIFT = 6;
+const PSTRIDE = 7;
+
+/**
+ * Speed factor used everywhere: smoothstep(V_MIN, V_SURGE, v).
  * @param {number} v speed m/s
  * @returns {number}
  */
@@ -125,35 +294,24 @@ export function speed01(v) {
 }
 
 /**
- * Body radius in metres at arc distance s (spec 1).
- * @param {number} s metres behind the snout
- * @returns {number}
- */
-export function bodyRadius(s) {
-  if (s < 11) return 3.2 + 2.4 * smooth(s / 11);
-  if (s < 30) return 5.6 + 0.4 * smooth((s - 11) / 19);
-  if (s < 85) return 6.0;
-  return 1.2 + 4.8 * (1 - Math.pow(Math.min(1, (s - 85) / 75), 1.6));
-}
-
-/**
- * Maximum yaw rate (rad/s) at speed v: piecewise linear through (6, 0.46), (28, 0.38),
- * (55, 0.18), limited so the turn radius never drops below 32 m.
+ * Maximum yaw rate (rad/s) at speed v: piecewise linear through (V_MIN, 0.46),
+ * (V_CRUISE, 0.38), (V_SURGE, 0.18), limited so the turn radius never drops below MIN_RADIUS.
  * @param {number} v speed m/s
  * @returns {number}
  */
 export function turnRateAt(v) {
+  const { V_MIN, V_CRUISE, V_SURGE } = WORM;
   let w;
-  if (v <= 6) w = 0.46;
-  else if (v <= 28) w = 0.46 + ((v - 6) / 22) * (0.38 - 0.46);
-  else if (v <= 55) w = 0.38 + ((v - 28) / 27) * (0.18 - 0.38);
+  if (v <= V_MIN) w = 0.46;
+  else if (v <= V_CRUISE) w = 0.46 + ((v - V_MIN) / (V_CRUISE - V_MIN)) * (0.38 - 0.46);
+  else if (v <= V_SURGE) w = 0.38 + ((v - V_CRUISE) / (V_SURGE - V_CRUISE)) * (0.18 - 0.38);
   else w = 0.18;
   return Math.min(w, Math.max(0, v) / WORM.MIN_RADIUS);
 }
 
 /**
  * Metres of lift added to the head path t seconds into a breach (thrust, arc, levelling
- * dive; peak BREACH_H about 2.6 s in, zero height and zero vertical speed at both ends).
+ * dive; peak BREACH_H, zero height and zero vertical speed at both ends).
  * @param {number} t seconds since take-off
  * @returns {number}
  */
@@ -172,8 +330,9 @@ export function breachLift(t) {
 }
 
 /**
- * Weight of the recorded breach lift at arc distance s: the front third flies, the rest
- * of the body fades back to the sand over 80 m so the added slope stays under ~40 degrees.
+ * Weight of the recorded breach lift at arc distance s: the front flies, the rest of the
+ * body fades back to the sand between LIFT_S0 and LIFT_S1 so the added slope stays near 40
+ * degrees.
  * @param {number} s
  * @returns {number}
  */
@@ -183,23 +342,22 @@ export function liftWeight(s) {
 
 /**
  * Pitch (radians above horizontal, pointing toward the head) of the body segment at arc
- * distance s in the full rear pose: 0 behind REAR_BASE, rising over 32 m (bend radius
- * about 27 m where it leaves the sand) to REAR_PEAK, then leaning forward above s = 34 and
- * curling the beak down over the player near the snout (an S-curve, not a pipe).
+ * distance s in the full rear pose: 0 behind REAR_BASE, rising to REAR_PEAK, then leaning
+ * forward near the head and curling the beak down over the player (an S-curve, not a pipe).
  * @param {number} s
  * @returns {number}
  */
 export function rearPitch(s) {
-  const ramp = smooth((REAR_BASE - s) / 32);
-  const lean = smooth((34 - s) / 22);
-  const curl = smooth((12 - s) / 12);
+  const ramp = smooth((REAR_BASE - s) / (32 * RK));
+  const lean = smooth((34 * RK - s) / (22 * RK));
+  const curl = smooth((12 * RK - s) / (12 * RK));
   return REAR_PEAK * ramp - (REAR_PEAK - 0.35) * lean - 0.8 * curl;
 }
 
 /**
  * Rear amount 0..1 for a body segment at arc distance s, t seconds after the rear started.
- * Shoulders (s 40-84) heave up first over 1.5 s; the head follows and reaches full height
- * at about 3.5 s; everything sinks over 3.4 s after the hold.
+ * Shoulders heave up first; the head follows and reaches full height at about 3.5 s;
+ * everything sinks over 3.4 s after the hold.
  * @param {number} t
  * @param {number} [s] arc distance (default: the head)
  * @returns {number}
@@ -208,7 +366,7 @@ export function rearAmount(t, s = 0) {
   if (t < 0) return 0;
   const sh = smooth(t / REAR_SHOULDER_IN);
   const hd = smooth((t - REAR_HEAD_DELAY) / REAR_HEAD_IN);
-  const m = smoothstep(76, 34, s);
+  const m = smoothstep(REAR_BASE - 8 * RK, 34 * RK, s);
   const out = 1 - smooth((t - REAR_HEAD_DELAY - REAR_HEAD_IN - REAR_HOLD) / REAR_OUT);
   return (sh + (hd - sh) * m) * out;
 }
@@ -268,7 +426,7 @@ export function createWormSim(env, rng) {
   let count = 0;
   let frac = 0;
 
-  /** World-space spine, same layout as tSpine: 3 rows x 91 texels x RGBA. */
+  /** World-space spine, same layout as tSpine: 3 rows x WORM.NODE texels x RGBA. */
   const spine = new Float32Array(N * 12);
 
   // Node scratch.
@@ -349,7 +507,7 @@ export function createWormSim(env, rng) {
   let wdBest = 1e9;
   let wdT = 0;
   let approachHits = 0;
-  let orbitR = 60;
+  let orbitR = AI.ORBIT_R;
   /** Lazily filled grid of exact rock distances at ROCK_CELL corners. */
   const rockCells = new Map();
   let slither = 0;
@@ -497,7 +655,7 @@ export function createWormSim(env, rng) {
   // Nodes
 
   function radiusAt(s) {
-    return bodyRadius(s) * (1 + 0.025 * Math.sin(TWO_PI * (s / 40 - state.time * 0.5)));
+    return bodyRadius(s) * (1 + 0.025 * Math.sin(TWO_PI * (s / PERI_L - state.time * 0.5)));
   }
 
   function centreY(ysm, e, lift, s, r) {
@@ -572,7 +730,7 @@ export function createWormSim(env, rng) {
     // Slither and frames.
     for (let k = 0; k < N; k++) {
       const s = k * DS;
-      const lat = 0.9 * smoothstep(8, 40, s) * Math.sin(TWO_PI * (s / 70 - slither));
+      const lat = SLITHER_A * smoothstep(8 * SCALE.HEAD_K, 40 * SCALE.LEN_K, s) * Math.sin(TWO_PI * (s / SLITHER_L - slither));
       const o = k * 4;
       spine[o] = cx[k] + nRx[k] * lat;
       spine[o + 1] = cy[k];
@@ -620,7 +778,7 @@ export function createWormSim(env, rng) {
     state.y = spine[1];
     state.z = spine[2];
 
-    // Saddle at s = 29.
+    // Saddle at s = WORM.SADDLE_S.
     const xs = WORM.SADDLE_S / DS;
     const i0 = Math.floor(xs);
     const f = xs - i0;
@@ -655,14 +813,14 @@ export function createWormSim(env, rng) {
     const rearing = rearT >= 0;
     const lifting = headLiftT >= 0;
     if (!rearing && !lifting) return;
-    const baseS = rearing ? REAR_BASE + 14 : HEAD_LIFT_S;
+    const baseS = rearing ? REAR_BASE + 14 * RK : HEAD_LIFT_S;
     const base = Math.min(N - 1, Math.ceil(baseS / DS));
     if (rearing) {
       // Heave: the shoulders behind the raised part rise out of the sand (emergence ~0.8).
       const heave = rearAmount(rearT, REAR_BASE);
       for (let i = 0; i < N; i++) {
         const s = i * DS;
-        const w = heave * smoothstep(REAR_BASE + 40, REAR_BASE - 6, s);
+        const w = heave * smoothstep(REAR_BASE + 40 * RK, REAR_BASE - 6 * RK, s);
         if (w <= 0) continue;
         const de = Math.max(0, 0.82 - nE[i]) * w;
         nE[i] += de;
@@ -697,7 +855,7 @@ export function createWormSim(env, rng) {
         const r = rearAmount(rearT, s);
         th = th0 + (rearPitch(s) - th0) * r;
         // Turn toward the target and sway, more the higher up the column.
-        const yw = (rearYaw + sway) * r * smoothstep(REAR_BASE, REAR_BASE - 44, s);
+        const yw = (rearYaw + sway) * r * smoothstep(REAR_BASE, REAR_BASE - 44 * RK, s);
         if (yw !== 0) {
           const c = Math.cos(yw);
           const sn = Math.sin(yw);
@@ -741,34 +899,40 @@ export function createWormSim(env, rng) {
     switch (state.phase) {
       case 'approach': {
         // A recalled Waker may first have to turn round: give it time before the watchdog.
-        if (!(recallPass && phaseT < 16) && watchdog(dt, dist)) return 24;
+        // A recalled Waker may first have to turn round (half a lap at the minimum radius,
+        // about 19 s at pass speed): the watchdog measures progress from the end of the turn.
+        if (recallPass && phaseT < (Math.PI * WORM.MIN_RADIUS) / AI.V_PASS) {
+          wdBest = dist;
+          wdT = 0;
+        } else if (watchdog(dt, dist)) return AI.V_LEAVE;
         const inv = 1 / Math.max(dist, 1e-6);
-        const aimX = px + dz * inv * 12 * side;
-        const aimZ = pz - dx * inv * 12 * side;
+        const aimX = px + dz * inv * AI.PASS_OFFSET * side;
+        const aimZ = pz - dx * inv * AI.PASS_OFFSET * side;
         if (state.sub === 'far') {
           eTarget = 0.12;
           cmdAi.steer = steerToward(Math.atan2(aimX - hx, aimZ - hz));
-          if (dist < 140) state.sub = 'pass';
-          return 30;
+          if (dist < AI.FAR_TO_PASS) state.sub = 'pass';
+          return AI.V_FAR;
         }
         eTarget = 0.5;
         const along = dx * fx + dz * fz;
-        if (dist < 40) passedNear = true;
+        if (dist < AI.PASS_NEAR) passedNear = true;
         // A recall keeps steering for the pass line until the head has gone by the Caller.
-        if (along > 30 || (recallPass && !passedNear)) cmdAi.steer = steerToward(Math.atan2(aimX - hx, aimZ - hz));
-        if (!arrived && dist < 60) {
+        if (along > 80 || (recallPass && !passedNear)) cmdAi.steer = steerToward(Math.atan2(aimX - hx, aimZ - hz));
+        // A recalled Waker roars on its pass, not while still turning round near the Caller.
+        if (!arrived && dist < AI.ARRIVE && (!recallPass || passedNear)) {
           arrived = true;
           emit('worm:arrive', null);
           cmdAi.roar = true;
         }
-        if (along < -20 && (!recallPass || passedNear || phaseT > 40)) {
+        if (along < -60 && (!recallPass || passedNear || phaseT > 60)) {
           setPhase('circle', { center: { x: px, z: pz } });
         }
-        return 10;
+        return AI.V_PASS;
       }
       case 'circle': {
         eTarget = 0.5;
-        if (Math.hypot(px - center.x, pz - center.z) > orbitR + 60) placeOrbit(px, pz);
+        if (Math.hypot(px - center.x, pz - center.z) > orbitR + AI.ORBIT_R) placeOrbit(px, pz);
         let rx = hx - center.x;
         let rz = hz - center.z;
         const rd = Math.hypot(rx, rz) || 1;
@@ -776,11 +940,11 @@ export function createWormSim(env, rng) {
         rz /= rd;
         const tx = rz * orbitSign;
         const tz = -rx * orbitSign;
-        const a = Math.atan((rd - orbitR) / 25);
+        const a = Math.atan((rd - orbitR) / (0.4 * WORM.MIN_RADIUS));
         let vx = tx * Math.cos(a) - rx * Math.sin(a);
         let vz = tz * Math.cos(a) - rz * Math.sin(a);
-        // Keep the head path clear of the player: blend toward "away" inside 26 m.
-        const keep = 1 - smoothstep(16, 26, dist);
+        // Keep the head path clear of the player: blend toward "away" close in.
+        const keep = 1 - smoothstep(WORM.R_TRUNK + 20, WORM.R_TRUNK + 50, dist);
         if (keep > 0 && dist > 1e-3) {
           vx += (-dx / dist - vx) * keep;
           vz += (-dz / dist - vz) * keep;
@@ -788,18 +952,23 @@ export function createWormSim(env, rng) {
         cmdAi.steer = steerToward(Math.atan2(vx, vz));
         // Once the ring is established (the entry pass already gives a window), a Caller
         // closing on the saddle gets a catchable animal: slow right down and hold the visit
-        // clock while they are near it.
+        // clock while they are near it. "Closing" means the Caller has left the middle of the
+        // ring (a Caller standing at the centre is SADDLE_WAIT-close to a 150 m ring all lap).
         circleT += dt;
-        if (circleT >= 10 && Math.hypot(state.saddle[0] - px, state.saddle[2] - pz) < SADDLE_WAIT) {
+        if (
+          circleT >= 10 &&
+          Math.hypot(px - center.x, pz - center.z) > 0.15 * orbitR &&
+          Math.hypot(state.saddle[0] - px, state.saddle[2] - pz) < AI.SADDLE_WAIT
+        ) {
           phaseT = Math.max(0, phaseT - dt);
-          return 3;
+          return AI.V_WAIT;
         }
-        if (phaseT >= 45) setPhase('leaving');
-        return 10;
+        if (phaseT >= AI.CIRCLE_TIME) setPhase('leaving');
+        return AI.V_CIRCLE;
       }
       case 'idle':
         eTarget = 0.5;
-        if (Math.hypot(state.saddle[0] - px, state.saddle[2] - pz) < SADDLE_WAIT) phaseT = Math.max(0, phaseT - dt);
+        if (Math.hypot(state.saddle[0] - px, state.saddle[2] - pz) < AI.SADDLE_WAIT) phaseT = Math.max(0, phaseT - dt);
         if (phaseT >= 25) setPhase('leaving');
         return 0;
       case 'leaving': {
@@ -813,7 +982,7 @@ export function createWormSim(env, rng) {
           state.speed = 0;
           emit('worm:leave', null);
         }
-        return 24;
+        return AI.V_LEAVE;
       }
       default:
         return state.speed;
@@ -833,7 +1002,7 @@ export function createWormSim(env, rng) {
     } else {
       wdT += dt;
     }
-    if ((wdT > 8 && dist > 60) || approachHits >= 2) {
+    if ((wdT > 8 && dist > AI.ARRIVE) || approachHits >= 2) {
       setPhase('leaving');
       return true;
     }
@@ -843,22 +1012,24 @@ export function createWormSim(env, rng) {
   /**
    * Choose the orbit for a circle around the target (px, pz): move the centre away from
    * nearby rock (keeping the target well inside the ring) and shrink the radius so the
-   * whole ring stays clear of rock; the ring keeps 60 m on open sand.
+   * whole ring stays clear of rock; the ring keeps AI.ORBIT_R on open sand.
    */
   function placeOrbit(px, pz) {
     center.x = px;
     center.z = pz;
-    orbitR = 60;
+    orbitR = AI.ORBIT_R;
+    const want = AI.ORBIT_R + AI.ORBIT_ROCK + 5;
     let clear = rockDistance(px, pz);
-    if (clear >= 110) return;
-    // Walk the centre along the rock-distance gradient, at most 30 m from the target.
-    for (let k = 0; k < 6 && clear < 110; k++) {
+    if (clear >= want) return;
+    // Walk the centre along the rock-distance gradient, at most ORBIT_MOVE from the target.
+    const ORBIT_MOVE = 80;
+    for (let k = 0; k < 6 && clear < want; k++) {
       rockGrad(center.x, center.z);
       const gl = Math.hypot(gradX, gradZ);
       if (gl < 1e-6) break;
-      const nx = center.x + (gradX / gl) * 6;
-      const nz = center.z + (gradZ / gl) * 6;
-      if (Math.hypot(nx - px, nz - pz) > 30) break;
+      const nx = center.x + (gradX / gl) * (ORBIT_MOVE / 5);
+      const nz = center.z + (gradZ / gl) * (ORBIT_MOVE / 5);
+      if (Math.hypot(nx - px, nz - pz) > ORBIT_MOVE) break;
       const c = rockDistance(nx, nz);
       if (c <= clear) break;
       center.x = nx;
@@ -866,8 +1037,8 @@ export function createWormSim(env, rng) {
       clear = c;
     }
     const off = Math.hypot(center.x - px, center.z - pz);
-    // Radius: clear of rock by 45 m, at least 26 m outside the target.
-    orbitR = clamp(Math.max(clear - 45, off + 26), 35, 60);
+    // Radius: clear of rock by ORBIT_ROCK, the target at least PASS_OFFSET inside the ring.
+    orbitR = clamp(Math.max(clear - AI.ORBIT_ROCK, off + AI.PASS_OFFSET), AI.ORBIT_MIN, AI.ORBIT_R);
   }
 
   /**
@@ -880,7 +1051,7 @@ export function createWormSim(env, rng) {
     state.sub = '';
     if (phase === 'approach') {
       const d = Math.hypot(target.x - hx, target.z - hz);
-      state.sub = d < 140 ? 'pass' : 'far';
+      state.sub = d < AI.FAR_TO_PASS ? 'pass' : 'far';
       arrived = false;
       recallPass = !!(params && params.recall);
       passedNear = false;
@@ -962,10 +1133,10 @@ export function createWormSim(env, rng) {
       cmd.breach &&
       state.phase === 'ridden' &&
       state.vigor >= 35 &&
-      state.speed >= 20 &&
+      state.speed >= BREACH_MIN_V &&
       sinceLanding >= 4
     ) {
-      if (rkD0 - rkDrift > 60 || rockLB(hx, hz) > 60 || rockDistance(hx, hz) > 60) {
+      if (rkD0 - rkDrift > BREACH_CLEAR || rockLB(hx, hz) > BREACH_CLEAR || rockDistance(hx, hz) > BREACH_CLEAR) {
         state.vigor -= 35;
         state.phase = 'breach';
         state.breachT = 0;
@@ -986,7 +1157,7 @@ export function createWormSim(env, rng) {
     // 2. Rock feelers.
     let steer = clamp(cmd.steer, -1, 1);
     const v = state.speed;
-    const L = clamp(3 * v, 40, 150);
+    const L = clamp(3 * v, FEELER_MIN, FEELER_MAX);
     const h = state.heading;
     const sweep = Math.abs(wrapAngle(h - rkH)) * L + Math.abs(L - rkLen);
     if (rkD0 - rkDrift <= ROCK_NEAR || Math.min(rkL, rkC, rkR) - rkDrift - sweep <= ROCK_NEAR) {
@@ -1001,37 +1172,37 @@ export function createWormSim(env, rng) {
     }
     const sw = Math.abs(wrapAngle(h - rkH)) * L + Math.abs(L - rkLen);
     // The head also keeps an exact distance as a bound with its own drift; it is only
-    // re-queried within 30 m of rock (where the collision and speed cap need precision),
+    // re-queried within EXACT_NEAR of rock (where the collision and speed cap need precision),
     // at most once per step, and the ring search is short there.
-    if (rkD0 - rkDrift < 30 && rkX0 - rkXDrift < 12) {
+    if (rkD0 - rkDrift < EXACT_NEAR && rkX0 - rkXDrift < EXACT_REQ) {
       rkX0 = rockDistance(hx, hz);
       rkXDrift = 0;
     }
     const rd0 = Math.max(rkD0 - rkDrift, rkX0 - rkXDrift);
-    let rockCap = 55;
+    let rockCap = WORM.V_SURGE;
     if (state.phase !== 'stunned') {
       const rdL = rkL - rkDrift - sw;
       const rdC = rkC - rkDrift - sw;
       const rdR = rkR - rkDrift - sw;
-      const w = 1 - smoothstep(15, 45, Math.min(rdC, rd0));
+      const w = 1 - smoothstep(AVOID_NEAR, AVOID_FAR, Math.min(rdC, rd0));
       if (w > 0) {
         const sg = rdL > rdR ? 1 : rdL < rdR ? -1 : lastSteerSign;
         lastSteerSign = sg;
         steer = steer + (sg - steer) * w;
       }
-      rockCap = 8 + (55 - 8) * smoothstep(10, 60, rd0);
+      rockCap = WORM.V_MIN + (WORM.V_SURGE - WORM.V_MIN) * smoothstep(CAP_NEAR, CAP_FAR, rd0);
       // World edge: past edgeHalf the head is turned back toward the centre with the same
-      // blend as for rock (full authority 150 m beyond the line).
+      // blend as for rock (full authority EDGE_BLEND beyond the line).
       const over = Math.max(Math.abs(hx), Math.abs(hz)) - edgeHalf;
       if (over > 0) {
-        const we = smoothstep(0, 150, over);
+        const we = smoothstep(0, EDGE_BLEND, over);
         const err = wrapAngle(Math.atan2(-hx, -hz) - h);
         const sg = err > 0 ? 1 : -1;
         steer = steer + (sg - steer) * we;
       }
       // Collision.
-      if (rd0 < 5 && rd0 < prevRd0 && v > 8 && !breaching) {
-        emit('worm:collide', { intensity: clamp(v / 40, 0, 1) });
+      if (rd0 < COLLIDE && rd0 < prevRd0 && v > WORM.V_MIN && !breaching) {
+        emit('worm:collide', { intensity: clamp(v / (0.7 * WORM.V_SURGE), 0, 1) });
         stunPrev = ridden ? 'ridden' : state.phase;
         if (stunPrev === 'approach') approachHits++;
         state.phase = 'stunned';
@@ -1063,10 +1234,14 @@ export function createWormSim(env, rng) {
         state.yawRate = 0;
       }
       state.heading = wrapAngle(state.heading + state.yawRate * dt);
-      state.speed = rd0 < 6 ? 3 : Math.max(0, state.speed - 7 * dt);
+      state.speed = rd0 < STUN_PUSH ? 3 : Math.max(0, state.speed - 7 * dt);
     } else {
       const yaw0 = state.yawRate;
-      state.yawRate += (steerS * turnRateAt(state.speed) * auth - state.yawRate) * kYaw;
+      // Contact pivot: with the head shoved against rock, the animal levers itself round at
+      // up to CONTACT_TURN whatever its speed (the minimum radius would pin it to the wall).
+      const contact = 1 - smoothstep(COLLIDE, 2 * COLLIDE, rd0);
+      const turnMax = Math.max(turnRateAt(state.speed), CONTACT_TURN * contact);
+      state.yawRate += (steerS * turnMax * auth - state.yawRate) * kYaw;
       // Trapezoid integration keeps the turn frame-rate independent.
       state.heading = wrapAngle(state.heading + 0.5 * (yaw0 + state.yawRate) * dt);
 
@@ -1105,12 +1280,12 @@ export function createWormSim(env, rng) {
     const dist = travel;
     let nx = hx + fx * dist;
     let nz = hz + fz * dist;
-    if (state.phase !== 'stunned' && rd0 - dist < 2.5) {
+    if (state.phase !== 'stunned' && rd0 - dist < STEP_BLOCK + 0.5) {
       // Never step into rock; but a step that takes the head further from rock is always
       // allowed, and a blocked head keeps a crawl so it can still turn (turn rate scales with
       // speed): halving to zero against a wall left the Waker stuck there for good.
       const rn = rockDistance(nx, nz);
-      if (rn < 2 && rn <= rockDistance(hx, hz)) {
+      if (rn < STEP_BLOCK && rn <= rockDistance(hx, hz)) {
         nx = hx;
         nz = hz;
         state.speed = Math.max(Math.min(state.speed, 3), state.speed * 0.5);
@@ -1119,8 +1294,17 @@ export function createWormSim(env, rng) {
     const moved = Math.hypot(nx - hx, nz - hz);
     rkDrift += moved;
     rkXDrift += moved;
+    const hx0 = hx;
+    const hz0 = hz;
     hx = nx;
     hz = nz;
+    // Samples laid this step take the breach lift interpolated to where along the step they
+    // sit (old lift at the previous head, this step's lift at the new head): at the ~50 m/s
+    // climb of a 95 m breach, stamping the old lift on every sample put a step of most of a
+    // metre between the newest sample and the live head.
+    const lift0 = state.lift;
+    let lift1 = lift0;
+    if (breaching && !breachLanded) lift1 = state.breachT + dt >= BREACH_T ? 0 : breachLift(state.breachT + dt);
     const bank = (state.yawRate / 0.38) * 0.14;
     let o = slot(0);
     let sdx = hx - path[o + PX];
@@ -1130,7 +1314,8 @@ export function createWormSim(env, rng) {
       const k = STEP / sl;
       const x = path[o + PX] + sdx * k;
       const z = path[o + PZ] + sdz * k;
-      pushSample(x, z, bank + slopeRoll(x, z, state.heading), state.emergence, state.lift);
+      const along = moved > 1e-9 ? clamp(Math.hypot(x - hx0, z - hz0) / moved, 0, 1) : 1;
+      pushSample(x, z, bank + slopeRoll(x, z, state.heading), state.emergence, lift0 + (lift1 - lift0) * along);
       o = slot(0);
       sdx = hx - path[o + PX];
       sdz = hz - path[o + PZ];
@@ -1146,7 +1331,7 @@ export function createWormSim(env, rng) {
         state.lift = 0;
         sinceLanding = 0;
         landT = 0;
-        emit('worm:breach:land', { intensity: clamp(state.speed / 41, 0.5, 1) });
+        emit('worm:breach:land', { intensity: clamp(state.speed / (0.5 * (WORM.V_CRUISE + WORM.V_SURGE)), 0.5, 1) });
       } else if (!breachLanded) {
         state.lift = breachLift(state.breachT);
       }
@@ -1175,7 +1360,7 @@ export function createWormSim(env, rng) {
       if (headLiftT >= HEAD_LIFT_TIME) headLiftT = -1;
     }
     state.rear = rearT >= 0 ? rearAmount(rearT) : 0;
-    slither += (dt * 0.6 * state.speed) / 70;
+    slither += (dt * 0.6 * state.speed) / SLITHER_L;
     if (slither > 1000) slither -= 1000;
 
     // Jaw.
@@ -1204,7 +1389,7 @@ export function createWormSim(env, rng) {
     state.present = true;
     state.ridden = false;
     state.emergence = opts.emergence ?? 0.12;
-    state.speed = opts.speed ?? 30;
+    state.speed = opts.speed ?? WORM.V_CRUISE;
     state.yawRate = 0;
     state.lift = 0;
     state.rear = 0;
@@ -1226,7 +1411,7 @@ export function createWormSim(env, rng) {
     const fz = Math.cos(heading);
     newest = -1;
     count = 0;
-    const back = 520;
+    const back = Math.min(CAP - 1, Math.ceil((WORM.LENGTH + 100) / STEP));
     for (let k = back; k >= 1; k--) {
       const px = x - fx * k * STEP;
       const pz = z - fz * k * STEP;

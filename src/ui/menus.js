@@ -11,6 +11,7 @@
 import { startGame, pauseGame, resumeGame } from '../game/flow.js';
 import { creditLine } from './hud.js';
 import { START_TIME } from '../world/sky.js';
+import { installPolish } from './polish/index.js';
 
 /** Settings keys used by the menus, mapped onto the names in `core/settings.js`. */
 export const KEYS = Object.freeze({
@@ -134,8 +135,8 @@ export function vistaPose(c, t, speed, heightAt, outEye, outLook) {
   outLook.y = c.y + 4;
 }
 
-const CREDITS_HTML = [
-  ['h3', 'Sandwake'],
+export const CREDITS_HTML = [
+  ['h3', 'Credits'],
   ['p', 'Design, code, procedural art, sound and score are original to Sandwake and generated at runtime in your browser.'],
   ['p', 'Built with three.js (MIT licence) and Vite (MIT licence).'],
   ['p', 'No third-party art or audio is distributed with the game. Music you choose to play stays on your own device and is never uploaded.'],
@@ -180,7 +181,7 @@ export function createMenuSystem(ctx) {
   function updateVista(dt) {
     const reduced = settings.get('reducedMotionResolved') === true;
     vistaT += reduced ? 0 : dt;
-    vistaPose(centre, vistaT, 0.012, world.heightAt, eye, look);
+    vistaPose(centre, vistaT, 0.008, world.heightAt, eye, look);
     camera.position.set(eye.x, eye.y, eye.z);
     camera.lookAt(look.x, look.y, look.z);
     if (camera.fov !== 55) {
@@ -223,6 +224,7 @@ export function createMenuSystem(ctx) {
   function fadeThrough(fn) {
     if (starting) return;
     starting = true;
+    title.classList.add('leaving');
     fade.classList.add('on');
     setTimeout(() => {
       fn();
@@ -253,7 +255,7 @@ export function createMenuSystem(ctx) {
    * Inline confirm inside a container. Cancel comes first (it lands where the opening
    * button was), is focused and styled as the default; Confirm only arms after a moment.
    */
-  function confirmInline(container, question, onYes) {
+  function confirmInline(container, question, onYes, opener) {
     const box = document.createElement('div');
     box.className = 'confirm';
     box.setAttribute('role', 'alertdialog');
@@ -270,10 +272,12 @@ export function createMenuSystem(ctx) {
     row.append(no, yes);
     const openedAt = performance.now();
     box.append(q, row);
+    const armTimer = setTimeout(() => (box.dataset.armed = ''), CONFIRM_ARM_MS);
     const hidden = [...container.children].filter((c) => !(/** @type {HTMLElement} */ (c).hidden));
     for (const c of hidden) /** @type {HTMLElement} */ (c).hidden = true;
     container.appendChild(box);
     const close = () => {
+      clearTimeout(armTimer);
       box.remove();
       for (const c of hidden) /** @type {HTMLElement} */ (c).hidden = false;
     };
@@ -289,7 +293,7 @@ export function createMenuSystem(ctx) {
       if (e.detail > 0 && early(e)) return;
       sound('back');
       close();
-      /** @type {HTMLElement|null} */ (container.querySelector('button:not([hidden])'))?.focus();
+      (opener ?? /** @type {HTMLElement|null} */ (container.querySelector('button:not([hidden])')))?.focus();
     });
     box.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
@@ -314,7 +318,7 @@ export function createMenuSystem(ctx) {
         confirmInline(nav, 'Start over? Your progress will be erased.', () => {
           save.clear();
           begin();
-        });
+        }, b);
       } else begin();
     } else if (act === 'settings') openPanel('title', 'settings', b);
     else if (act === 'credits') openPanel('title', 'credits', b);
@@ -339,6 +343,8 @@ export function createMenuSystem(ctx) {
   const creditEl = document.createElement('p');
   creditEl.className = 'label music-credit';
   dialog.append(side, panel, creditEl);
+  const polish = installPolish(ctx, { ui, title, nav, dialog, side, sideNav, panel, heading });
+  let regionName = '';
 
   /** @type {HTMLElement|null} */
   let opener = null;
@@ -354,6 +360,7 @@ export function createMenuSystem(ctx) {
   function sideButton(label, fn) {
     const b = document.createElement('button');
     b.textContent = label;
+    b.dataset.act = label.split(' ')[0].toLowerCase();
     b.addEventListener('click', () => {
       sound('select');
       fn();
@@ -366,6 +373,9 @@ export function createMenuSystem(ctx) {
     sideNav.textContent = '';
     if (context === 'pause') {
       heading.textContent = 'Paused';
+      const lit = state.objectives?.litCount;
+      const total = state.objectives?.beacons?.length;
+      polish.context([regionName, typeof lit === 'number' && total ? `${lit} of ${total} beacons awake` : ''].filter(Boolean).join('  ·  '));
       sideButton('Resume', tryResume);
       if (typeof ctx.systems.map?.open === 'function') {
         // Resume is async (it waits for pointer lock); open the chart only once play has
@@ -411,6 +421,7 @@ export function createMenuSystem(ctx) {
   }
 
   function closePanel() {
+    markPanel(null);
     dialog.hidden = true;
     title.inert = false;
     panel.textContent = '';
@@ -418,8 +429,19 @@ export function createMenuSystem(ctx) {
     opener = null;
   }
 
+  /** Mark the open panel on its side button and the dialog. @param {string|null} which */
+  function markPanel(which) {
+    for (const b of sideNav.querySelectorAll('button')) {
+      if (which && /** @type {HTMLElement} */ (b).dataset.act === which) b.setAttribute('aria-current', 'true');
+      else b.removeAttribute('aria-current');
+    }
+    if (which) dialog.dataset.open = which;
+    else delete dialog.dataset.open;
+  }
+
   /** @param {'settings'|'credits'} which */
   function showPanel(which) {
+    markPanel(which);
     panel.hidden = false;
     panel.textContent = '';
     panel.dataset.panel = which;
@@ -430,7 +452,7 @@ export function createMenuSystem(ctx) {
         panel.appendChild(n);
       }
     } else buildSettings(panel);
-    const first = /** @type {HTMLElement|null} */ (panel.querySelector('input, button'));
+    const first = tabStops(panel)[0];
     first?.focus({ preventScroll: true });
   }
 
@@ -476,11 +498,12 @@ export function createMenuSystem(ctx) {
       confirmInline(row, 'Erase all progress? Settings are kept.', () => {
         save?.clear?.();
         location.reload();
-      });
+      }, reset);
     });
     row.appendChild(reset);
     sec.append(gh, row);
     root.appendChild(sec);
+    polish.enhanceSettings(root);
   }
 
   /** @param {Field} f */
@@ -633,6 +656,9 @@ export function createMenuSystem(ctx) {
     }),
     events.on('music:original', () => {
       renderCredit();
+    }),
+    events.on('region:enter', (p) => {
+      if (p?.name) regionName = p.name;
     })
   );
 
@@ -703,7 +729,7 @@ export function createMenuSystem(ctx) {
   // ---- Keyboard -----------------------------------------------------------------------------
   /** Focusable controls inside a root, in order. */
   const focusables = (root) =>
-    /** @type {HTMLElement[]} */ ([...root.querySelectorAll('button, input, [tabindex]:not([tabindex="-1"])')]).filter(
+    /** @type {HTMLElement[]} */ ([...root.querySelectorAll('button:not([tabindex="-1"]), input, [tabindex]:not([tabindex="-1"])')]).filter(
       (n) => !(/** @type {any} */ (n).disabled) && n.offsetParent !== null
     );
 
@@ -755,9 +781,11 @@ export function createMenuSystem(ctx) {
       e.preventDefault();
       sound('back');
       if (open && !panel.hidden && context === 'pause') {
+        const from = /** @type {HTMLElement|null} */ (sideNav.querySelector('[aria-current="true"]'));
+        markPanel(null);
         panel.hidden = true;
         panel.textContent = '';
-        /** @type {HTMLElement} */ (sideNav.firstElementChild)?.focus();
+        (from ?? /** @type {HTMLElement} */ (sideNav.firstElementChild))?.focus();
       } else if (open && context === 'pause') tryResume();
       else if (open) closePanel();
       return;
@@ -781,19 +809,9 @@ export function createMenuSystem(ctx) {
       }
       return;
     }
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      const a = /** @type {HTMLElement} */ (document.activeElement);
-      if (a instanceof HTMLInputElement && a.type === 'radio') return;
-      if (a instanceof HTMLInputElement && a.type === 'range') return;
-      const list = focusables(root).filter((n) => !(n instanceof HTMLInputElement && n.type === 'radio' && !n.checked));
-      const i = list.indexOf(a);
-      const next = list[(i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length];
-      if (next) {
-        e.preventDefault();
-        next.focus();
-        sound('hover');
-      }
-    }
+    // Arrows work like a controller (polish/nav.js): Up and Down move between items and rows,
+    // never change a value; Left and Right step a value, a tab, or a confirm choice.
+    polish.navigate(e, open, () => sound('hover'));
   }
   window.addEventListener('keydown', onKey);
 
@@ -808,12 +826,27 @@ export function createMenuSystem(ctx) {
       pause(which) {
         doPause();
         if (which) showPanel(which);
+        else {
+          // Already paused from an earlier view: show the bare pause menu, not its panel.
+          markPanel(null);
+          panel.hidden = true;
+          panel.textContent = '';
+        }
       },
       /** Return to the title. Skips the load veil so captures show the settled vista. */
       title() {
+        if (panelOpen()) closePanel();
         state.mode = 'title';
         title.classList.add('no-veil');
+        vistaT = 0;
         setReady();
+        refreshTitle();
+        title.hidden = false;
+        focusTitle();
+      },
+      /** Hold the title orbit at time `t` (seconds). @param {number} t */
+      vista(t) {
+        vistaT = t;
       },
     });
   }
@@ -827,10 +860,15 @@ export function createMenuSystem(ctx) {
     pause: doPause,
     /** @param {number} dt */
     update(dt) {
+      polish.update(dt);
       const m = state.mode;
       if (m !== lastMode) {
         lastMode = m;
         title.hidden = m !== 'title';
+        if (m === 'title') {
+          title.classList.remove('leaving');
+          if (ready && !panelOpen()) focusTitle();
+        }
         if (m !== 'paused' && m !== 'title' && panelOpen()) closePanel();
       }
       if (m === 'title') {
@@ -859,6 +897,7 @@ export function createMenuSystem(ctx) {
       canvas.removeEventListener('click', onCanvasClick);
       window.removeEventListener('keydown', onKey);
       picker.remove();
+      polish.dispose();
     },
   };
 }

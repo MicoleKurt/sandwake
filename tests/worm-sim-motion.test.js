@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { WORM, BREACH_T, createWormSim, bodyRadius } from '../src/worm/wormSim.js';
+import { WORM, BREACH_T, REAR_H, AI, SCALE, createWormSim, bodyRadius } from '../src/worm/wormSim.js';
 import { mulberry32 } from '../src/core/rng.js';
 
 vi.setConfig({ testTimeout: 30000 });
@@ -64,22 +64,22 @@ describe('breach shape', () => {
     }
     expect(worstStretch).toBeLessThan(0.1);
     expect(worstKink).toBeLessThan(0.25);
-    // The rider goes up with the front third.
-    expect(peakSaddle).toBeGreaterThan(30);
+    // The rider goes up with the airborne front (the old 30 m, scaled with the apex).
+    expect(peakSaddle).toBeGreaterThan(30 * SCALE.RAD_K);
   });
 });
 
 describe('rear', () => {
   function rearing() {
     const sim = createWormSim(flat, mulberry32(9));
-    sim.setTarget(0, -120);
-    sim.spawn(60, 0, -Math.PI / 2, { phase: 'idle', emergence: 0.5, speed: 3 });
+    sim.setTarget(0, -120 * SCALE.LEN_K);
+    sim.spawn(60 * SCALE.LEN_K, 0, -Math.PI / 2, { phase: 'idle', emergence: 0.5, speed: 3 });
     for (let i = 0; i < 120; i++) sim.step(DT, cmd());
     sim.roar();
     return sim;
   }
 
-  it('towers 40-60 m, is staged and never moves the head faster than 30 m/s', () => {
+  it('towers about REAR_H (110 m), is staged and never moves the head too fast', () => {
     const sim = rearing();
     let top = 0;
     let tTop = 0;
@@ -97,11 +97,12 @@ describe('rear', () => {
       }
       worstStretch = Math.max(worstStretch, bodyShape(sim).stretch);
     }
-    expect(top).toBeGreaterThan(40);
-    expect(top).toBeLessThan(60);
+    expect(top).toBeGreaterThan(REAR_H - 15);
+    expect(top).toBeLessThan(REAR_H + 15);
     // Full height takes about 3-4 s, not one.
     expect(tTop).toBeGreaterThan(2.8);
-    expect(maxV).toBeLessThan(30);
+    // The old 30 m/s cap for a 45 m rear, scaled with the height (same timing, taller column).
+    expect(maxV).toBeLessThan(30 * (REAR_H / 45));
     expect(worstStretch).toBeLessThan(0.1);
   });
 
@@ -146,14 +147,15 @@ describe('circle near rock', () => {
   it('rock 45 m from the player: no node comes within R + 4 m of the player', () => {
     // A rock disc of radius 55 centred 100 m north: the player at the origin is 45 m away.
     const disc = { heightAt: () => 0, rockDistance: (x, z) => Math.max(0, Math.hypot(x, z - 100) - 55) };
+    const r0 = AI.ORBIT_MIN;
     for (const start of [
-      [70, 0, Math.PI],
-      [-70, 0, 0],
-      [0, -70, Math.PI / 2],
+      [r0, 0, Math.PI],
+      [-r0, 0, 0],
+      [0, -r0, Math.PI / 2],
     ]) {
       const sim = createWormSim(disc, mulberry32(5));
       sim.setTarget(0, 0);
-      sim.spawn(start[0], start[1], start[2], { phase: 'circle', emergence: 0.5, speed: 10, center: { x: 0, z: 0 } });
+      sim.spawn(start[0], start[1], start[2], { phase: 'circle', emergence: 0.5, speed: AI.V_CIRCLE, center: { x: 0, z: 0 } });
       let worst = Infinity;
       for (let i = 0; i < 40 / DT; i++) {
         sim.step(DT, cmd());
@@ -170,27 +172,31 @@ describe('circle near rock', () => {
 describe('rock sensing cost', () => {
   it('riding around a butte calls rockDistance rarely once the cache is warm', () => {
     let calls = 0;
+    // A 60 m butte, ridden round 40 m off its foot on the old animal; the gap scales with the
+    // turn radius (rock sensing distances do).
+    const bx = 400;
+    const orbit = 60 + 40 * SCALE.TURN_K;
     const butte = {
       heightAt: () => 0,
       rockDistance: (x, z) => {
         calls++;
-        return Math.max(0, Math.hypot(x - 150, z) - 60);
+        return Math.max(0, Math.hypot(x - bx, z) - 60);
       },
     };
     const sim = createWormSim(butte, mulberry32(8));
-    sim.spawn(0, -40, Math.PI / 2, { phase: 'idle', emergence: 0.5, speed: 20 });
+    sim.spawn(bx - orbit, 0, 0, { phase: 'idle', emergence: 0.5, speed: 20 });
     sim.setRidden(true);
-    sim.state.vSet = 28;
+    sim.state.vSet = WORM.V_CRUISE;
     let worstStep = 0;
     let total = 0;
     let steps = 0;
     for (let lap = 0; lap < 2; lap++) {
       for (let i = 0; i < 40 / DT; i++) {
         calls = 0;
-        // Steer to orbit the butte at ~100 m.
+        // Steer to orbit the butte.
         const s = sim.state;
-        const ang = Math.atan2(s.x - 150, s.z);
-        const want = ang + Math.PI / 2 + (Math.hypot(s.x - 150, s.z) - 100) * 0.02;
+        const ang = Math.atan2(s.x - bx, s.z);
+        const want = ang + Math.PI / 2 + (Math.hypot(s.x - bx, s.z) - orbit) * 0.02;
         const err = Math.atan2(Math.sin(want - s.heading), Math.cos(want - s.heading));
         sim.step(DT, cmd({ throttle: 1, steer: Math.max(-1, Math.min(1, 2 * err)) }));
         if (lap === 1) {

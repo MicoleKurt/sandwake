@@ -24,6 +24,9 @@
 import * as THREE from 'three';
 import { createLightState, evaluateLight, sunDirection, KEY_SWAP_ELEV } from './lightTable.js';
 import { createCascadedShadows, installCascadeChunks } from './shadows.js';
+import { SKY_LAYERS_GLSL, createSkyLayers } from './sky/skyLayers.js';
+import { createFarRanges } from './sky/farRanges.js';
+import { hazeBeta, airColor, HAZE_H } from './sky/atmoLayers.js';
 
 /** Real seconds per in-game day. */
 export const DAY_SECONDS = 24 * 60;
@@ -46,6 +49,7 @@ const fogAir = { x: BETA_AIR, y: 1 / H_AIR, z: 0, w: 0 }; // air beta (green), 1
 const fogSun = { x: 0, y: 1, z: 0, w: 1 }; // sun direction, unused
 const fogSunColor = { x: 1, y: 0.8, z: 0.6, w: 0 }; // horizon colour on the sun side
 const fogGlow = { x: 0, y: 0, z: 0, w: 0 }; // forward-scatter glow colour around the sun
+const fogAirCol = { x: 0.3, y: 0.4, z: 0.6, w: 0 }; // look-terrain T4: air in-scatter colour (bluer than the dust's)
 
 /**
  * Uniforms to merge into a custom fogged ShaderMaterial (together with UniformsLib.fog).
@@ -58,6 +62,7 @@ export function fogUniforms() {
     swFogSun: { value: fogSun },
     swFogSunColor: { value: fogSunColor },
     swFogGlow: { value: fogGlow },
+    swFogAirCol: { value: fogAirCol },
   };
 }
 
@@ -85,6 +90,7 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
 	uniform vec4 swFogSun;
 	uniform vec4 swFogSunColor;
 	uniform vec4 swFogGlow;
+	uniform vec4 swFogAirCol;
 	#ifdef FOG_EXP2
 		uniform float fogDensity;
 	#else
@@ -107,14 +113,22 @@ const FOG_FRAGMENT = /* glsl */ `
 		vec3 swRd = vSwFogRay / max( swFd, 1e-3 );
 		float swCamH = cameraPosition.y - swFogParams.z;
 		float swTauD = swLayerDepth( swFogParams.x, swFogParams.y, swCamH, vSwFogRay.y, swFd );
+		// look-terrain T4: a 45 m ground haze layer (Medium+; w = 0 skips it) on top of the dust.
+		// Its base is the low ground around the camera: a camera below it (deep in a corridor)
+		// sees at most the base density, never the dust layer's 4x cap.
+		if ( swFogParams.w > 0.0 ) swTauD += swLayerDepth( swFogParams.w, swFogAir.w, max( swCamH, 0.0 ), vSwFogRay.y, swFd );
 		float swTauA = swLayerDepth( swFogAir.x, swFogAir.y, swCamH, vSwFogRay.y, swFd );
-		vec3 swT = exp( - ( swTauD * vec3( 1.0, 1.04, 1.10 ) + swTauA * vec3( 0.45, 1.0, 2.2 ) ) );
-		// The streamed terrain ends at the view distance: be fully hazed just before it.
-		if ( swFogAir.z > 0.0 ) swT *= 1.0 - smoothstep( 0.8, 0.98, swFd / swFogAir.z );
+		vec3 swTd = exp( - swTauD * vec3( 1.0, 1.04, 1.10 ) );
+		vec3 swTa = exp( - swTauA * vec3( 0.45, 1.0, 2.2 ) );
 		float swMu = dot( swRd, swFogSun.xyz );
 		vec3 swIn = mix( fogColor, swFogSunColor.rgb, pow( clamp( swMu * 0.5 + 0.5, 0.0, 1.0 ), 6.0 ) );
 		swIn += swFogGlow.rgb * pow( max( swMu, 0.0 ), 24.0 );
-		gl_FragColor.rgb = gl_FragColor.rgb * swT + swIn * ( 1.0 - swT );
+		// Two in-scatter colours: the dust's (horizon, sun side, glow) and the air's (bluer), so
+		// far shadows turn blue while far lit sand keeps its warmth.
+		vec3 swRgb = gl_FragColor.rgb * swTd * swTa + swIn * ( 1.0 - swTd ) + swFogAirCol.rgb * ( 1.0 - swTa ) * swTd;
+		// The streamed terrain ends at the view distance: be fully hazed just before it.
+		if ( swFogAir.z > 0.0 ) swRgb = mix( swRgb, swIn, smoothstep( 0.8, 0.98, swFd / swFogAir.z ) );
+		gl_FragColor.rgb = swRgb;
 	} else {
 		#ifdef FOG_EXP2
 			float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
@@ -177,6 +191,7 @@ uniform vec3 uPlanetX;
 uniform vec3 uPlanetY;
 uniform vec3 uSpaceSun;   // direction of the sun as seen from the planet (= world sun direction)
 varying vec3 vDir;
+${SKY_LAYERS_GLSL}
 
 vec3 skyHash33( vec3 p ) {
 	p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) );
@@ -198,6 +213,8 @@ void main() {
 	// Antisolar pink belt over the blue-grey earth shadow at dawn and dusk.
 	float belt = uBelt * clamp( - mu, 0.0, 1.0 ) * smoothstep( 0.02, 0.07, y ) * ( 1.0 - smoothstep( 0.09, 0.17, y ) );
 	sky = mix( sky, uBeltCol, belt * 0.55 );
+	// look-terrain T2: pale dust band low on the horizon.
+	sky = skyDustBand( sky, rd, hor );
 
 	// Broad forward (Mie) scatter in the dust around the sun. It REPLACES the sky colour
 	// instead of being added to it: blue zenith + near-white glow reads lavender, while the
@@ -211,6 +228,9 @@ void main() {
 		float m = clamp( uMie * 0.45 * pow( mup, 6.0 ), 0.0, 0.9 ) * smoothstep( 0.0, 0.05, sunLum );
 		sky = mix( sky, mieCol, m );
 	}
+
+	// look-terrain T2: thin high cloud (Medium+), in front of the stars and the planet.
+	vec4 cloud = skyClouds( rd, hor, uSunDir, uSunRad, uZenith, mup, uStorm );
 
 	// Celestial bodies sit behind the atmosphere: added, dimmed by the air mass.
 	float airMass = 1.0 / ( max( y, 0.0 ) + 0.15 * pow( max( y + 0.02, 0.0 ) + 0.06, 0.6 ) + 0.01 );
@@ -267,11 +287,12 @@ void main() {
 	float star = ( 1.0 - smoothstep( 0.0, 0.16, sd ) ) * step( 0.955, h.x ) * ( 0.3 + 2.0 * h.y * h.y ) * twinkle;
 	body += vec3( 0.85, 0.92, 1.1 ) * star * 0.6 * uNight * smoothstep( 0.05, 0.25, y ) * ( 1.0 - occl );
 
-	sky += body * trans;
+	sky += body * trans * ( 1.0 - cloud.w );
+	sky = mix( sky, cloud.rgb, cloud.w );
 
 	// Sun: 0.53 deg disc (HDR) plus aureole; storms swallow it.
 	float disc = smoothstep( 0.999986, 0.999991, mu ) * smoothstep( -0.012, 0.0, y );
-	sky += uSunRad * ( 40.0 * disc * ( 1.0 - uStorm ) + ( 0.9 * pow( mup, 5000.0 ) + 0.07 * pow( mup, 300.0 ) ) * ( 1.0 - 0.7 * uStorm ) );
+	sky += uSunRad * ( 40.0 * disc * ( 1.0 - uStorm ) * ( 1.0 - 0.6 * cloud.w ) + ( 0.9 * pow( mup, 5000.0 ) + 0.07 * pow( mup, 300.0 ) ) * ( 1.0 - 0.7 * uStorm ) );
 
 	// Below the horizon: the fog colour the terrain fades into (plus the same glow).
 	vec3 below = hor + uSunRad * 0.10 * pow( mup, 24.0 ) * 0.5;
@@ -316,8 +337,11 @@ export function createSkySystem(ctx) {
     uPlanetY: { value: planetY },
     uSpaceSun: { value: new THREE.Vector3(1, 0, 0) },
   };
+  const layers = createSkyLayers(ctx);
+  Object.assign(uniforms, layers.uniforms);
   const domeMat = new THREE.ShaderMaterial({
     name: 'sandwake-sky',
+    defines: { SKY_CLOUD: layers.tier() },
     uniforms,
     vertexShader: SKY_VERT,
     fragmentShader: SKY_FRAG,
@@ -331,6 +355,7 @@ export function createSkySystem(ctx) {
   dome.renderOrder = -1000;
   dome.name = 'sky-dome';
   scene.add(dome);
+  const ranges = createFarRanges(ctx, uniforms);
 
   // The sun is added before any other light so it and its cascade helpers are the first
   // shadow-casting directional lights (world/shadows.js relies on it).
@@ -351,6 +376,11 @@ export function createSkySystem(ctx) {
   const onQuality = () => {
     // Keep the old meaning of shadowRange (half size of the area with sun shadows).
     cascades.configure();
+    const ct = layers.tier();
+    if (domeMat.defines.SKY_CLOUD !== ct) {
+      domeMat.defines.SKY_CLOUD = ct;
+      domeMat.needsUpdate = true;
+    }
   };
   onQuality();
   const offQuality = ctx.events.on('quality:change', onQuality);
@@ -486,6 +516,10 @@ export function createSkySystem(ctx) {
       fogParams.y = 1 / L.hDust;
       fogParams.z = fogBase;
       fogAir.z = quality.viewDistance;
+      // look-terrain T4: ground haze (Medium+) and the air's own in-scatter colour.
+      fogParams.w = quality.name === 'low' ? 0 : hazeBeta(elev, storm) * (atmo.hazeScale ?? 1);
+      fogAir.w = 1 / HAZE_H;
+      airColor(L.zenith, L.horizon, fogAirCol);
       // Plain fallback for any material that bypasses the patched chunk.
       scene.fog.density = Math.sqrt(L.betaDust);
 
@@ -553,11 +587,16 @@ export function createSkySystem(ctx) {
 
       dome.position.copy(camera.position);
       dome.scale.setScalar(camera.far * 0.9);
+      // look-terrain T2: far ranges and sky layers.
+      layers.update(dt, time.t, L.betaDust, world.wind ? world.wind.dir : { x: 1, y: 0 }, world.wind ? world.wind.strength : 0.4);
+      ranges.update(camera, L, Math.max(0, Math.min(1, (elev + 1) / 6)));
     },
     dispose() {
       offQuality();
       offTeleport();
       cascades.dispose();
+      ranges.dispose();
+      layers.dispose();
       scene.remove(dome, sun, sun.target, hemi);
       dome.geometry.dispose();
       domeMat.dispose();

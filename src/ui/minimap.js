@@ -15,6 +15,10 @@
  * play, and in photo mode. While riding, the player and the Waker share one rider mark.
  * @module ui/minimap
  */
+import { WORM } from '../worm/wormSim.js';
+
+/** Body radius for the true-length Waker band. */
+const WAKER_R = WORM.R_TRUNK;
 const SIZE = 176;
 const NORTH_FONT = '600 11px "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif';
 const FOOT_MPP = 4;
@@ -257,6 +261,17 @@ export function createMinimap(ctx, core) {
     // The Waker (not while riding it: the rider mark stands for both).
     const w = state.worm;
     const onWorm = core.riding() && w.present;
+    const spine = ctx.systems?.worm?.spine;
+    if (w.present && spine) {
+      const toPx = (x, z, out) => {
+        const dx = (x - p.x) / mpp;
+        const dz = (z - p.z) / mpp;
+        out[0] = r + dx * cos - dz * sin;
+        out[1] = r + dx * sin + dz * cos;
+        return out;
+      };
+      glyphs.wakerBody?.(g, spine, toPx, (2 * WAKER_R) / mpp);
+    }
     if (w.present && !onWorm) {
       const dx = (w.position.x - p.x) / mpp;
       const dz = (w.position.z - p.z) / mpp;

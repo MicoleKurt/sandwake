@@ -1,0 +1,117 @@
+/* Interface polish: tokens, type, key cap, legend, focus ring (docs/specs/interface-polish.md 2.1, 2.2).
+   Every rule is prefixed :root[data-polish] (one switch; see polish/index.js). Rules inside #ui
+   also carry #ui so they outrank the id-heavy selectors in styles.css without !important. */
+
+:root[data-polish] {
+  /* One design pixel at the current fit. */
+  --u: calc(1px * var(--fit, 1));
+  /* Key-cap unit: design pixels outside the HUD, HUD pixels inside it. */
+  --k: var(--u);
+  --ink: #f3ead8;
+  --ink-2: rgb(243 234 216 / 0.82);
+  --ink-3: rgb(243 234 216 / 0.66);
+  --hair: rgb(243 234 216 / 0.22);
+  --hair-2: rgb(243 234 216 / 0.5);
+  /* The shade as an rgb triplet: rgb(var(--shade-rgb) / a). (--shade stays the opaque colour
+     styles.css uses for the page, the veil and the fade.) */
+  --shade-rgb: 14 10 7;
+  --teal: #58d6c4;
+  --ember: #d8744a;
+  --ember-text: #eb9a72;
+  --gx: max(calc(72 * var(--u)), 6vw);
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-in: cubic-bezier(0.55, 0.06, 0.68, 0.19);
+  --t-fast: 120ms;
+  --t-base: 200ms;
+  --t-slow: 360ms;
+  /* One tight contact edge on every glyph, never a halo (largest blur 4 px). */
+  --edge: 0 0 1px rgb(14 10 7 / 0.95), 0 0 2px rgb(14 10 7 / 0.7), 0 1px 4px rgb(14 10 7 / 0.55);
+  --shadow: var(--edge);
+  /* Label type: 12u, never under 11 px. */
+  --label-size: max(11px, calc(12 * var(--u)));
+  --body-size: max(12px, calc(14 * var(--u)));
+}
+
+:root[data-polish][data-compact] {
+  --gx: calc(32 * var(--u));
+}
+
+:root[data-polish] #ui #hud {
+  --hu: calc(1px * var(--fit, 1) * var(--hud-scale, 1));
+  --k: var(--hu);
+}
+
+:root[data-polish] #ui .label {
+  font-size: var(--label-size);
+  font-weight: 600;
+  letter-spacing: 0.18em;
+}
+
+/* ---- Focus ring for controls that are not menu items: light ring on a dark ring. */
+:root[data-polish] #ui :is(.panel, .sw-map) :is(button, input:not([type='range'])):not(.confirm button, .sw-tab):focus-visible,
+:root[data-polish] #ui .seg input:focus-visible + span {
+  outline: 1px solid var(--ink);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 5px rgb(var(--shade-rgb) / 0.7);
+}
+
+/* ---- Key cap: one design for the prompt, the chart hints and the menu legend. A key with a
+   little height: lit top edge, darker lip at the bottom. */
+:root[data-polish] #ui :is(#hud-prompt, .sw-map__hint, .legend) kbd {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: calc(28 * var(--k));
+  height: calc(28 * var(--k));
+  padding: 0 calc(8 * var(--k)) calc(1 * var(--k));
+  border: 1px solid rgb(243 234 216 / 0.88);
+  border-radius: calc(3 * var(--k));
+  background: linear-gradient(180deg, rgb(243 234 216 / 0.1), rgb(243 234 216 / 0) 45%), rgb(var(--shade-rgb) / 0.55);
+  box-shadow: inset 0 1px 0 rgb(243 234 216 / 0.34), inset 0 -2px 0 rgb(0 0 0 / 0.5), 0 1px 0 rgb(var(--shade-rgb) / 0.75);
+  color: var(--ink);
+  font: 600 max(11px, calc(13 * var(--k))) / 1 var(--sans);
+  font-style: normal;
+  letter-spacing: 0;
+  text-transform: none;
+  text-shadow: 0 0 1px rgb(14 10 7 / 0.9);
+}
+
+:root[data-polish] #ui :is(#hud-prompt, .sw-map__hint, .legend) kbd.wide,
+:root[data-polish] #ui .sw-map__hint kbd {
+  font-size: max(11px, calc(11 * var(--k)));
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* ---- Legend bar (title, pause): keys modality only. */
+.legend {
+  display: none;
+}
+
+:root[data-polish][data-input='keys'] #ui .legend {
+  display: flex;
+}
+
+:root[data-polish] #ui .legend {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(10 * var(--u)) calc(26 * var(--u));
+  margin: 0;
+  pointer-events: none;
+  color: var(--ink-2);
+  font: 600 var(--label-size) / 1 var(--sans);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  text-shadow: var(--edge);
+}
+
+:root[data-polish] #ui .legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(5 * var(--u));
+}
+
+:root[data-polish] #ui .legend-label {
+  margin-left: calc(5 * var(--u));
+}

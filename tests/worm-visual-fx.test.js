@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { sandLineHalfWidth, wakeShape, speed01, sstep, WAKE_S, FX_CAPACITY, STEADY_SHARE, FLANK_FALLOFF, TRAIL_ACROSS, trailSection, createWormFx } from '../src/worm/wormFx.js';
 import { buildPoseSpine } from '../src/worm/devPose.js';
 import { SPINE_NODES, SPINE_DS, presetOf } from '../src/worm/wormMaterial.js';
+import { WORM, SCALE, REAR_H } from '../src/worm/wormSim.js';
 
 const ROW = SPINE_NODES * 4;
 
@@ -18,20 +19,22 @@ describe('fx helpers', () => {
     const still = wakeShape(6, 0.5, 0);
     expect(still.berm).toBe(0);
     expect(still.mound).toBe(0);
-    const cruise = wakeShape(6, 0.5, 28);
+    const cruise = wakeShape(6, 0.5, WORM.V_CRUISE);
     expect(cruise.berm).toBeGreaterThan(0.25);
     expect(cruise.mound).toBe(0);
     const buried = wakeShape(6, -0.1, 30);
-    expect(buried.mound).toBeCloseTo(1.8, 6);
+    // The travelling swell of a buried worm is 0.21 R (about 4 m on the 19 m trunk).
+    expect(buried.mound).toBeCloseTo(0.21 * 6, 6);
     expect(buried.berm).toBe(0);
     expect(buried.radius).toBeLessThan(cruise.radius);
   });
 
   it('uses the spec shorthand', () => {
-    expect(speed01(6)).toBe(0);
-    expect(speed01(55)).toBe(1);
+    expect(speed01(WORM.V_MIN)).toBe(0);
+    expect(speed01(WORM.V_SURGE)).toBe(1);
     expect(sstep(0, 1, 0.5)).toBeCloseTo(0.5, 6);
-    expect(WAKE_S.length).toBe(15);
+    // Berm stations along the 420 m body (bow swell and the two neck troughs are separate).
+    expect(WAKE_S.length).toBe(13);
     expect(presetOf(undefined)).toBe('medium');
     expect(presetOf({ preset: 'bogus' })).toBe('medium');
     for (const p of ['low', 'medium', 'high', 'ultra']) expect(FX_CAPACITY[p].puffs + FX_CAPACITY[p].grains).toBeLessThanOrEqual(3300);
@@ -57,13 +60,13 @@ describe('dev poses', () => {
     }
   });
 
-  it('rears the front third about 50 m above the sand', () => {
-    const { spine, head } = buildPoseSpine(flat, { pose: 'rear', hx: 0, hz: 0, heading: 0, rearHeight: 50 });
-    expect(head.y - 10).toBeGreaterThan(40);
-    expect(head.y - 10).toBeLessThan(62);
-    // Behind s = 80 the body stays half buried.
-    const tail = Math.round(100 / SPINE_DS);
-    expect(Math.abs(spine[tail * 4 + 1] - 10)).toBeLessThan(3);
+  it('rears the head about REAR_H (110 m) above the sand', () => {
+    const { spine, head } = buildPoseSpine(flat, { pose: 'rear', hx: 0, hz: 0, heading: 0 });
+    expect(head.y - 10).toBeGreaterThan(REAR_H - 12);
+    expect(head.y - 10).toBeLessThan(REAR_H + 25);
+    // Well behind the rear base the body stays half buried.
+    const tail = Math.round((0.6 * WORM.LENGTH) / SPINE_DS);
+    expect(Math.abs(spine[tail * 4 + 1] - 10)).toBeLessThan(3 * SCALE.RAD_K);
     // Frames stay orthonormal through the vertical section.
     for (let i = 0; i < SPINE_NODES; i++) {
       const f = [spine[ROW + i * 4], spine[ROW + i * 4 + 1], spine[ROW + i * 4 + 2]];
@@ -86,7 +89,7 @@ describe('head yaw contract', () => {
     const lat = headYawLateral(2, 0.2);
     const offset = xAxis.map((c) => c * lat);
     expect(offset[0] * specR[0] + offset[1] * specR[1] + offset[2] * specR[2]).toBeGreaterThan(0);
-    expect(headYawLateral(12, 0.2)).toBe(0);
+    expect(headYawLateral(WORM.HEAD_LEN + 1, 0.2)).toBe(0);
     expect(HEAD_YAW_SIGN).toBe(-1);
   });
 });

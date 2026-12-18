@@ -1,0 +1,153 @@
+/* Keyframes and reduced-motion overrides (spec section 5). Imported last. Only opacity,
+   transform and stroke-dashoffset animate. */
+
+@keyframes lui-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes lui-rise {
+  from {
+    opacity: 0;
+    transform: translateY(calc(6 * var(--u, 1px)));
+  }
+}
+
+@keyframes lui-rise-4 {
+  from {
+    opacity: 0;
+    transform: translateY(calc(4 * var(--u, 1px)));
+  }
+}
+
+@keyframes lui-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(-8 * var(--u, 1px)));
+  }
+}
+
+@keyframes lui-wordmark {
+  from {
+    opacity: 0;
+    transform: translateY(calc(8 * var(--u, 1px)));
+  }
+}
+
+@keyframes lui-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes lui-load {
+  from {
+    transform: translateX(0);
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+  to {
+    transform: translateX(calc(96 * var(--u, 1px)));
+    opacity: 0.4;
+  }
+}
+
+@keyframes lui-card-title {
+  from {
+    opacity: 0;
+    transform: scaleX(1.06);
+  }
+}
+
+@keyframes lui-rule {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+}
+
+@keyframes lui-dia-wake {
+  0% {
+    transform: rotate(45deg) scale(1);
+  }
+  35% {
+    transform: rotate(45deg) scale(1.5);
+  }
+  100% {
+    transform: rotate(45deg) scale(1);
+  }
+}
+
+/* ---- Title boot and ready */
+:root[data-polish] #ui #title .sw-wordmark {
+  animation: lui-wordmark 700ms var(--ease-out) both;
+}
+
+:root[data-polish] #ui #title .sw-wordmark .crest {
+  animation: lui-fade 900ms var(--ease-out) 500ms both;
+}
+
+:root[data-polish] #ui #title .sw-wordmark .wake {
+  animation: lui-draw 1.8s var(--ease-out) 800ms forwards;
+}
+
+:root[data-polish] #ui #title.ready .tagline {
+  animation: lui-rise 280ms var(--ease-out) both;
+}
+
+:root[data-polish] #ui #title.ready nav > button {
+  animation: lui-rise 280ms var(--ease-out) both;
+}
+
+:root[data-polish] #ui #title.ready nav > button:nth-of-type(1) { animation-delay: 60ms; }
+:root[data-polish] #ui #title.ready nav > button:nth-of-type(2) { animation-delay: 120ms; }
+:root[data-polish] #ui #title.ready nav > button:nth-of-type(3) { animation-delay: 180ms; }
+:root[data-polish] #ui #title.ready nav > button:nth-of-type(4) { animation-delay: 240ms; }
+
+/* Captures of the settled title: no animation, the wake already drawn. */
+:root[data-polish] #ui #title.no-veil *,
+:root[data-polish] #ui #title.no-veil *::before,
+:root[data-polish] #ui #title.no-veil *::after {
+  animation: none;
+  transition: none;
+}
+
+:root[data-polish] #ui #title.no-veil .sw-wordmark .wake {
+  stroke-dashoffset: 0;
+}
+
+/* ---- Reduced motion (#ui[data-reduced] is the only switch; it already folds in the system
+   preference). Things appear in place, fades stay at or under 150 ms (styles.css caps them),
+   the wake is drawn, nothing loops or pulses. */
+:root[data-polish] #ui[data-reduced] #title .sw-wordmark .wake {
+  animation: none;
+  stroke-dashoffset: 0;
+}
+
+:root[data-polish] #ui[data-reduced] :is(#title .sw-wordmark, #title .tagline, #title nav > button, #pause .side, #pause .side nav > button, .confirm, #pause .panel [role='tabpanel'].is-active) {
+  animation-name: lui-fade;
+}
+
+:root[data-polish] #ui[data-reduced] #title .status,
+:root[data-polish] #ui[data-reduced] #title .status::after,
+:root[data-polish] #ui[data-reduced] .dia.lit,
+:root[data-polish] #ui[data-reduced] #hud-gauge.surge .fill {
+  animation: none;
+}
+
+:root[data-polish] #ui[data-reduced] #hud-card.in .card-title,
+:root[data-polish] #ui[data-reduced] #hud-card.in .card-title::before,
+:root[data-polish] #ui[data-reduced] #hud-card.in .card-title::after {
+  animation-name: lui-fade;
+}
+
+:root[data-polish] #ui[data-reduced] :is(#hud-prompt > *, #hud-toast, .sw-map .sw-map__canvas) {
+  transform: none;
+}
+
+:root[data-polish] #ui[data-reduced] #title :is(nav > button, .confirm button)::before {
+  transition: opacity 120ms linear;
+}

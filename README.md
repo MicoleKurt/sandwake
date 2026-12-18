@@ -1,18 +1,24 @@
 # Sandwake
 
-Sandwake is an original open-world desert game that runs in the browser. You are a Caller:
-walk out onto the deep sand, sound your bone horn, and wait while a swell crosses the dunes
+Sandwake is an original open-world desert game that runs in the browser. You are the
+Caller: walk out onto deep sand, sound a bone horn and wait while a swell crosses the dunes
 towards you. A Waker, a 160-metre burrowing creature of plated hide and glowing seams,
-surfaces and circles. Throw a tether, ride it across the erg, and wake seven beacon spires
-scattered through an invented desert of dune seas, salt pans, slot canyons and red buttes.
+surfaces and circles. Throw a tether, ride it across the Vael Erg and wake seven beacon
+spires scattered through an invented desert of dune seas, salt pans, slot canyons and red
+buttes.
 
-<!-- Screenshot: add a capture from `npm run shots` here once the release build is final. -->
+**Play:** https://micolekurt.github.io/sandwake/
 
-## Play
+## What you need
 
-The game is published to GitHub Pages from this repository by the CI workflow. Open the
-Pages link of the repository (Settings → Pages) in a desktop browser with WebGL2. Click
-**Begin**; the click also enables sound and mouse look.
+- A desktop or laptop with a keyboard and mouse. Phones and tablets are not supported.
+- A current Chrome, Edge or Firefox, or Safari 16.4 or later, with WebGL2 and hardware
+  acceleration turned on.
+- Integrated graphics work: choose a lower Quality in Settings if the frame rate drops.
+  **Auto** adjusts it while you play.
+
+The first load builds the world on your machine (textures, terrain, shadows, shaders), so it
+takes a little while; a progress bar shows each stage.
 
 ## Controls
 
@@ -29,84 +35,73 @@ Pages link of the repository (Settings → Pages) in a desktop browser with WebG
 | H | Photo mode (hide HUD, free orbit) | same |
 | Esc / P | Pause, settings | same |
 
-Menus work with the keyboard alone: Tab / Shift+Tab or the arrow keys to move, Enter or
-Space to choose, Esc to go back.
-
-## The loop
-
-1. Start on foot at First Camp, a rock shelf, at dawn.
-2. Walk onto open sand and hold **F** to sound the horn.
-3. A Waker arrives and circles; press **E** near the ridge behind its head to tether on.
-4. Ride to a Beacon Spire, dismount, climb the plinth and hold **E** to wake it.
-5. Call again. When all seven sing, the finale plays and free roam continues.
-
-Progress saves itself (after each beacon, on dismount, on pause and every 30 seconds) and
-**Continue** on the title screen puts you back on foot where you left off.
+Click **Begin** to start; the click also turns on sound and mouse look. Menus work with the
+keyboard alone: Tab / Shift+Tab or the arrow keys to move, Enter or Space to choose, Esc to
+go back. Progress saves itself (after each beacon, on dismount, on pause and every 30
+seconds), and **Continue** on the title screen puts you back where you left off.
 
 ## Run locally
 
+Needs Node.js 22.12 or later (CI uses Node 24).
+
 ```sh
 npm install
-npm run dev      # development server with hot reload
-npm test         # unit tests (Vitest)
-npm run build    # production build into dist/
-npm run shots    # headless captures of named views into shots/ (needs Chrome or Edge)
-npm run playtest # scripted play-through with real input, PASS/FAIL per step (shots/playtest/)
+npm run dev            # development server with hot reload
+npm test               # unit tests (Vitest)
+npm run build          # production build into dist/
+npm run preview        # serve the production build
+npm run check-release  # release guard (after a build): no audio, no remote URLs, credit line
+npm run shots          # headless captures of named views into shots/ (needs Chrome or Edge)
+npm run playtest       # scripted play-through with real input, PASS/FAIL per step
 ```
 
-Debug: add `?debug=1` to the URL for an overlay (fps, terrain tiles, position) and
-`window.__sandwake` with `debug.teleport(x, z)`, `debug.summon()`, `debug.mount()`,
-`debug.setTime(t)`, `debug.storm()` and `debug.lightAll()`.
+Add `?debug=1` to the URL for an overlay (fps, terrain tiles, position) and the
+`window.__sandwake` debug API (`debug.teleport(x, z)`, `debug.summon()`, `debug.mount()`,
+`debug.setTime(t)`, `debug.storm()`, `debug.lightAll()`).
 
 ## Music
 
-All sound effects and the score are synthesised at runtime with WebAudio. The repository
-contains no audio files.
+No music ships with the game, and the repository contains no audio files. All sound effects
+and the score are synthesised at runtime with WebAudio.
 
-You can play your own music instead of the original score:
+You can play your own music instead of the original score, locally:
 
-- **Local file**: put a track at `public/music/soundtrack.mp3` before running `npm run dev`.
-  The game tries this one relative file at start and loops it if it exists.
-- **In the game**: Settings → **Use my own music…** and pick a file. It is stored in your
-  browser (IndexedDB) and reused on your next visit; **Remove** deletes it, and
-  **Music source → Original score** switches back at any time.
+- **A file next to the game:** put a track at `public/music/soundtrack.mp3` and run
+  `npm run dev`. The game looks for that one file at start and loops it if it is there.
+- **From inside the game:** Settings → **Use my own music…** and pick a file. It is kept in
+  your browser (IndexedDB) for your next visit; **Remove** deletes it and **Music source →
+  Original score** switches back.
 
-Everything in `public/music/` except its README is git-ignored. A track you supply stays on
-your machine or in your browser, is never uploaded, and is credited on screen as
-player-supplied ("Music: <file> — supplied by the player. © its respective owners. Not
-distributed with Sandwake."). Only use music you have the right to play.
+Everything in `public/music/` except its README is git-ignored, and the build removes it
+from `dist/`. A track you supply stays on your machine, is never uploaded, and is credited on
+screen as supplied by you. Only use music you have the right to play.
 
-**Deploy only through the CI workflow: a local `npm run build` copies your private
-`public/music` file into `dist/`. Never publish a locally built `dist/`.**
+## Tech notes
 
-## Originality
-
-Sandwake is an original work: its world, place names, creature, characters, interface,
-art, sound and score were made for this project and are generated procedurally at runtime.
-It uses no names, designs or assets from any existing book, film or game, and distributes
-no third-party art or audio.
-
-## Tech and layout
-
-Three.js and Vite, plain JavaScript ES modules with JSDoc types, no UI framework (the
-interface is DOM and CSS over the WebGL canvas). Terrain meshes are built in a Web Worker
-from a pure, deterministic heightfield. Quality presets (Low, Medium, High, Ultra, Auto)
-scale render resolution, shadows, view distance, particles and post effects.
+- Three.js 0.187 (WebGL2) and Vite, plain JavaScript ES modules with JSDoc types, no UI
+  framework: the interface is DOM and CSS over the canvas.
+- Every texture, mesh, sound and note of music is generated in code at runtime. There are
+  no downloaded models, images, fonts or audio.
+- Custom shading through `MeshStandardMaterial.onBeforeCompile`; terrain tiles, texture
+  bakes and far terrain shadows are built in Web Workers from a deterministic heightfield.
+- Quality presets (Low, Medium, High, Ultra, Auto) scale render resolution, shadows, view
+  distance, particles and post effects.
+- Deployed to GitHub Pages by `.github/workflows/deploy.yml`; see `docs/RELEASE.md`.
 
 ```
-index.html               page skeleton: title screen, HUD and dialog mount points
-src/main.js              boot, shared context, fixed system order, main loop
-src/core/                engine, input, events, settings, quality, noise, save, debug
-src/world/               heightfield, regions, terrain streaming, sand and rock, sky, weather
-src/worm/                the Waker: simulation, mesh, material, effects
-src/player/              the Caller, cloth, camera, footprints
-src/game/                ride, objectives, tutorial, game flow
-src/fx/                  particles and post-processing
-src/audio/               WebAudio engine, synthesised sounds, generative score, player track
-src/ui/                  HUD, menus, map and minimap, styles
-tests/                   Vitest unit tests for the pure logic
-tools/shots.mjs          headless screenshot harness (views in tools/views/*.json)
-tools/playtest.mjs       scripted end-to-end play-through of the whole loop
+index.html          page skeleton, loading screen, title screen, HUD and dialog mount points
+src/main.js         boot, shared context, fixed system order, main loop
+src/core/           engine, input, events, settings, quality, noise, save, debug
+src/world/          heightfield, terrain streaming, sand and rock, sky, weather, landmarks
+src/worm/           the Waker: simulation, mesh, material, effects
+src/player/         the Caller, cloth, camera, footprints
+src/game/           ride, objectives, tutorial, game flow
+src/fx/             particles and post-processing
+src/audio/          WebAudio engine, synthesised sounds, generative score, player track
+src/ui/             loading screen, HUD, menus, map and minimap, styles
+tests/              Vitest unit tests
+tools/              screenshot harness, play-through, release guard
+docs/               design plan, look specs, integration notes, release steps
 ```
 
 ## Credits

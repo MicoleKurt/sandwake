@@ -25,6 +25,7 @@ import * as THREE from 'three';
 import { hash2, mulberry32 } from '../core/rng.js';
 import { fogUniforms } from './sky.js';
 import { WORLD_SEED } from './heightfield.js';
+import { BODY } from '../worm/wormSim.js';
 
 // ---------------------------------------------------------------------------------------
 // Constants
@@ -37,10 +38,10 @@ export const RECHARGE_TIME = 180;
 export const REGROW_TIME = 30;
 /** Seconds for a bloom to shatter down to nothing. */
 export const SHATTER_TIME = 0.15;
-/** Blooms within this distance of the Waker break. */
-const SHATTER_RADIUS = 9;
-/** Pickup margin beyond the field radius. */
-const PICKUP_MARGIN = 6;
+/** Blooms within this distance of the Waker's head break (the snout's flank plus 6 m). */
+const SHATTER_RADIUS = 1.06 * BODY.R_TIP + 6;
+/** Pickup margin beyond the field radius (about the snout's radius). */
+const PICKUP_MARGIN = Math.round(BODY.R_TIP);
 /** Fields to place per region id (heightfield region ids), in placement order. */
 export const FIELD_QUOTA = [
   ['erg', 6],

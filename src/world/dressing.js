@@ -27,6 +27,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32, hash2i } from '../core/rng.js';
 import { REGION_INDEX, WATER_LEVEL, PREVAILING_WIND, sampleTerrain } from './heightfield.js';
 import { fogUniforms } from './sky.js';
+import { OASIS_WATER_PARS } from './props/oasisLook.js';
 
 // ---------------------------------------------------------------------------------------
 // Conventions (spec WP2 0.1)
@@ -2838,6 +2839,7 @@ varying vec3 vWPos;
 varying vec2 vUvW;
 varying vec4 vReflUv;
 #include <fog_pars_fragment>
+${OASIS_WATER_PARS}
 void main() {
 	float depth = texture2D( uDepth, vUvW ).r * 10.0 - 2.0;
 	if ( depth < 0.0 ) discard;
@@ -2848,6 +2850,7 @@ void main() {
 	vec3 n2 = texture2D( uRippleN, p * 0.37 - uWind.yx * uTime * 0.035 ).xzy * 2.0 - 1.0;
 	vec3 n3 = texture2D( uRippleN, p * 1.3 + vec2( uTime * 0.05, -uTime * 0.04 ) ).xzy * 2.0 - 1.0;
 	vec2 slope = uRipple * fade * vec2( n1.x + 0.5 * n2.x + 0.25 * n3.x * ( 1.0 - fade ), n1.z + 0.5 * n2.z + 0.25 * n3.z * ( 1.0 - fade ) );
+	slope *= owRuffle( p, uTime, uWind ); // look-props P6: ruffled and smooth patches
 	// Rings spreading from a wading body.
 	vec2 wd = p - uWader.xy;
 	float wr = length( wd );
@@ -2874,7 +2877,7 @@ void main() {
 	sky = mix( sky, refl.rgb / max( refl.a, 1e-3 ), clamp( refl.a * 1.15, 0.0, 1.0 ) );
 	// Body: light absorbed with depth. Transmission lets the bed show through the shallows.
 	float T = exp( -depth * 2.5 );
-	vec3 body = mix( vec3( 0.231, 0.290, 0.227 ), vec3( 0.055, 0.102, 0.094 ), 1.0 - exp( -depth * 1.2 ) );
+	vec3 body = owBody( depth, uLand ); // look-props P6: warm, then green, then dark
 	vec3 lit = body * ( uSunColor * max( uSunDir.y, 0.0 ) * 0.07 + uAmbient * 0.16 );
 	float glint = pow( max( dot( R, uSunDir ), 0.0 ), 600.0 ) * 4.0 + pow( max( dot( R, uSunDir ), 0.0 ), 60.0 ) * 0.08;
 	vec3 spec = sky * F + uSunColor * glint * ( 1.0 - refl.a * 0.9 );
@@ -2884,7 +2887,8 @@ void main() {
 	float a = 1.0 - T * ( 1.0 - F );
 	a = max( a, lap * 0.4 );
 	vec3 col = ( lit * ( 1.0 - T ) * ( 1.0 - F ) + spec ) / max( a, 1e-3 );
-	gl_FragColor = vec4( col, a * smoothstep( 0.0, 0.015, depth ) );
+	col = owScum( col, depth, p, uSunColor, uSunDir, uAmbient ); // look-props P6
+	gl_FragColor = vec4( col, a * smoothstep( 0.0, 0.035, depth ) );
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 	#include <fog_fragment>

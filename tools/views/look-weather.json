@@ -1,0 +1,432 @@
+[
+ {
+  "name": "lw-wall-2500",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.36,
+  "yaw": 1.05,
+  "pitch": 0.12,
+  "settle": 3,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 1.05; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.6); ctx.debug.front(2500); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-wall-1200",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.36,
+  "yaw": 1.05,
+  "pitch": 0.12,
+  "settle": 3,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 1.05; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.6); ctx.debug.front(1200); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-wall-400",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.36,
+  "yaw": 1.05,
+  "pitch": 0.2,
+  "settle": 3,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 1.05; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.6); ctx.debug.front(400); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-wall-1200-golden",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.29,
+  "yaw": 1.05,
+  "pitch": 0.12,
+  "settle": 3,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 1.05; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.6); ctx.debug.front(1200); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-wall-1200-backlit",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.71,
+  "yaw": 1.05,
+  "pitch": 0.12,
+  "settle": 3,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 1.05; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.6); ctx.debug.front(1200); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-wall-1200-low",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.36,
+  "yaw": 1.05,
+  "pitch": 0.12,
+  "settle": 3,
+  "js": "ctx.settings.set('quality', 'low'); ctx.state.player.yaw = 1.05; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.6); ctx.debug.front(1200); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-wall-1200-medium",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.36,
+  "yaw": 1.05,
+  "pitch": 0.12,
+  "settle": 3,
+  "js": "ctx.settings.set('quality', 'medium'); ctx.state.player.yaw = 1.05; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.6); ctx.debug.front(1200); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-wall-1200-noon",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.5,
+  "yaw": 1.05,
+  "pitch": 0.12,
+  "settle": 3,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 1.05; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.6); ctx.debug.front(1200); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-wall-1200-dusk",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.745,
+  "yaw": 1.05,
+  "pitch": 0.12,
+  "settle": 3,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 1.05; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.6); ctx.debug.front(1200); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-wall-1200-night",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.02,
+  "yaw": 1.05,
+  "pitch": 0.12,
+  "settle": 3,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 1.05; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.6); ctx.debug.front(1200); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-front-overhead",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.36,
+  "yaw": 2.62,
+  "pitch": 0.5,
+  "settle": 3,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 2.62; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.8); ctx.debug.front(60); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-front-sun-cut-a",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.36,
+  "yaw": 1.05,
+  "pitch": 0.12,
+  "settle": 3,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 1.05; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.8); ctx.debug.front(150); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-front-sun-cut-b",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.36,
+  "yaw": 1.05,
+  "pitch": 0.12,
+  "settle": 3,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 1.05; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.8); ctx.debug.front(-200); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-inside-cross",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.6,
+  "yaw": 2.62,
+  "pitch": 0.12,
+  "settle": 5,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 2.62; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.storm(75, 0); { const s = ctx.systems.world.weather.schedule; for (let i = 0; i < 360; i++) s.update(0.05, true); } ctx.debug.gust(0.5); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-inside-upwind",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.6,
+  "yaw": 1.05,
+  "pitch": 0.12,
+  "settle": 5,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 1.05; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.storm(75, 0); { const s = ctx.systems.world.weather.schedule; for (let i = 0; i < 360; i++) s.update(0.05, true); } ctx.debug.gust(0.5); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-inside-downwind",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.6,
+  "yaw": 4.2,
+  "pitch": 0.12,
+  "settle": 5,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 4.2; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.storm(75, 0); { const s = ctx.systems.world.weather.schedule; for (let i = 0; i < 360; i++) s.update(0.05, true); } ctx.debug.gust(0.5); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-inside-lull",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.6,
+  "yaw": 2.62,
+  "pitch": 0.12,
+  "settle": 5,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 2.62; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.storm(75, 0); { const s = ctx.systems.world.weather.schedule; for (let i = 0; i < 360; i++) s.update(0.05, true); } ctx.debug.gust(0.05); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-inside-band",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.6,
+  "yaw": 2.62,
+  "pitch": 0.12,
+  "settle": 5,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 2.62; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.storm(75, 0); { const s = ctx.systems.world.weather.schedule; for (let i = 0; i < 360; i++) s.update(0.05, true); } ctx.debug.gust(0.95); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-inside-sun",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.68,
+  "yaw": 1.74,
+  "pitch": 0.2,
+  "settle": 5,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 1.74; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.storm(75, 0); { const s = ctx.systems.world.weather.schedule; for (let i = 0; i < 360; i++) s.update(0.05, true); } ctx.debug.gust(0.3); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-inside-low",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.6,
+  "yaw": 2.62,
+  "pitch": 0.12,
+  "settle": 5,
+  "js": "ctx.settings.set('quality', 'low'); ctx.state.player.yaw = 2.62; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.storm(75, 0); { const s = ctx.systems.world.weather.schedule; for (let i = 0; i < 360; i++) s.update(0.05, true); } ctx.debug.gust(0.5); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-inside-medium",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.6,
+  "yaw": 2.62,
+  "pitch": 0.12,
+  "settle": 5,
+  "js": "ctx.settings.set('quality', 'medium'); ctx.state.player.yaw = 2.62; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.storm(75, 0); { const s = ctx.systems.world.weather.schedule; for (let i = 0; i < 360; i++) s.update(0.05, true); } ctx.debug.gust(0.5); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-inside-night",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.02,
+  "yaw": 2.62,
+  "pitch": 0.12,
+  "settle": 5,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 2.62; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.storm(75, 0); { const s = ctx.systems.world.weather.schedule; for (let i = 0; i < 360; i++) s.update(0.05, true); } ctx.debug.gust(0.5); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-inside-noon",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.5,
+  "yaw": 2.62,
+  "pitch": 0.12,
+  "settle": 5,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 2.62; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.storm(75, 0); { const s = ctx.systems.world.weather.schedule; for (let i = 0; i < 360; i++) s.update(0.05, true); } ctx.debug.gust(0.5); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-clearing-dusk",
+  "x": -900,
+  "z": 600,
+  "time": 0.748,
+  "yaw": 1.6,
+  "pitch": 0.12,
+  "settle": 2,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 1.6; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.storm(30, 0); { const s = ctx.systems.world.weather.schedule; for (let i = 0; i < 420; i++) s.update(0.05, true); } setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-sheet-storm-feet",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.6,
+  "yaw": 2.62,
+  "pitch": 0.02,
+  "settle": 5,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 2.62; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.storm(75, 0); { const s = ctx.systems.world.weather.schedule; for (let i = 0; i < 360; i++) s.update(0.05, true); } ctx.debug.gust(0.6); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-sheet-golden",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.71,
+  "yaw": 1.66,
+  "pitch": 0.02,
+  "settle": 4,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 1.66; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.85); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-sheet-noon",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.5,
+  "yaw": 1.66,
+  "pitch": 0.05,
+  "settle": 4,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 1.66; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.85); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-crest-cross",
+  "x": -1707,
+  "z": -1926,
+  "time": 0.71,
+  "yaw": 2.62,
+  "pitch": 0.08,
+  "settle": 5,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 2.62; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.9); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-crest-lee",
+  "x": -1693,
+  "z": -1871,
+  "time": 0.71,
+  "yaw": 1.05,
+  "pitch": 0.15,
+  "settle": 5,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 1.05; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.9); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-crest-shadowline",
+  "x": -1707,
+  "z": -1926,
+  "time": 0.735,
+  "yaw": 2.62,
+  "pitch": 0.08,
+  "settle": 5,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 2.62; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.9); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-crest-low",
+  "x": -1707,
+  "z": -1926,
+  "time": 0.71,
+  "yaw": 2.62,
+  "pitch": 0.08,
+  "settle": 5,
+  "js": "ctx.settings.set('quality', 'low'); ctx.state.player.yaw = 2.62; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.9); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-perf-low-calm",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.6,
+  "yaw": 2.62,
+  "pitch": 0.12,
+  "settle": 3,
+  "js": "ctx.settings.set('quality', 'low'); ctx.state.player.yaw = 2.62; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.3); setTimeout(()=>console.warn('[perf low calm] '+document.getElementById('sandwake-debug').textContent.split('\\n')[0]),4000); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-perf-low-windy",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.6,
+  "yaw": 2.62,
+  "pitch": 0.12,
+  "settle": 3,
+  "js": "ctx.settings.set('quality', 'low'); ctx.state.player.yaw = 2.62; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.9); setTimeout(()=>console.warn('[perf low windy] '+document.getElementById('sandwake-debug').textContent.split('\\n')[0]),4000); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-perf-low-approach",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.6,
+  "yaw": 1.05,
+  "pitch": 0.12,
+  "settle": 3,
+  "js": "ctx.settings.set('quality', 'low'); ctx.state.player.yaw = 1.05; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.6); ctx.debug.front(1200); setTimeout(()=>console.warn('[perf low approach] '+document.getElementById('sandwake-debug').textContent.split('\\n')[0]),4000); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-perf-low-inside",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.6,
+  "yaw": 2.62,
+  "pitch": 0.12,
+  "settle": 10,
+  "js": "ctx.settings.set('quality', 'low'); ctx.state.player.yaw = 2.62; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.storm(75, 0); { const s = ctx.systems.world.weather.schedule; for (let i = 0; i < 360; i++) s.update(0.05, true); } ctx.debug.gust(0.5); setTimeout(()=>console.warn('[perf low inside] '+document.getElementById('sandwake-debug').textContent.split('\\n')[0]),9000); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-perf-medium-calm",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.6,
+  "yaw": 2.62,
+  "pitch": 0.12,
+  "settle": 3,
+  "js": "ctx.settings.set('quality', 'medium'); ctx.state.player.yaw = 2.62; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.3); setTimeout(()=>console.warn('[perf medium calm] '+document.getElementById('sandwake-debug').textContent.split('\\n')[0]),4000); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-perf-medium-windy",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.6,
+  "yaw": 2.62,
+  "pitch": 0.12,
+  "settle": 3,
+  "js": "ctx.settings.set('quality', 'medium'); ctx.state.player.yaw = 2.62; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.9); setTimeout(()=>console.warn('[perf medium windy] '+document.getElementById('sandwake-debug').textContent.split('\\n')[0]),4000); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-perf-medium-approach",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.6,
+  "yaw": 1.05,
+  "pitch": 0.12,
+  "settle": 3,
+  "js": "ctx.settings.set('quality', 'medium'); ctx.state.player.yaw = 1.05; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.6); ctx.debug.front(1200); setTimeout(()=>console.warn('[perf medium approach] '+document.getElementById('sandwake-debug').textContent.split('\\n')[0]),4000); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-perf-medium-inside",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.6,
+  "yaw": 2.62,
+  "pitch": 0.12,
+  "settle": 10,
+  "js": "ctx.settings.set('quality', 'medium'); ctx.state.player.yaw = 2.62; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.storm(75, 0); { const s = ctx.systems.world.weather.schedule; for (let i = 0; i < 360; i++) s.update(0.05, true); } ctx.debug.gust(0.5); setTimeout(()=>console.warn('[perf medium inside] '+document.getElementById('sandwake-debug').textContent.split('\\n')[0]),9000); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-perf-high-calm",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.6,
+  "yaw": 2.62,
+  "pitch": 0.12,
+  "settle": 3,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 2.62; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.3); setTimeout(()=>console.warn('[perf high calm] '+document.getElementById('sandwake-debug').textContent.split('\\n')[0]),4000); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-perf-high-windy",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.6,
+  "yaw": 2.62,
+  "pitch": 0.12,
+  "settle": 3,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 2.62; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.9); setTimeout(()=>console.warn('[perf high windy] '+document.getElementById('sandwake-debug').textContent.split('\\n')[0]),4000); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-perf-high-approach",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.6,
+  "yaw": 1.05,
+  "pitch": 0.12,
+  "settle": 3,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 1.05; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.wind(0.6); ctx.debug.front(1200); setTimeout(()=>console.warn('[perf high approach] '+document.getElementById('sandwake-debug').textContent.split('\\n')[0]),4000); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ },
+ {
+  "name": "lw-perf-high-inside",
+  "x": -1350,
+  "z": -1350,
+  "time": 0.6,
+  "yaw": 2.62,
+  "pitch": 0.12,
+  "settle": 10,
+  "js": "ctx.settings.set('quality', 'high'); ctx.state.player.yaw = 2.62; ctx.events.emit('game:start', { continued: true }); ctx.debug.calm(); ctx.debug.gust(null); ctx.debug.storm(75, 0); { const s = ctx.systems.world.weather.schedule; for (let i = 0; i < 360; i++) s.update(0.05, true); } ctx.debug.gust(0.5); setTimeout(()=>console.warn('[perf high inside] '+document.getElementById('sandwake-debug').textContent.split('\\n')[0]),9000); setTimeout(() => ctx.debug.ui?.clear?.(), 1500); setTimeout(() => ctx.debug.ui?.clear?.(), 3500);"
+ }
+]

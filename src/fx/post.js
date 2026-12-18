@@ -72,6 +72,7 @@ uniform float uShafts;      // shaft strength (0 = off)
 uniform vec3 uShaftCol;
 uniform float uShimmer;     // heat shimmer strength (0 = off)
 uniform float uSat;
+uniform float uContrast;    // look-terrain T9: noon S-curve amount
 uniform vec3 uShadowTint;
 uniform vec3 uHighTint;
 uniform vec3 uStormTint;
@@ -153,11 +154,14 @@ void main() {
 		hdr *= mix( 1.0, max( ao, 0.6 ), w );
 		if ( uAO > 1.5 ) { gl_FragColor = vec4( vec3( ao ), 1.0 ); return; } // debug view (post.debugAO): raw AO, 1 = open
 	}
-	if ( uShafts > 0.0 ) hdr += texture2D( tShafts, vUv ).rgb * uShaftCol * uShafts;
+	// Shafts are light scattered by the air in front of a surface: full on the sky, growing
+	// with distance on the ground (near sand under a low sun got a pale ruled wedge before).
+	if ( uShafts > 0.0 ) hdr += texture2D( tShafts, vUv ).rgb * uShaftCol * uShafts * ( 1.0 - exp( - swViewDist( vUv ) / 500.0 ) );
 
 	vec3 c = swACES( hdr );
 	c = c * ( 1.0 - 0.004 ) + 0.004;                        // black-level lift (veiling glare)
 	// Grade in display-linear: saturation, gentle split tone, storm wash.
+	c = mix( c, c * c * ( 3.0 - 2.0 * c ), uContrast );
 	float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
 	c = max( mix( vec3( l ), c, uSat ), 0.0 );
 	float sh = 1.0 - smoothstep( 0.0, 0.25, l );
@@ -198,6 +202,7 @@ class TonePass extends Pass {
         uShaftCol: { value: new THREE.Vector3(1, 1, 1) },
         uShimmer: { value: 0 },
         uSat: { value: 1 },
+        uContrast: { value: 0 },
         uShadowTint: { value: new THREE.Vector3(1, 1, 1) },
         uHighTint: { value: new THREE.Vector3(1, 1, 1) },
         uStormTint: { value: new THREE.Vector3(1, 1, 1) },
@@ -344,6 +349,8 @@ export function createPostSystem(ctx) {
     },
     /** Debug: show the AO buffer instead of the frame. */
     debugAO: false,
+    /** Measurement: draw the scene straight to the canvas with no post chain (tools/perf.mjs). */
+    bypass: false,
     /** @param {number} dt @param {number} t */
     update(dt, t) {
       if (!composer || !tonePass) return;
@@ -358,6 +365,7 @@ export function createPostSystem(ctx) {
       u.uExposure.value = exposure;
       u.uTime.value = t % 1000;
       u.uSat.value = grade.sat;
+      u.uContrast.value = grade.contrast || 0;
       u.uShadowTint.value.fromArray(grade.shadowTint);
       u.uHighTint.value.fromArray(grade.highTint);
       u.uStormTint.value.set(0.77, 0.6, 0.4).multiplyScalar(1.25);
@@ -382,6 +390,12 @@ export function createPostSystem(ctx) {
         bloomPass.threshold = 1.5 / Math.max(0.1, exposure);
         bloomPass.strength = grade.bloom;
         bloomPass.radius = 0.6;
+      }
+      if (this.bypass) {
+        // Measurement only (tools/perf.mjs): the bare scene straight to the canvas.
+        renderer.setRenderTarget(null);
+        renderer.render(scene, camera);
+        return;
       }
       composer.render(dt);
     },

@@ -116,9 +116,9 @@ describe('charge and regrowth', () => {
     expect(bloomScale(RECHARGE_TIME)).toBe(1);
   });
 
-  it('picks up within the field radius plus 6 m', () => {
+  it('picks up within the field radius plus the Waker snout radius (9 m)', () => {
     const f = fields[0];
-    expect(inPickupRange(f, f.x + f.r + 5, f.z)).toBe(true);
-    expect(inPickupRange(f, f.x + f.r + 7, f.z)).toBe(false);
+    expect(inPickupRange(f, f.x + f.r + 8, f.z)).toBe(true);
+    expect(inPickupRange(f, f.x + f.r + 10, f.z)).toBe(false);
   });
 });

@@ -46,6 +46,37 @@ export const CASCADE_PRESETS = {
 export const FULL_RATE_CASCADES = 1;
 
 /**
+ * Static-world refresh (scale/perf). With nothing moving in the boxes (no Waker, not riding;
+ * on foot the Caller has his own map), a cascade is only re-rendered when its box has moved
+ * by `move` of its half size, the light has turned by enough to shift a caster's
+ * `casterH`-metre shadow one texel, or `maxAge` frames have passed. Until then the old map
+ * and the matrix it was rendered with stay in use together, so nothing shimmers or slides.
+ */
+export const STATIC_REFRESH = { move: 0.03, casterH: 20, maxAge: 30 };
+
+/**
+ * Hints from moving casters: set `moving` while something that is not the Waker casts into
+ * the sun's cascades (the Caller when his own map is off), so the cascades stay full rate.
+ */
+export const shadowHints = { moving: false };
+
+/** Layer of the Caller's coarse shadow casters (player/riderMesh.js RIDER_CAST_LAYER). */
+export const CASTER_LAYER = 6;
+
+/**
+ * Whether a cascade must re-render this frame (pure, tested).
+ * @param {{ forced: boolean, dynamic: boolean, index: number, frame: number,
+ *   moved: number, turned: number, age: number, halfSize: number, texel: number }} s
+ */
+export function cascadeDue(s) {
+  if (s.forced) return true;
+  if (s.dynamic) return s.index < FULL_RATE_CASCADES || s.frame % 2 === s.index % 2;
+  if (s.age >= STATIC_REFRESH.maxAge) return true;
+  if (s.moved > s.halfSize * STATIC_REFRESH.move) return true;
+  return s.turned * STATIC_REFRESH.casterH > s.texel;
+}
+
+/**
  * Shadow parameters for one cascade (pure, tested).
  * @param {number} halfSize   metres
  * @param {number} mapSize    texels
@@ -205,6 +236,12 @@ export function createCascadedShadows(ctx, sun) {
   let sizes = [];
   let frame = 0;
   let forceAll = true;
+  /** Per cascade: centre, light direction and frame of the last render. */
+  const last = [];
+  /** Cascade renders skipped / done since load (tools/perf.mjs reads these). */
+  const counts = { rendered: 0, skipped: 0 };
+  sun.shadow.camera.layers.enable(CASTER_LAYER);
+  const st = /** @type {any} */ (ctx).state;
 
   const right = new THREE.Vector3();
   const up = new THREE.Vector3();
@@ -267,6 +304,7 @@ export function createCascadedShadows(ctx, sun) {
     get sizes() {
       return sizes;
     },
+    counts,
     /** Force every cascade to re-render next frame (teleports, quality changes). */
     invalidate() {
       forceAll = true;
@@ -294,13 +332,33 @@ export function createCascadedShadows(ctx, sun) {
       fwd.normalize();
       const all = forceAll || dirChanged;
       forceAll = false;
+      // Something big moves through the boxes: the Waker, or the Caller casting while riding.
+      const dynamic = !st || shadowHints.moving || !!st.worm?.present || st.mode === 'riding' || st.mode === 'mounting';
       for (let i = 0; i < lights.length; i++) {
         const l = lights[i];
         const p = params[i];
-        // Near cascades every frame; far ones alternate frames (static world, slow sun).
-        const due = all || i < FULL_RATE_CASCADES || frame % 2 === i % 2;
-        if (!due) continue;
         c.copy(camPos).addScaledVector(fwd, p.forward);
+        const L0 = last[i] || (last[i] = { x: Infinity, z: Infinity, d: new THREE.Vector3(), frame: -1e9 });
+        const due = cascadeDue({
+          forced: all,
+          dynamic,
+          index: i,
+          frame,
+          moved: Math.hypot(c.x - L0.x, c.z - L0.z),
+          turned: L0.d.distanceTo(lightDir),
+          age: frame - L0.frame,
+          halfSize: sizes[i],
+          texel: p.texel,
+        });
+        if (!due) {
+          counts.skipped++;
+          continue;
+        }
+        counts.rendered++;
+        L0.x = c.x;
+        L0.z = c.z;
+        L0.d.copy(lightDir);
+        L0.frame = frame;
         c.y = groundAt(c.x, c.z);
         const a = snapToTexel(c.dot(right), p.texel);
         const b = snapToTexel(c.dot(up), p.texel);

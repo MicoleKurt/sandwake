@@ -19,7 +19,7 @@
  * @module worm/wormSystem
  */
 import * as THREE from 'three';
-import { createWormSim, WORM, speed01, smoothstep } from './wormSim.js';
+import { createWormSim, WORM, AI, BODY, speed01, smoothstep } from './wormSim.js';
 import { createWormMaterial } from './wormMaterial.js';
 import { createWormMesh } from './wormMesh.js';
 import { createWormFx } from './wormFx.js';
@@ -154,7 +154,7 @@ export function createWormSystem(ctx) {
   // clearance is capped at PROP_SENSE (a constant is 1-Lipschitz) and min()'d with rock.
   const PROP_SENSE = 250;
   const PROP_MIN_HEIGHT = 10; // dressing: low pieces (vertebrae, walls, sledges) are ridden over
-  const PROP_BODY = 4; // keep the flank, not just the spine, off the bone
+  const PROP_BODY = BODY.R_TIP + 1; // keep the flank, not just the spine, off the bone
   /** @type {number[]} */
   const propOut = [];
   /** @param {number} x @param {number} z */
@@ -250,7 +250,8 @@ export function createWormSystem(ctx) {
   const NO_CMD = { steer: 0, throttle: 0, surge: false, breach: false, roar: false };
   const frustum = new THREE.Frustum();
   const projView = new THREE.Matrix4();
-  const sphere = new THREE.Sphere(new THREE.Vector3(), 175);
+  // Centred on the head: the whole body (and its tail effects) fits inside LENGTH + 30 m.
+  const sphere = new THREE.Sphere(new THREE.Vector3(), WORM.LENGTH + 30);
   const head = new THREE.Vector3();
 
   let wasSurging = false;
@@ -278,12 +279,14 @@ export function createWormSystem(ctx) {
 
   /**
    * Clearance of the approach line from (ax, az) (spawn) to (bx, bz) (the player).
-   * The line must stay 80 m from rock, except over the last 100 m before the player, where
+   * The line must stay AI.SPAWN_ROCK from rock, except over the last NEAR_RUN m before the player, where
    * `nearNeed` applies (the horn is legal 40 m from rock). Returns the smallest margin
    * (distance minus requirement; negative = blocked, -Infinity = crosses rock).
    * rockDistance is a ring search: a sample d metres from rock vouches for the next
    * d - need metres, so open sand needs one or two queries.
    */
+  /** The final run in to the Caller, where the horn's own rock rule applies instead. */
+  const NEAR_RUN = AI.FAR_TO_PASS;
   function lineMargin(ax, az, bx, bz, nearNeed) {
     const len = Math.hypot(bx - ax, bz - az);
     const n = Math.max(1, Math.ceil(len / 40));
@@ -294,7 +297,7 @@ export function createWormSystem(ctx) {
     let margin = Infinity;
     for (let along = 0; along <= len; ) {
       const k = along / Math.max(len, 1e-6);
-      const need = along > len - 100 ? nearNeed : 80;
+      const need = along > len - NEAR_RUN ? nearNeed : AI.SPAWN_ROCK;
       const d = world.rockDistance(ax + (bx - ax) * k, az + (bz - az) * k);
       margin = Math.min(margin, d - need);
       along += Math.max(25, d - need);
@@ -317,7 +320,7 @@ export function createWormSystem(ctx) {
   function spawnApproach(target, opts = {}) {
     const back = cameraBearing() + Math.PI;
     const playerRock = opts.sandOnly ? 600 : world.rockDistance(target.x, target.z);
-    const nearNeed = Math.max(0, Math.min(80, playerRock - 10));
+    const nearNeed = Math.max(0, Math.min(AI.SPAWN_ROCK, playerRock - 10));
     let bestX = 0;
     let bestZ = 0;
     let bestMargin = -Infinity;
@@ -325,13 +328,13 @@ export function createWormSystem(ctx) {
       // Candidates fan out from directly behind the camera over the full circle.
       const off = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 12);
       const ang = back + off + (rng() - 0.5) * 0.15;
-      const dist = opts.distance ?? 350 + rng() * 250;
+      const dist = opts.distance ?? AI.SPAWN_MIN + rng() * (AI.SPAWN_MAX - AI.SPAWN_MIN);
       const x = target.x + Math.sin(ang) * dist;
       const z = target.z + Math.cos(ang) * dist;
-      // Never spawn on rock or within 60 m of it (30 m for the short debug summon).
+      // Never spawn on rock or within SPAWN_ROCK of it (30 m for the short debug summon).
       if (!isSand(x, z)) continue;
       const here = world.rockDistance(x, z);
-      if (here < (opts.sandOnly ? 30 : 60)) continue;
+      if (here < (opts.sandOnly ? 30 : AI.SPAWN_ROCK)) continue;
       const margin = opts.sandOnly ? here : lineMargin(x, z, target.x, target.z, nearNeed);
       if (margin > bestMargin) {
         bestMargin = margin;
@@ -344,9 +347,9 @@ export function createWormSystem(ctx) {
     // the horn reports it and can be tried again.
     if (bestMargin === -Infinity) return false;
     sim.setTarget(target.x, target.z);
-    sim.spawn(bestX, bestZ, Math.atan2(target.x - bestX, target.z - bestZ), { phase: 'approach', emergence: 0.12, speed: 30 });
+    sim.spawn(bestX, bestZ, Math.atan2(target.x - bestX, target.z - bestZ), { phase: 'approach', emergence: 0.12, speed: AI.V_FAR });
     writeState();
-    const eta = Math.hypot(target.x - bestX, target.z - bestZ) / 30;
+    const eta = Math.hypot(target.x - bestX, target.z - bestZ) / AI.V_FAR;
     events.emit('worm:summoned', { eta });
     return true;
   }
@@ -369,7 +372,7 @@ export function createWormSystem(ctx) {
     const z = center.z + Math.cos(ang) * dist;
     sim.setTarget(center.x, center.z);
     // Tangent heading so the orbit starts smoothly.
-    sim.spawn(x, z, ang + Math.PI / 2, { phase: 'circle', emergence: 0.5, speed: 10, center });
+    sim.spawn(x, z, ang + Math.PI / 2, { phase: 'circle', emergence: 0.5, speed: AI.V_CIRCLE, center });
     writeState();
   }
 
@@ -404,7 +407,7 @@ export function createWormSystem(ctx) {
     surgeU = s.surging ? Math.min(1, surgeU + dt / 0.3) : Math.max(0, surgeU - dt / 0.8);
     rig.uSurge = surgeU;
     roarFlash = Math.max(0, roarFlash - (3 / 0.8) * dt);
-    let glow = 0.35 + 0.45 * smoothstep(6, 28, v) + 1.4 * smoothstep(28, 55, v);
+    let glow = 0.35 + 0.45 * smoothstep(WORM.V_MIN, WORM.V_CRUISE, v) + 1.4 * smoothstep(WORM.V_CRUISE, WORM.V_SURGE, v);
     if (v < 2) glow *= 1 + 0.25 * Math.sin(Math.PI * 2 * 0.25 * t);
     glow += roarFlash;
     if (s.phase === 'stunned') {

@@ -1,0 +1,271 @@
+/* SANDWAKE loading screen and start-up failure messages (src/ui/loading.js).
+   The critical part (dark cover, which panel shows) is inlined in index.html so the very
+   first paint is already this screen; this file adds the look. Only opacity and transform
+   animate. Web-safe font stacks only, no downloaded fonts. */
+
+#boot {
+  --b-ink: #f3ead8;
+  --b-dim: rgba(243, 234, 216, 0.66);
+  --b-line: rgba(243, 234, 216, 0.16);
+  --b-sand: #d9b77e;
+  --b-shade: #0e0a07;
+  --b-serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', 'URW Palladio L', P052, Georgia, serif;
+  --b-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif;
+  --b-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  background: linear-gradient(180deg, #0b0806 0%, #0e0a07 55%, #17100a 100%);
+  font: 400 15px/1.55 var(--b-sans);
+  -webkit-font-smoothing: antialiased;
+  opacity: 1;
+  transition: opacity 0.9s var(--b-ease);
+}
+
+/* A low warm light under the horizon, breathing very slowly. */
+#boot .b-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 55% at 50% 112%, rgba(216, 150, 90, 0.2), rgba(216, 150, 90, 0.06) 45%, rgba(216, 150, 90, 0) 70%),
+    radial-gradient(60% 30% at 50% 100%, rgba(243, 214, 160, 0.08), rgba(243, 214, 160, 0) 70%);
+  animation: b-breathe 7s ease-in-out infinite alternate;
+}
+
+@keyframes b-breathe {
+  from {
+    opacity: 0.7;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+#boot .b-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(36em, 100%);
+  box-sizing: border-box;
+  text-align: center;
+}
+
+#boot .b-word {
+  margin: 0 0 clamp(28px, 6vh, 56px);
+  /* letter-spacing adds space after the last letter too: pad the left to stay centred */
+  padding-left: 0.34em;
+  font: 400 clamp(38px, 7.2vw, 92px) / 1 var(--b-serif);
+  letter-spacing: 0.34em;
+  color: var(--b-ink);
+  background: linear-gradient(180deg, #fbf3e2 0%, #f3ead8 55%, #d9b77e 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  white-space: nowrap;
+}
+
+/* ---- Progress ---------------------------------------------------------------------- */
+
+#boot .b-load {
+  display: grid;
+  grid-template-rows: 44px auto;
+  justify-items: center;
+  width: min(320px, 72vw);
+}
+
+#boot .b-track {
+  grid-area: 1 / 1;
+  align-self: center;
+  position: relative;
+  width: 100%;
+  height: 2px;
+  overflow: hidden;
+  background: var(--b-line);
+}
+
+#boot .b-fill {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(217, 183, 126, 0.75), var(--b-ink));
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  /* Runs on the compositor, so the bar still glides while the page builds the world. */
+  transition: transform 0.45s var(--b-ease);
+}
+
+/* A faint sheen travelling along the filled part, so a long single stage still reads as alive. */
+#boot .b-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 250, 235, 0.55), rgba(255, 255, 255, 0));
+  transform: translateX(-100%);
+  animation: b-sheen 2.6s var(--b-ease) infinite;
+}
+
+@keyframes b-sheen {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+#boot .b-stage {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  height: 1.3em;
+  margin: 4px 0 0;
+  font: 500 11px/1.3 var(--b-sans);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--b-dim);
+  white-space: nowrap;
+}
+
+#boot .b-pct {
+  font-variant-numeric: tabular-nums;
+}
+
+#boot button {
+  min-width: 10em;
+  padding: 9px 22px;
+  border: 1px solid rgba(243, 234, 216, 0.42);
+  border-radius: 2px;
+  background: rgba(14, 10, 7, 0.4);
+  font: 500 12px/1.3 var(--b-sans);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--b-ink);
+  cursor: pointer;
+  transition: border-color 0.2s, background-color 0.2s;
+}
+
+#boot button:hover,
+#boot button:focus-visible {
+  border-color: var(--b-ink);
+  background: rgba(243, 234, 216, 0.08);
+}
+
+#boot button:focus-visible {
+  outline: 2px solid var(--b-ink);
+  outline-offset: 3px;
+}
+
+#boot .b-go {
+  grid-area: 1 / 1;
+  align-self: center;
+}
+
+#boot .b-go[hidden] {
+  display: none;
+}
+
+#boot[data-state='ready'] .b-track,
+#boot[data-state='ready'] .b-stage {
+  visibility: hidden;
+}
+
+/* ---- Phones and small touch screens ------------------------------------------------ */
+
+#boot .b-touch {
+  max-width: 26em;
+  margin: 32px 0 0;
+  font: 400 14px/1.55 var(--b-sans);
+  color: var(--b-dim);
+}
+
+/* Touch-only devices (the same test as touchOnly() in loading.js); a narrow desktop window
+   is still a desktop. */
+@media (hover: none) and (pointer: coarse) and (not (any-pointer: fine)) {
+  #boot .b-touch {
+    display: block;
+  }
+}
+
+html[data-boot] #boot .b-touch {
+  display: none;
+}
+
+/* ---- Failure messages -------------------------------------------------------------- */
+
+#boot .b-err {
+  width: 100%;
+  text-align: left;
+  color: var(--b-ink);
+}
+
+#boot .b-err h2 {
+  margin: 0 0 10px;
+  font: 400 clamp(22px, 3vw, 28px) / 1.2 var(--b-serif);
+  letter-spacing: 0.01em;
+}
+
+#boot .b-err p,
+#boot .b-err li {
+  color: rgba(243, 234, 216, 0.86);
+}
+
+#boot .b-err ul {
+  margin: 12px 0 0;
+  padding-left: 1.2em;
+}
+
+#boot .b-err li + li {
+  margin-top: 6px;
+}
+
+#boot .b-err code {
+  font: 13px/1.4 ui-monospace, Consolas, 'Courier New', monospace;
+  color: var(--b-sand);
+}
+
+#boot .b-err details {
+  margin-top: 16px;
+  color: var(--b-dim);
+}
+
+#boot .b-err summary {
+  cursor: pointer;
+  font: 500 11px/1.3 var(--b-sans);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+#boot .b-detail {
+  max-height: 10em;
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border-left: 1px solid var(--b-line);
+  font: 12px/1.45 ui-monospace, Consolas, 'Courier New', monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--b-dim);
+}
+
+#boot .b-acts {
+  margin: 22px 0 0;
+}
+
+/* When an error shows, the wordmark steps back. */
+html[data-boot] #boot .b-word {
+  margin-bottom: 28px;
+  font-size: clamp(26px, 4vw, 44px);
+}
+
+/* ---- Hand-over to the title screen ------------------------------------------------- */
+
+#boot[data-state='done'] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #boot .b-glow,
+  #boot .b-fill::after {
+    animation: none;
+  }
+  #boot {
+    transition-duration: 0.3s;
+  }
+}

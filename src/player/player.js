@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import { WATER_LEVEL } from '../world/heightfield.js';
 import { createRiderMesh } from './riderMesh.js';
+import { WORM } from '../worm/wormSim.js';
 
 const WALK = 5;
 const SPRINT = 9;
@@ -84,7 +85,7 @@ export function createPlayerSystem(ctx) {
     }
   }
 
-  /** Push the player out of the Waker body (nearest of the 91 spine nodes, spec 8.3). */
+  /** Push the player out of the Waker body (nearest of the WORM.NODE spine nodes, spec 8.3). */
   function pushOutOfWorm() {
     const w = ctx.state.worm;
     const spine = ctx.systems.worm?.spine;
@@ -92,7 +93,8 @@ export function createPlayerSystem(ctx) {
     const pos = p.position;
     const dx0 = pos.x - w.position.x;
     const dz0 = pos.z - w.position.z;
-    if (dx0 * dx0 + dz0 * dz0 > 200 * 200) return;
+    const reach = WORM.LENGTH + 2 * WORM.R_TRUNK;
+    if (dx0 * dx0 + dz0 * dz0 > reach * reach) return;
     const n = spine.length / 12;
     let best = -1;
     let bestD = Infinity;

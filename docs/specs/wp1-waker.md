@@ -43,14 +43,24 @@ Side silhouette, front to back:
 | Tail | 85–156.5 | Taper to 1.2 m, sails end at 121 |
 | Finial | 156.5–160 | Bone spade with three short trailing prongs |
 
-Radius profile (exported `bodyRadius(s)` from `wormSim.js`, used by sim, mesh and fx):
+**Scale (owner direction, docs/specs/waker-scale.md, 18 Dec 2026):** the animal is now 420 m
+long and 38 m across. The zone table above is the old 160 m layout; head parts are placed by
+`SCALE.HEAD_K` (30 / 11) about the snout, tail parts by `SCALE.TAIL_K` (3.5 / 1.2) about the
+tail tip, and positions along the body by `SCALE.LEN_K` (420 / 160) until the look track
+re-authors them at full size. The saddle is at s = 76 m on the trunk, behind a 2 m bone boss;
+no spines within 9 m of it.
+
+Radius profile (exported `bodyRadius(s)` from `wormSim.js`, used by sim, mesh and fx; the
+GLSL twin is generated from the same `BODY` numbers by `bodyRadiusGLSL()`):
 
 ```js
+export const BODY = { R_TIP: 3.2 * HEAD_K /* 8.73 */, R_HEAD: 5.6 * HEAD_K /* 15.27 */,
+  HEAD_S: 30, NECK_S: 70, TAPER_S: 225, TAPER_EXP: 1.6 };
 export function bodyRadius(s) {
-  if (s < 11) return 3.2 + 2.4 * smooth(s / 11);            // under the head
-  if (s < 30) return 5.6 + 0.4 * smooth((s - 11) / 19);
-  if (s < 85) return 6.0;
-  return 1.2 + 4.8 * (1 - Math.pow(Math.min(1, (s - 85) / 75), 1.6));
+  if (s < 30) return 8.73 + 6.55 * smooth(s / 30);           // the head swell
+  if (s < 70) return 15.27 + 3.73 * smooth((s - 30) / 40);   // neck into the trunk
+  if (s < 225) return 19;                                    // trunk, 38 m across
+  return 3.5 + 15.5 * (1 - Math.pow(Math.min(1, (s - 225) / 195), 1.6));
 }                                                            // smooth(x) = x*x*(3-2x)
 ```
 
@@ -248,18 +258,33 @@ Membranes: alpha-tested tatter holes from `tHideB.a`, plus fake transmission `em
 Pure, deterministic, allocation-free in `step`. No `Math.random`; take a seeded rng.
 
 ```js
-export const WORM = { LENGTH: 160, NODE: 91, DS: 160 / 90, SADDLE_S: 29, PATH_STEP: 0.5,
-  PATH_CAP: 1024, V_MIN: 6, V_CRUISE: 28, V_SURGE: 55, MIN_RADIUS: 32 };
+export const WORM = { LENGTH: 420, NODE: 211, DS: 2, SADDLE_S: 76, PATH_STEP: 0.5,
+  PATH_CAP: 2048 /* 1024 m */, V_MIN: 8, V_CRUISE: 32, V_SURGE: 62, MIN_RADIUS: 95,
+  HEAD_LEN: 30, R_TRUNK: 19, R_TAIL: 3.5 };
+export const SCALE = { HEAD_K: 30 / 11, TAIL_K: 3.5 / 1.2, LEN_K: 420 / 160, RAD_K: 19 / 6,
+  TURN_K: 95 / 32 };   // old 160 m authoring -> this scale
+export const AI = { PASS_OFFSET: 45, PASS_NEAR: 75, ARRIVE: 100, FAR_TO_PASS: 237.5,
+  V_FAR: 32, V_PASS: 16, V_CIRCLE: 12, V_WAIT: 1, V_LEAVE: 24, ORBIT_R: 150, ORBIT_MIN: 105,
+  ORBIT_ROCK: 59, CIRCLE_TIME: 90, SADDLE_WAIT: 140, SPAWN_MIN: 900, SPAWN_MAX: 1400,
+  SPAWN_ROCK: 140, COLLIDE: 10.53 };
+export const MOUNT_RANGE = 70, DISMOUNT_OUT = 1.06 * bodyRadius(76) + 6;   // 26.1 m
+export const BREACH_H = 95, BREACH_T = 7.27 /* s */, BREACH_MIN_V = 22.9, REAR_H = 110,
+  REAR_BASE = 188.6;
+// Derived inside the sim: terrain smoothing 28.5 m (1.5 R_TRUNK), peristalsis wavelength
+// 105 m, slither 2.85 m amplitude / 184 m wavelength, breach lift fade s 79..249, rock
+// sensing x TURN_K (feelers 119..445 m, avoid 44..134 m, speed cap 30..178 m, cache "far"
+// beyond 208 m), contact (collide 10.5 m from the head centre, step block 4.2 m, contact
+// pivot 0.25 rad/s against rock).
 export function createWormSim(env, rng)   // env: { heightAt(x,z), rockDistance(x,z) }
 // sim.state  { present, phase, sub, x, y, z, heading, yawRate, speed, vigor, emergence,
 //              surging, jaw, breachT, stunT, saddle:[x,y,z], saddleUp:[..], saddleFwd:[..] }
-// sim.spine  Float32Array(91*4*3)  world space, row-major, same layout as tSpine
+// sim.spine  Float32Array(WORM.NODE*4*3)  world space, row-major, same layout as tSpine
 // sim.step(dt, cmd)   cmd: { steer:-1..1, throttle:-1..1, surge:bool, breach:bool, roar:bool }
 // sim.spawn(x, z, heading), sim.setPhase(phase, params), sim.addVigor(n), sim.remove()
 // sim.drainEvents(fn)   fn(type, payload) for each queued event
 ```
 
-`saddle` is at `s = 29` (head assembly is 11 m, the saddle ridge is 18 m behind it).
+`saddle` is at `s = WORM.SADDLE_S = 76` (the head is 30 m, the neck grows into the trunk by 70 m).
 
 ### 4.1 Step order
 

@@ -60,9 +60,17 @@ from the side it is a smooth tube with fine ring notches and nothing sticking ou
   toward the tip (down to about 1.5 m). No snout, no beak, no crest.
 - Mouth closed: four thick muscular lips meeting in a cross-shaped seam at the very tip, puckered,
   with radial wrinkles running back into the first rings.
-- Mouth open: the four lips peel back and outward to an opening about 46 m across, showing a dark
-  ribbed gullet. The inner face of each lip carries rows of short blunt grinding studs (0.5 to
-  1.5 m, dull bone colour). Deep in the throat four ridged grinding pads meet.
+- Mouth open (revised: the owner asked for an open head with many teeth): the four lips peel
+  back and outward into four broad lobes, to an opening about 46 m across, and the mouth is
+  FULL OF TEETH. Teeth line the inner face of every lobe and run on down the throat in spiral
+  rows, 600 to 900 in all at High (fewer on Low, by instancing and distance): thick, curved,
+  opaque teeth, 2.5 to 4 m long at the lip rim grading to 0.5 m deep in the throat, ivory to
+  amber-brown with darker worn tips and sand-stained bases, set in dark gum ridges, the rows a
+  little irregular, a few broken or missing. Behind them the gullet is ribbed and falls away to
+  black, with a faint teal glow far down. The teeth fold flat as the lips close.
+- When it opens: on arrival when called (it rears and opens wide), on a breach, in the finale,
+  and now and then at rest. At cruise the mouth is closed or barely parted.
+- It must read as a huge mouth full of teeth from 30 m and from 300 m.
 - Senses: a ring of shallow dimples behind the lips, the colour of the hide. No eyes.
 
 ### Tail
@@ -81,13 +89,15 @@ from the side it is a smooth tube with fine ring notches and nothing sticking ou
 
 The creature is our own design. It must not copy the worms of any film, book or game:
 
-- no circular maw ringed with long needle or crystal teeth;
+- many teeth are wanted, but not the film design: no flat ring of long, thin, needle-like or
+  translucent crystal teeth hanging like a curtain around a round hole. Ours are thick, curved,
+  opaque teeth in spiral rows on four lobes;
 - no three-lobed mouth;
 - no beak with tongue-like tentacles;
 - no hooks or prying tools used on its rings to ride or steer it.
 
-Ours is recognisable by the four-lipped mouth with blunt grinding studs, the bark-like ringed
-hide, and the teal groove glow.
+Ours is recognisable by the four-lobed mouth lined with spiral rows of thick curved teeth, the
+bark-like ringed hide, and the teal groove glow.
 
 ## 4. Acceptance captures
 
@@ -95,7 +105,9 @@ The eight captures of `waker-scale.md` section 3, plus:
 
 1. Side silhouette at dusk, whole front half: a smooth ringed tube, nothing projecting.
 2. Head closed from 60 m, three-quarter: blunt dome, cross seam, no snout.
-3. Head open from 30 m: four lips, studs, dark gullet; reads as a mouth, not a flower or a beak.
+3. Head open from 30 m: four lobes, hundreds of teeth in spiral rows, dark gullet; reads at once
+   as a mouth full of teeth, not a flower or a beak.
+3b. The same open mouth from 300 m as the worm rears on arrival: teeth still read.
 4. Hide from the saddle at 2 m: cracked leathery skin with sand in the grooves, no tiling.
 5. Flank passing 45 m from the Caller, golden hour: rings 3 to 4.5 m read against the person.
 6. Night, surging: groove glow visible, body still dark.

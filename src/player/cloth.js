@@ -17,6 +17,8 @@
  * @module player/cloth
  */
 import * as THREE from 'three';
+import { createDrape, applyDrape, edgeThickness } from './body/drape.js';
+import { createLocalWind } from './body/wind.js';
 
 /** Fixed substep, seconds. */
 export const CLOTH_STEP = 1 / 120;
@@ -773,6 +775,14 @@ function createPieceMesh(c, o) {
     const rowWeight = new Float32Array(upRows);
     for (let r = 0; r < upRows; r++) rowWeight[r] = F.rowWeight(r / (upRows - 1));
     folds = { count: F.count, maxA: F.maxA, restSeg, gather, phase, colWeight, rowWeight, k: new Float32Array(rows * (cols - 1)), width: new Float32Array(rows) };
+    // Body realism (body/drape.js): the cloak's tubular fold field, its valley amount per
+    // vertex for the shader (aFold) and a doubled hem and edges.
+    if (F.drape) {
+      folds.drape = createDrape({ upCols, upRows, rows, cols, vPin: F.drape.vPin });
+      folds.aFold = new THREE.BufferAttribute(new Float32Array(nv), 1).setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute('aFold', folds.aFold);
+      folds.thickAt = edgeThickness(upCols, upRows);
+    }
   }
   return { mesh, geo, rowsT, colsT, upCols, upRows, index: surfIndex, thick, ns, folds };
 }
@@ -808,16 +818,25 @@ function writePiece(c, piece, toLocal) {
     }
   }
   computeNormals(out, nrm, piece.index, ns * 3);
-  if (piece.folds) {
+  if (piece.folds?.drape) {
+    const F = piece.folds;
+    applyDrape(F.drape, c, F.restSeg, upCols, upRows, out, nrm);
+    computeNormals(out, nrm, piece.index, ns * 3);
+    const af = F.aFold.array;
+    af.set(F.drape.fold, 0);
+    if (af.length > ns) af.set(F.drape.fold, ns);
+    F.aFold.needsUpdate = true;
+  } else if (piece.folds) {
     addFolds(c, piece, out, nrm);
     computeNormals(out, nrm, piece.index, ns * 3);
   }
   if (thick > 0) {
     // Inner layer: offset against the outer normal, facing the other way.
     const off = ns * 3;
+    const tk = piece.folds?.thickAt;
     for (let i = 0; i < off; i++) {
       nrm[off + i] = -nrm[i];
-      out[off + i] = out[i] - nrm[i] * thick;
+      out[off + i] = out[i] - nrm[i] * (tk ? tk[(i / 3) | 0] : thick);
     }
   }
   piece.geo.attributes.position.needsUpdate = true;
@@ -1130,7 +1149,9 @@ export function createClothRig(ctx, rider, budget) {
     const mesh = createPieceMesh(cloth, {
       upCols: (cols - 1) * upF + 1,
       upRows: (rows - 1) * 3 + 1,
-      dirt: (v) => 0.9 * sm(0.45, 1.0, vFree(v)),
+      // The free fraction itself: the cloak shader lays a ragged dust tide line from it
+      // (body/shading.js), not an airbrushed ramp.
+      dirt: (v) => vFree(v),
       lenM: len,
       widthM: width,
       material: rider.materials.cloak,
@@ -1150,6 +1171,7 @@ export function createClothRig(ctx, rider, budget) {
         maxA: 0.013,
         gather: (v) => (v <= vPin ? 1 : K.gatherTop + (K.gatherHem - K.gatherTop) * vFree(v)),
         rowWeight: (v) => sm(vPin, vPin + 0.1, v),
+        drape: { vPin },
       },
     });
     mesh.mesh.name = 'caller-cloth';
@@ -1259,6 +1281,8 @@ export function createClothRig(ctx, rider, budget) {
   };
   const inv = new THREE.Matrix4();
   let gustT = 0;
+  /** Local wind on foot (gusts, squalls, wobble): body/wind.js; the posture reads its squall. */
+  const localWind = createLocalWind();
   const timing = !!ctx.debug;
   /** Milliseconds in the last update (debug only): solver, mesh writing, colliders and anchors. */
   const stats = { step: 0, write: 0, setup: 0 };
@@ -1333,6 +1357,7 @@ export function createClothRig(ctx, rider, budget) {
   return {
     pieces,
     stats,
+    localWind,
     /**
      * @param {number} dt
      * @param {boolean} [resync] the rider was not simulated for a while: put the cloth back
@@ -1354,6 +1379,13 @@ export function createClothRig(ctx, rider, budget) {
       wind[0] = (w.wind?.dir?.x ?? 1) * strength * gust + extra.x;
       wind[1] = extra.y;
       wind[2] = (w.wind?.dir?.y ?? 0) * strength * gust + extra.z;
+      localWind.update(dt, ws, w.storm ?? 0, w.wind?.dir?.x ?? 1, w.wind?.dir?.y ?? 0);
+      if (onFoot) {
+        // On foot: gusts, squalls, a wandering direction and a vertical part (body/wind.js).
+        wind[0] = localWind.x + extra.x;
+        wind[1] = localWind.y + extra.y;
+        wind[2] = localWind.z + extra.z;
+      }
       rider.fillColliders(spheres, capsules);
       env.ground = rider.groundPlane(ground) ? ground : null;
       // Body axis and facing; the turn this frame is swept by the pins (spin), and only a

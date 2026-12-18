@@ -23,6 +23,7 @@
 import * as THREE from 'three';
 import { heightAt } from './heightfield.js';
 import { getTerrainTextures } from './textures.js';
+import { sampleLook } from './terrainLook/propLook.js';
 import { createSandMaterial } from './sandMaterial.js';
 import { buildTileData, buildTileIndices, tileVertexCount, detailSize, tileTransfer } from './terrain.worker.js';
 import { createTerrainShadow } from './terrainShadow.js';
@@ -175,6 +176,7 @@ export function createTerrainSystem(ctx) {
     g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3));
     g.setAttribute('aSurf', new THREE.BufferAttribute(new Uint8Array(vertexCount * 4), 4, true));
     g.setAttribute('aMisc', new THREE.BufferAttribute(new Uint8Array(vertexCount * 4), 4, true));
+    g.setAttribute('aLook', new THREE.BufferAttribute(new Uint8Array(vertexCount * 4), 4, true));
     g.boundingSphere = new THREE.Sphere();
     g.boundingBox = new THREE.Box3();
     // Per-tile detail texture (true heightfield slopes at twice the vertex density) and a
@@ -206,10 +208,11 @@ export function createTerrainSystem(ctx) {
       ['normal', buffers.nor],
       ['aSurf', buffers.surf],
       ['aMisc', buffers.misc],
+      ['aLook', buffers.look],
     ];
-    const old = { pos: null, nor: null, surf: null, misc: null, detail: null, index: null };
-    const oldKeys = ['pos', 'nor', 'surf', 'misc'];
-    for (let i = 0; i < 4; i++) {
+    const old = { pos: null, nor: null, surf: null, misc: null, look: null, detail: null, index: null };
+    const oldKeys = ['pos', 'nor', 'surf', 'misc', 'look'];
+    for (let i = 0; i < 5; i++) {
       const a = g.getAttribute(attrs[i][0]);
       old[oldKeys[i]] = a.array;
       a.array = attrs[i][1];
@@ -463,6 +466,8 @@ export function createTerrainSystem(ctx) {
   return {
     /** Shared terrain material wrapper (uniforms: uWakePoints, uWind, textures). */
     material: sand,
+    /** look-terrain interface I2: `look.createSandPropMaterial({ red, dark, salt, x, z })`, `look.sampleLook(x, z, out)`. */
+    look: { createSandPropMaterial: (o) => sand.createSandPropMaterial(o), sampleLook },
     /** Far terrain self-shadow: { uniforms, glsl, state, install, sampleAt } (terrainShadow.js). */
     farShadow,
     textures,

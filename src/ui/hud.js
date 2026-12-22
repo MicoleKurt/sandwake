@@ -7,6 +7,7 @@
  * @module ui/hud
  */
 import { FIRST_CAMP } from '../world/heightfield.js';
+import { touchToast } from '../touch/prompts.js';
 
 // ---------------------------------------------------------------------------------------
 // Pure helpers
@@ -548,8 +549,8 @@ export function createHudSystem(ctx) {
       if (p && p.id) prompts.clear(p.id);
     }),
     events.on('ui:toast', (p) => {
-      const t = p?.text;
-      if (!t) return;
+      if (!p?.text) return;
+      const t = input?.mode === 'touch' ? touchToast(p.text) : p.text;
       // Drop a repeat only while the same line is still queued or on screen: the same
       // message later (a second failed horn, say) must show again.
       const last = toastQueue.length ? toastQueue[toastQueue.length - 1] : toastShowing ? lastToastText : null;

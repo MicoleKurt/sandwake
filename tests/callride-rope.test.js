@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createRope, layRope, stepRope, maxStretch, ropeLength, lineSlack, ROPE_CLEAR } from '../src/rideRig/rope.js';
-import { rideFraming } from '../src/rideRig/rideFraming.js';
+import { phoneCloser, rideFraming } from '../src/rideRig/rideFraming.js';
 
 const env = (o = {}) => ({ ax: 0, ay: -9.81, az: 0, wx: 0, wy: 0, wz: 0, drag: 0.012, flutter: 0.15, time: 0, sweeps: 4, damping: 0.985, floor: () => -100, kick: 0, ...o });
 
@@ -90,5 +90,14 @@ describe('reins: slack and framing', () => {
     expect(o.w).toBe(0);
     rideFraming(0.42, 0, 1, o);
     expect(o.w).toBe(0);
+  });
+});
+
+describe('ride camera on a short touch screen', () => {
+  it('comes closer on phones and keeps the normal distance on tablets', () => {
+    for (const h of [360, 390, 412]) expect(phoneCloser(h)).toBeCloseTo(0.6, 5);
+    for (const h of [768, 820, 1024]) expect(phoneCloser(h)).toBe(1);
+    expect(phoneCloser(560)).toBeGreaterThan(0.6);
+    expect(phoneCloser(560)).toBeLessThan(1);
   });
 });

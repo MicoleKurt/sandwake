@@ -137,7 +137,7 @@ try {
       localStorage.setItem('sandwake.settings', JSON.stringify({ ...o, quality: q }));
     }, PRESET);
   }
-  await page.goto(`http://127.0.0.1:${port}/?debug=1&quality=${PRESET}`, { waitUntil: 'load', timeout: 600000 });
+  await page.goto(`http://127.0.0.1:${port}/?debug=1&quality=${PRESET}${option('query', '') && `&${option('query', '')}`}`, { waitUntil: 'load', timeout: 600000 });
   await page.waitForFunction(() => !!window.__sandwake, null, { timeout: 600000 });
   await page.addStyleTag({ content: '#sandwake-debug{display:none!important}' });
   // Nothing in src reads `?quality=`, and Auto drops to Low on slow headless frames: set the

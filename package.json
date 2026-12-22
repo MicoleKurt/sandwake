@@ -11,6 +11,7 @@
     "test": "vitest run",
     "shots": "node tools/shots.mjs",
     "playtest": "node tools/playtest.mjs",
+    "mobile": "node tools/mobile.mjs",
     "check-release": "node tools/check-release.mjs",
     "perf": "node tools/perf.mjs"
   },

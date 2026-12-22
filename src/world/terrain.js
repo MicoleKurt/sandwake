@@ -22,6 +22,7 @@
  */
 import * as THREE from 'three';
 import { heightAt } from './heightfield.js';
+import { device } from '../core/device.js'; // device: fewer workers on phones
 import { getTerrainTextures } from './textures.js';
 import { sampleLook } from './terrainLook/propLook.js';
 import { createSandMaterial } from './sandMaterial.js';
@@ -115,7 +116,7 @@ export function createTerrainSystem(ctx) {
   /** When each worker last answered, or was given work while idle (ms). @type {number[]} */
   const workerSeen = [];
   let liveWorkers = 0;
-  const workerCount = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 1));
+  const workerCount = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 1, device.workers('terrain')));
   try {
     for (let i = 0; i < workerCount; i++) {
       const w = new Worker(new URL('./terrain.worker.js', import.meta.url), { type: 'module' });

@@ -10,6 +10,7 @@
  */
 import * as THREE from 'three';
 import { frameTiming } from './quality.js';
+import { device } from './device.js'; // device: phone and tablet pixel budget
 
 /**
  * @typedef {Object} Engine
@@ -39,6 +40,7 @@ export function createGpuTimer(gl) {
     begin() {
       if (active) return;
       active = free.pop() || gl.createQuery();
+      if (!active) return; // a lost context hands out no queries
       gl.beginQuery(ext.TIME_ELAPSED_EXT, active);
     },
     end() {
@@ -82,7 +84,7 @@ export function createEngine(container, { events, quality, settings }) {
     antialias: false,
     powerPreference: 'high-performance',
     stencil: false,
-    reversedDepthBuffer: true,
+    reversedDepthBuffer: !device.force.has('noreversez'), // device: test the fallback
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -108,6 +110,7 @@ export function createEngine(container, { events, quality, settings }) {
   } catch {
     frameTiming.gpuName = '';
   }
+  if (device.mobile) device.probe(renderer); // device: the tier, before Auto picks its preset
   events.emit('render:gpu', frameTiming.gpuName);
 
   // --- Frame timing -------------------------------------------------------------------------
@@ -152,12 +155,23 @@ export function createEngine(container, { events, quality, settings }) {
   let width = 1;
   let height = 1;
   let pixelRatio = 1;
+  /** device: a first full resize has run (phones and tablets only). */
+  let sized = false;
 
   function resize() {
+    const last = { width, height, pixelRatio, far: camera.far };
     width = Math.max(1, container.clientWidth || window.innerWidth);
     height = Math.max(1, container.clientHeight || window.innerHeight);
     const scale = quality.renderScale * (settings.get('renderScale') || 1);
     pixelRatio = Math.min((window.devicePixelRatio || 1) * scale, quality.maxPixelRatio * Math.max(1, scale));
+    if (device.mobile) {
+      // device: a pixel budget for the size as it is now; the scale comes after the cap (mobile.md 6.2)
+      pixelRatio = device.pixelRatioFor(width, height, scale);
+      quality.maxPixelRatio = device.pixelRatioFor(width, height, 1);
+      // A turn sends several resize events: rebuild the targets only for a real change.
+      if (sized && width === last.width && height === last.height && pixelRatio === last.pixelRatio && last.far === quality.viewDistance * 1.15) return;
+      sized = true;
+    }
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
@@ -168,6 +182,8 @@ export function createEngine(container, { events, quality, settings }) {
 
   const onWindowResize = () => resize();
   window.addEventListener('resize', onWindowResize);
+  // device: the late sizes of a turned phone (core/device.js) arrive here, not as a resize event.
+  const offTurn = device.mobile ? device.onChange(resize) : () => {};
   const offQuality = events.on('quality:change', resize);
   // Auto changes the render scale alone (no preset rebuild) through this event.
   const offQScale = events.on('quality:scale', resize);
@@ -181,6 +197,7 @@ export function createEngine(container, { events, quality, settings }) {
     size: () => ({ width, height, pixelRatio }),
     dispose() {
       window.removeEventListener('resize', onWindowResize);
+      offTurn();
       offQuality();
       offQScale();
       offScale();

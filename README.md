@@ -9,7 +9,7 @@
 
 [![Play in your browser](docs/play-button.svg)](https://micolekurt.github.io/sandwake/)
 
-Free, nothing to install. Desktop or laptop with a keyboard and mouse.
+Free, nothing to install. Plays on computers, and with touch controls on phones and tablets.
 
 [![Deploy](https://github.com/MicoleKurt/sandwake/actions/workflows/deploy.yml/badge.svg)](https://github.com/MicoleKurt/sandwake/actions/workflows/deploy.yml)
 
@@ -50,13 +50,18 @@ two hooks, take the reins and ride it across the Vael Erg to wake seven beacon s
 | H | Photo mode (hide HUD, free orbit) | same |
 | Esc / P | Pause, settings | same |
 
+**On a phone or tablet**, hold it sideways. Your left thumb moves and steers, dragging on the right
+looks around, and round buttons do the rest: Stomp, Hook, Jump, Surge, Breach, Dismount. Tap the
+small map to open the chart.
+
 Menus work with the keyboard alone: arrow keys or Tab to move, Enter to choose, Esc to go back.
 Progress saves itself in your browser, and **Continue** on the title screen puts you back where
 you left off.
 
 ## What you need
 
-- A desktop or laptop with a keyboard and mouse. **Phones and tablets are not supported yet.**
+- A computer with a keyboard and mouse, or a recent phone or tablet. **Touch play is new**: it was
+  tested on emulated phones and tablets, so please report anything odd on yours.
 - A current Chrome, Edge or Firefox, or Safari 16.4 or later, with hardware acceleration on.
 - Integrated graphics work. **Auto** quality adjusts to your machine; pick **Low** in Settings if it
   still feels slow.

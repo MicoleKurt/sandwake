@@ -262,7 +262,8 @@ export function createArrival(ctx, { onLine, onLift }) {
     if (phase !== 'hold') return;
     phase = 'lift';
     land();
-    ctx.world.time.paused = false;
+    // A phone can pause under the cover (held upright, or hidden): the clock then stays stopped.
+    ctx.world.time.paused = ctx.state.mode === 'paused';
     const s = terrain()?.stats;
     const note = { why, ms: Math.round(performance.now() - startedAt), frames, pending: s?.pending ?? null, waited, retired: retired ?? 0 };
     /** @type {any} */ (globalThis).__sandwakeArrival = note;

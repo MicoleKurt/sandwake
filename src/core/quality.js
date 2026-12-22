@@ -3,6 +3,7 @@
  * mutated in place when the preset changes; `quality:change` is emitted afterwards.
  * @module core/quality
  */
+import { device, tuneForDevice } from './device.js'; // device: mobile quality profile
 
 /**
  * @typedef {Object} QualityValues
@@ -235,7 +236,16 @@ export const AUTO = {
   hitchMs: 250,
   /** Intervals within this factor of the display's own refresh are "pinned at vsync". */
   vsyncSlack: 1.1,
+  /** Pinned with no timer, probe a rung up only when the refresh is at least this quick, ms. */
+  probeMs: Infinity,
 };
+
+/**
+ * What differs on a phone or tablet (docs/specs/mobile.md 6.4): 30 frames a second is a good
+ * steady pace there, up-steps are slower because the GPU timer is usually missing, and a phone
+ * held at 30 by its battery saver is not a sign of headroom.
+ */
+export const AUTO_MOBILE = Object.freeze({ targetLowMs: 33.4, targetMs: 33.4, upHold: 10, probeMs: 20 });
 
 /**
  * Guess the starting rung from the GPU name: integrated and software GPUs start on Low.
@@ -359,7 +369,7 @@ export function createAutoTuner(opts = {}) {
       // the true cost is unknown: probe (the backoff above stops a failed probe repeating).
       const known = costs.length || !pinned;
       const predicted = cost * ladder[rung + 1].cost;
-      const room = known ? predicted < target(rung + 1) * cfg.upBand : true;
+      const room = known ? predicted < target(rung + 1) * cfg.upBand : vsyncMs <= cfg.probeMs;
       headroomFor = room ? headroomFor + dt : 0;
       if (headroomFor >= cfg.upHold) return move(rung + 1, 'up');
       return null;
@@ -399,9 +409,12 @@ export function rungLabel(r) {
  * loaded with; a preset it would rather have is kept for the next load. See `sessionLadder`.
  * Events: `quality:change` (preset rebuilt), `quality:scale` (render scale only), and a
  * `ui:toast` when Auto changes something during play.
- * @param {{ settings: import('./settings.js').Settings, events: import('./events.js').EventBus }} deps
+ * On a phone or tablet the start comes from the device tier, the targets from `AUTO_MOBILE`, and
+ * Auto never wishes for a preset above `profile.autoCeiling`.
+ * @param {{ settings: import('./settings.js').Settings, events: import('./events.js').EventBus,
+ *   profile?: typeof device }} deps `profile` is replaced in tests only
  */
-export function createQuality({ settings, events }) {
+export function createQuality({ settings, events, profile = device }) {
   /** @type {QualityValues & { autoInfo?: any }} */
   const values = /** @type {any} */ ({ preset: 'medium', name: 'medium', auto: false });
   /** @type {ReturnType<typeof createAutoTuner> | null} */
@@ -413,6 +426,7 @@ export function createQuality({ settings, events }) {
   function apply(name, auto, scale) {
     Object.assign(values, QUALITY_PRESETS[name], { preset: name, name, auto });
     if (scale !== undefined) values.renderScale = scale;
+    tuneForDevice(values, profile); // device: phone and tablet values (docs/specs/mobile.md 6.3)
     events.emit('quality:change', values);
   }
 
@@ -430,19 +444,23 @@ export function createQuality({ settings, events }) {
   let guessPending = false;
   let ladder = AUTO_LADDER;
   let ends = { below: true, above: true };
+  /** A wish for another preset is stored for the next load. */
+  let wished = false;
   /** Put the tuner on the session ladder of `rung`'s preset, at its scale. */
   function tuneAt(rung) {
+    if (profile.mobile && rung.preset === profile.autoCeiling) ends = { ...ends, above: false };
     ladder = sessionLadder(rung.preset, ends);
     let start = 0;
     ladder.forEach((r, i) => {
       if (r.preset === rung.preset && (ladder[start].preset !== rung.preset || Math.abs(r.scale - rung.scale) < Math.abs(ladder[start].scale - rung.scale))) start = i;
     });
-    tuner = createAutoTuner({ start, ladder });
+    tuner = createAutoTuner({ start, ladder, cfg: profile.mobile ? AUTO_MOBILE : undefined });
     values.autoInfo = tuner.info;
   }
   /** Load-time choice: the only place Auto may pick a preset. */
   function startAt(r) {
     ends = { below: true, above: true };
+    wished = false;
     tuneAt(AUTO_LADDER[r]);
     applyRung(AUTO_LADDER[r], false);
   }
@@ -452,11 +470,12 @@ export function createQuality({ settings, events }) {
     if (rung.preset === values.preset) {
       applyRung(rung, true);
       // A wish for another preset outlives the scale steps that follow it.
-      if (ends.below && ends.above) saveAutoMemory(memoryRung(rung), frameTiming.gpuName);
+      if (!wished) saveAutoMemory(memoryRung(rung), frameTiming.gpuName);
       return;
     }
     const down = d.why === 'down';
     saveAutoMemory(memoryRung(rung), frameTiming.gpuName);
+    wished = true;
     ends = down ? { below: false, above: false } : { ...ends, above: false };
     if (down && playing) events.emit('ui:toast', { text: `${rungLabel({ preset: rung.preset, scale: 1 })} graphics from the next start` });
     tuneAt({ preset: values.preset, scale: values.renderScale });
@@ -466,6 +485,10 @@ export function createQuality({ settings, events }) {
     const gpu = frameTiming.gpuName;
     const known = mem && Number.isInteger(mem.rung) && mem.rung >= 0 && mem.rung < AUTO_LADDER.length && (!gpu || mem.gpu === gpu);
     guessPending = !known && !gpu;
+    if (profile.mobile) {
+      const top = AUTO_LADDER.findLastIndex((r) => r.preset === profile.autoCeiling);
+      return startAt(Math.min(known ? mem.rung : profile.autoStartRung, top));
+    }
     const start = known ? mem.rung : autoStartRung(gpu);
     startAt(start);
   }
@@ -507,6 +530,13 @@ export function createQuality({ settings, events }) {
     // core/engine.js names the GPU right after this controller is created and before any
     // system is built: a first guess made without it is replaced at no rebuild cost.
     events.on('render:gpu', (name) => {
+      if (profile.mobile) {
+        // The engine has probed the device by now: choose again with the real tier, whose
+        // clamps also apply to a preset the player picked. Nothing is built yet.
+        if (tuner) startAuto();
+        else apply(values.preset, false);
+        return;
+      }
       if (!tuner || !guessPending) return;
       guessPending = false;
       const mem = loadAutoMemory();

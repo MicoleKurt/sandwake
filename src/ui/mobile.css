@@ -1,0 +1,660 @@
+/* Mobile and touch: responsive overrides of existing interface elements only
+   (docs/specs/mobile.md sections 4 and 5). Keep this the LAST stylesheet import in main.js.
+
+   Every rule is prefixed :root[data-mobile][data-device][data-orient] followed by the
+   element's existing selector, with [data-touch] where the rule is about touch mode rather
+   than screen size. Three attributes on the prefix outrank the base rules and the interface
+   track's :root[data-polish][data-compact] rules whatever the bundle order. On a PC neither
+   data-mobile nor data-touch is ever set, so nothing below applies there.
+   Styles of the elements the touch track creates are in src/touch/touch.css. */
+
+@import '../touch/touch.css';
+
+/* Safe-area insets (the notch, the home indicator). Everything positions with these four,
+   never with env() directly; ?safe=t,r,b,l overrides them inline for captures. */
+:root {
+  --sa-t: env(safe-area-inset-top, 0px);
+  --sa-r: env(safe-area-inset-right, 0px);
+  --sa-b: env(safe-area-inset-bottom, 0px);
+  --sa-l: env(safe-area-inset-left, 0px);
+}
+
+/* ---------------------------------------------------------------- Browser gestures (4.2) */
+
+:root[data-mobile],
+:root[data-touch] {
+  touch-action: manipulation; /* no double-tap zoom; menus keep taps and vertical panning */
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+:root[data-mobile],
+:root[data-mobile] body,
+:root[data-touch],
+:root[data-touch] body {
+  overscroll-behavior: none; /* no rubber band, no pull to refresh */
+}
+
+:root[data-mobile] #app,
+:root[data-mobile] #ui,
+:root[data-touch] #app,
+:root[data-touch] #ui {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+:root[data-mobile] #ui input:not([type='range']):not([type='checkbox']):not([type='radio']),
+:root[data-mobile] #ui textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* ---------------------------------------------------------------- Touch wording (2.8) */
+
+/* No single word left alone on a second line. */
+:root[data-mobile] #ui :is(#hud-toast, #hud-prompt .ptext) {
+  text-wrap: balance;
+}
+
+/* Key caps never show in touch mode (the hold ring stays). */
+:root[data-touch] #ui #hud-prompt kbd {
+  display: none;
+}
+
+:root[data-touch] #ui #hud-prompt {
+  gap: 0;
+}
+
+:root[data-touch] #ui #hud-prompt .keys {
+  width: 0;
+  height: 26px;
+}
+
+:root[data-touch] #ui #hud-prompt .keys:has(.hold.on) {
+  width: 26px;
+  margin-right: 14px;
+}
+
+:root[data-touch] #ui #hud-photo-hint,
+:root[data-touch] #ui .sw-map__hint,
+:root[data-touch] #ui .sw-map__close,
+:root[data-touch] #ui #pause .lock-note,
+:root[data-touch] #ui .legend,
+:root[data-mobile] #ui .legend,
+:root[data-touch][data-touch] #ui #title .title-legend,
+:root[data-touch][data-touch] #ui #pause .pause-legend,
+:root[data-mobile][data-mobile] #ui #title .title-legend,
+:root[data-mobile][data-mobile] #ui #pause .pause-legend {
+  display: none;
+}
+
+/* The chart takes fingers in touch mode (src/touch/mapGestures.js). */
+:root[data-touch] #ui .sw-map {
+  pointer-events: auto;
+  touch-action: none;
+}
+
+/* A touch screen on a desktop layout: the tally moves under the Pause and Photo buttons. */
+:root[data-touch]:not([data-mobile]) #ui #hud-objective {
+  top: 68px;
+}
+
+/* ---------------------------------------------------------------- Loading (5.1) */
+
+:root[data-mobile][data-device][data-orient] #boot {
+  touch-action: pan-y;
+}
+
+:root[data-mobile][data-device][data-orient] #boot .b-col {
+  padding: max(24px, var(--sa-t)) max(24px, var(--sa-r)) max(24px, var(--sa-b)) max(24px, var(--sa-l));
+}
+
+/* ---------------------------------------------------------------- Title (5.2) */
+
+/* Every menu row is a full tap target, on tablets too. */
+:root[data-mobile][data-device][data-orient] #ui :is(#title nav, #pause .side nav) > button {
+  min-width: 150px;
+  min-height: 44px;
+  line-height: 44px;
+}
+
+/* Phones: the polish layer's quiet left column (src/ui/polish/title.css), measured from the
+   safe box and packed so the wordmark and four 44 px rows fit 375 px of height. */
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #title:not([hidden]) {
+  padding: calc(var(--sa-t) + max(12px, 4vh)) var(--sa-r) var(--sa-b) calc(var(--sa-l) + 24px);
+}
+
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #title .brand.brand {
+  width: min(40vw, 300px);
+}
+
+:root[data-mobile][data-device='phone'][data-orient] #ui #title .tagline.tagline {
+  margin: 8px 0 0;
+  font-size: 12px;
+  letter-spacing: 0.3em;
+  white-space: nowrap;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #title nav {
+  margin: 12px 0 0 -20px;
+}
+
+:root[data-mobile][data-device='phone'][data-orient] #ui #title nav > button {
+  min-height: 44px;
+  min-width: 160px;
+  padding-left: 20px;
+  font-size: 15px;
+  line-height: 44px;
+}
+
+/* Tracks the text, not the wider tap area. */
+:root[data-mobile][data-device='phone'][data-orient] #ui #title nav > button::after {
+  left: 20px;
+  right: auto;
+  width: 44px;
+  bottom: 8px;
+}
+
+:root[data-mobile][data-device='phone'][data-orient] #ui #title nav .status {
+  font-size: 12px;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #title .foot-note {
+  display: none;
+}
+
+:root[data-mobile][data-device='phone'][data-orient] #ui #title nav .confirm {
+  align-items: flex-start;
+  text-align: left;
+  max-width: min(360px, 78vw);
+}
+
+:root[data-mobile][data-device][data-orient] #ui .confirm button,
+:root[data-mobile][data-device][data-orient] #ui #title nav .confirm button,
+:root[data-mobile][data-device][data-orient] #ui #pause .confirm button {
+  min-height: 44px;
+}
+
+/* Phone, portrait: the same column with more air; the title is fully usable, play is landscape. */
+:root[data-mobile][data-device='phone'][data-orient='portrait'] #ui #title:not([hidden]) {
+  padding: calc(var(--sa-t) + 12vh) calc(var(--sa-r) + 24px) var(--sa-b) calc(var(--sa-l) + 32px);
+}
+
+:root[data-mobile][data-device='phone'][data-orient='portrait'] #ui #title::before {
+  background: linear-gradient(180deg, rgb(14 10 7 / 0.62) 0, rgb(14 10 7 / 0.5) 62vh, rgb(14 10 7 / 0.16) 82vh, rgb(14 10 7 / 0.4) 100%);
+}
+
+:root[data-mobile][data-device='phone'][data-orient='portrait'] #ui #title .brand.brand:has(> .sw-brand-logo) {
+  width: min(76vw, 400px);
+}
+
+:root[data-mobile][data-device='phone'][data-orient='portrait'] #ui #title nav {
+  margin: 7vh 0 0 -20px;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='portrait'] #ui #title nav > button {
+  min-height: 52px;
+  line-height: 52px;
+  font-size: 17px;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='portrait'] #ui #title .foot-note {
+  left: calc(var(--sa-l) + 32px);
+  right: 24px;
+  bottom: calc(var(--sa-b) + 16px);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+}
+
+/* "Turn your phone sideways to play." under the menu (element from src/touch/platform.js). */
+:root[data-mobile][data-device='phone'][data-orient='portrait'] #ui #title .touch-turn-note {
+  position: relative;
+  inset: auto;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-start;
+  margin: 28px 0 0;
+  font-size: 14px;
+}
+
+:root[data-mobile][data-device='phone'][data-orient] #ui #title .touch-lost-note {
+  position: relative;
+  inset: auto;
+  order: 1;
+  z-index: 1;
+  max-width: min(340px, 80vw);
+  margin: 10px 0 0;
+  text-align: left;
+}
+
+:root[data-mobile][data-device='phone'][data-orient] #ui #title nav {
+  order: 2;
+}
+
+:root[data-mobile][data-device='phone'][data-orient] #ui #title .touch-turn-note {
+  order: 3;
+}
+
+/* ---------------------------------------------------------------- HUD in play (5.3) */
+
+/* Phone, landscape: every position measured from the safe box. */
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #hud-compass {
+  top: calc(var(--sa-t) + 12px);
+}
+
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #hud-objective {
+  top: calc(var(--sa-t) + 64px);
+  left: calc(var(--sa-l) + 14px);
+  gap: 6px;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #hud-minimap {
+  top: calc(var(--sa-t) + 10px);
+  right: calc(var(--sa-r) + 10px);
+  width: 96px;
+  height: 96px;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #hud-toast {
+  top: calc(var(--sa-t) + 74px);
+  width: max-content;
+  max-width: calc(100vw - 2 * (max(var(--sa-l), var(--sa-r)) + 126px));
+  box-sizing: border-box;
+  padding: 10px 28px;
+  font-size: 13px;
+  white-space: normal;
+  text-align: center;
+  text-overflow: clip;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #hud-toast::before {
+  left: 10px;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #hud-toast::after {
+  right: 10px;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #hud-card .card-title::before,
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #hud-card .card-title::after {
+  width: 48px;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #hud-card .card-title {
+  gap: 16px;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #hud-gauge {
+  bottom: calc(var(--sa-b) + 6px);
+  /* Centred by the polish layer's auto margins; its width already follows the HUD scale. */
+  transform: scale(0.8);
+  transform-origin: 50% 100%;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #hud-stamina {
+  bottom: calc(var(--sa-b) + 58px);
+  width: 36px;
+  height: 36px;
+}
+
+/* The prompt lives in the free band between the stick's sprint ring and the left-most button. */
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #hud-prompt {
+  bottom: calc(var(--sa-b) + 14px);
+  width: max-content;
+  max-width: calc(100vw - var(--sa-l) - var(--sa-r) - 367px);
+  box-sizing: border-box;
+  padding: 8px 24px;
+  white-space: normal;
+  text-align: center;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui[data-mode='riding'] #hud-prompt {
+  bottom: calc(var(--sa-b) + 98px);
+}
+
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #hud-prompt .ptext {
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #hud-prompt.nokey .ptext {
+  font-size: 12px;
+  letter-spacing: 0.05em;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #hud-credit {
+  left: calc(var(--sa-l) + 14px);
+  bottom: calc(var(--sa-b) + 150px);
+  max-width: 40vw;
+  font-size: 12px;
+}
+
+/* Tablet: the desktop HUD plus the safe-area terms; the tally sits under the Pause and
+   Photo buttons and the minimap (also the Map control) in the corner of the safe box. */
+:root[data-mobile][data-device='tablet'][data-orient] #ui #hud-compass {
+  top: calc(var(--sa-t) + var(--m));
+}
+
+:root[data-mobile][data-device='tablet'][data-orient] #ui #hud-objective {
+  top: calc(var(--sa-t) + 68px);
+  left: calc(var(--sa-l) + 14px);
+}
+
+:root[data-mobile][data-device='tablet'][data-orient] #ui #hud-minimap {
+  top: calc(var(--sa-t) + 10px);
+  right: calc(var(--sa-r) + 10px);
+  width: 148px;
+  height: 148px;
+}
+
+:root[data-mobile][data-device='tablet'][data-orient] #ui #hud-toast {
+  top: calc(var(--sa-t) + var(--m) + 58px);
+  width: max-content;
+  max-width: calc(100vw - 2 * (max(var(--sa-l), var(--sa-r)) + 178px));
+  box-sizing: border-box;
+  padding: 22px 64px;
+  white-space: normal;
+  text-align: center;
+  text-overflow: clip;
+}
+
+:root[data-mobile][data-device='tablet'][data-orient] #ui #hud-toast::before {
+  left: 40px;
+}
+
+:root[data-mobile][data-device='tablet'][data-orient] #ui #hud-toast::after {
+  right: 40px;
+}
+
+:root[data-mobile][data-device='tablet'][data-orient] #ui #hud-gauge {
+  bottom: calc(var(--sa-b) + var(--m) + 8px);
+}
+
+:root[data-mobile][data-device='tablet'][data-orient] #ui #hud-stamina {
+  bottom: calc(var(--sa-b) + var(--m) + 28px);
+}
+
+:root[data-mobile][data-device='tablet'][data-orient] #ui #hud-prompt {
+  bottom: calc(var(--sa-b) + var(--m) + 148px);
+}
+
+:root[data-mobile][data-device='tablet'][data-orient] #ui #hud-credit {
+  left: calc(var(--sa-l) + var(--m));
+  bottom: calc(var(--sa-b) + 190px);
+}
+
+/* The tally's word label is dropped where the top row is tight. */
+@media (max-width: 739px) {
+  :root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #hud-objective .label {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- Pause (5.4) */
+
+/* No blur behind the menu on phones and tablets (a blur over a live canvas costs frame time). */
+:root[data-mobile][data-device][data-orient] #ui #pause {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(14, 10, 7, 0.86);
+}
+
+:root[data-mobile][data-device='tablet'][data-orient] #ui #pause {
+  padding: max(11vh, var(--sa-t)) max(6vw, var(--sa-r)) max(6vh, var(--sa-b)) max(6vw, var(--sa-l));
+}
+
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #pause {
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 20px;
+  padding: max(12px, var(--sa-t)) max(16px, var(--sa-r)) max(12px, var(--sa-b)) max(16px, var(--sa-l));
+}
+
+:root[data-mobile][data-device='phone'][data-orient] #ui #pause h2 {
+  margin-bottom: 8px;
+  font-size: 28px;
+}
+
+/* The menu hangs into a gutter for its cursor: keep that gutter inside the safe box. */
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #pause .side {
+  padding-left: 18px;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='landscape'] #ui #pause .side nav {
+  margin-left: -18px;
+}
+
+:root[data-mobile][data-device='phone'][data-orient] #ui #pause .side nav > button {
+  min-width: 150px;
+  min-height: 44px;
+  padding-left: 18px;
+  line-height: 44px;
+  font-size: 15px;
+}
+
+:root[data-mobile][data-device='phone'][data-orient] #ui #pause .side nav > button[data-act='quit'] {
+  margin-top: 0;
+}
+
+/* The underline and the "Progress is saved" note need room this column does not have. */
+:root[data-mobile][data-device='phone'][data-orient] #ui #pause .side nav > button::after {
+  display: none;
+}
+
+:root[data-mobile][data-device='phone'][data-orient] #ui #pause .pause-context {
+  margin-bottom: 8px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* Phone, portrait: one column; the menu is a wrapping row of 48 px buttons, two per row;
+   the dialog itself scrolls; the rotate banner sits above it. */
+:root[data-mobile][data-device='phone'][data-orient='portrait'] #ui #pause {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 16px;
+  padding: calc(var(--sa-t) + 72px) max(16px, var(--sa-r)) max(20px, var(--sa-b)) max(16px, var(--sa-l));
+  overflow-y: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='portrait'] #ui #pause[data-context='title'] {
+  padding-top: calc(var(--sa-t) + 20px);
+}
+
+:root[data-mobile][data-device='phone'][data-orient='portrait'] #ui #pause .side {
+  justify-self: stretch;
+  text-align: left;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='portrait'] #ui #pause .side nav {
+  margin-left: 0;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  padding-right: 0;
+  border-right: 0;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='portrait'] #ui #pause .side nav > button {
+  min-width: 0;
+  flex: 1 1 calc(50% - 8px);
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  line-height: 46px;
+  font-size: 13px;
+  letter-spacing: 0.18em;
+  text-align: center;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='portrait'] #ui #pause .side nav > button::before {
+  display: none;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='portrait'] #ui #pause .side nav > button[aria-current='true'] {
+  border-color: var(--ink);
+}
+
+/* ---------------------------------------------------------------- Settings and credits (5.5) */
+
+:root[data-mobile][data-device][data-orient] #ui #pause .panel {
+  max-height: calc(100dvh - 24px - var(--sa-t) - var(--sa-b));
+  overflow-y: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Portrait: the whole dialog scrolls, not the panel inside it. */
+:root[data-mobile][data-device='phone'][data-orient='portrait'] #ui #pause .panel {
+  max-height: none;
+  padding-right: 0;
+  overflow: visible;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+:root[data-mobile][data-device][data-orient] #ui .field {
+  min-height: 44px;
+}
+
+:root[data-mobile][data-device='phone'][data-orient] #ui .field {
+  grid-template-columns: 7.5em minmax(0, 1fr) 3.4em;
+  gap: 10px;
+}
+
+:root[data-mobile][data-device='phone'][data-orient] #ui .field.radio {
+  grid-template-columns: 7.5em minmax(0, 1fr);
+}
+
+:root[data-mobile][data-device='phone'][data-orient] #ui .field.radio legend {
+  width: 7.5em;
+}
+
+/* Upright there is no room beside the label: the choices go under it, full width. */
+:root[data-mobile][data-device='phone'][data-orient='portrait'] #ui .field.radio {
+  display: block;
+  margin-bottom: 8px;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='portrait'] #ui .field.radio legend {
+  width: auto;
+  float: none;
+  line-height: 32px;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='portrait'] #ui .seg {
+  width: 100%;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='portrait'] #ui .seg label {
+  flex: 1 1 auto;
+}
+
+:root[data-mobile][data-device='phone'][data-orient='portrait'] #ui .seg span {
+  display: block;
+}
+
+:root[data-mobile][data-device='phone'][data-orient] #ui .field.check {
+  grid-template-columns: 7.5em auto minmax(0, 1fr);
+}
+
+:root[data-mobile][data-device='phone'][data-orient] #ui .field.action {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+:root[data-mobile][data-device='phone'][data-orient] #ui .field.music {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+:root[data-mobile][data-device='phone'][data-orient] #ui .field.music > button:first-child {
+  grid-column: 1;
+}
+
+/* Sliders: a 44 px hit area and a thumb a finger can find; dragging one never scrolls the panel. */
+:root[data-mobile][data-device][data-orient] #ui input[type='range'] {
+  height: 44px;
+  touch-action: pan-x;
+}
+
+:root[data-mobile][data-device][data-orient] #ui input[type='range']::-webkit-slider-thumb {
+  width: 22px;
+  height: 22px;
+  margin-top: -10px;
+}
+
+:root[data-mobile][data-device][data-orient] #ui input[type='range']::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+}
+
+/* Segmented radios: 44 px high; five Quality options share a row or wrap to two. */
+:root[data-mobile][data-device][data-orient] #ui .seg {
+  gap: 0;
+}
+
+/* Settings tabs: 44 px high, spread over the row so all five fit at 358 px. */
+:root[data-mobile][data-device][data-orient] #ui .sw-tab {
+  min-height: 44px;
+}
+
+/* A tapped tab is marked by its underline; the keyboard ring would cut into the heading. */
+:root[data-touch][data-mobile] #ui .sw-tab.sw-tab:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+:root[data-mobile][data-device='phone'][data-orient] #ui .sw-tabs {
+  gap: 4px;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+:root[data-mobile][data-device='phone'][data-orient] #ui .sw-tab {
+  padding: 0 2px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+
+:root[data-mobile][data-device='phone'][data-orient] #ui #pause .panel h3 {
+  margin-bottom: 4px;
+}
+
+:root[data-mobile][data-device][data-orient] #ui .seg span {
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  font-size: 13px;
+  line-height: 44px;
+}
+
+/* Toggles: the drawn switch of polish/menus.css, larger, with a 44 px hit area. */
+:root[data-mobile][data-device][data-orient] #ui input.toggle {
+  position: relative;
+  width: 52px;
+  height: 28px;
+  background-size: 14px 14px, auto;
+}
+
+:root[data-mobile][data-device][data-orient] #ui input.toggle::before {
+  content: '';
+  position: absolute;
+  inset: -9px -6px;
+}
+
+:root[data-mobile][data-device][data-orient] #ui button.ghost.ghost,
+:root[data-mobile][data-device][data-orient] #ui #pause .panel button.ghost {
+  min-height: 44px;
+}
+
+:root[data-mobile][data-device][data-orient] #ui #pause .panel[data-panel='credits'] p {
+  font-size: 14px;
+  line-height: 1.6;
+}

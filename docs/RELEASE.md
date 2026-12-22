@@ -118,7 +118,7 @@ Then open `https://<user>.github.io/sandwake/` in a desktop browser:
 - the browser's developer tools show no console errors and no failed requests (Network
   tab), and every request goes to `<user>.github.io/sandwake/...`;
 - Begin starts the game; Credits (title screen or pause menu) shows the credit line;
-- on a phone the loading screen says the game needs a keyboard and mouse.
+- on a phone, held sideways: Begin shows the touch buttons, and walking, looking and Stomp work.
 
 ## Updating
 

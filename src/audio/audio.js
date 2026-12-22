@@ -251,15 +251,24 @@ export function createAudioSystem(ctx) {
 
   // ---- unlock -----------------------------------------------------------------------------
 
+  /** Resume, quietly: a phone refuses it outside a gesture, and the next touch asks again. */
+  function wake() {
+    try {
+      ac.resume()?.catch?.(() => {});
+    } catch {
+      /* the context is closed */
+    }
+  }
+
   function unlock() {
     if (ready) {
-      if (ac && ac.state !== 'running' && !document.hidden) ac.resume();
+      if (ac && ac.state !== 'running' && !document.hidden) wake();
       return;
     }
     const AC = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
     if (!AC) return;
     ac = new AC({ latencyHint: 'interactive' });
-    ac.resume();
+    wake();
     if (ctx.debug) sourceCounter = countSources(ac);
     const blip = ac.createBufferSource();
     blip.buffer = ac.createBuffer(1, 1, ac.sampleRate);
@@ -287,11 +296,18 @@ export function createAudioSystem(ctx) {
   }
   window.addEventListener('pointerdown', unlock, true);
   window.addEventListener('keydown', unlock, true);
+  // A finger counts as a gesture only when it lifts: sound made on the press can stay silent
+  // until then. A mouse has unlocked on the press already.
+  function unlockTouch(/** @type {any} */ e) {
+    if (e.pointerType !== 'mouse') unlock();
+  }
+  window.addEventListener('pointerup', unlockTouch, true);
+  window.addEventListener('touchend', unlockTouch, true);
 
   function onVisibility() {
     if (!ac) return;
     if (document.hidden) ac.suspend();
-    else ac.resume();
+    else wake();
     userTrack.setHidden(document.hidden);
   }
   document.addEventListener('visibilitychange', onVisibility);
@@ -507,6 +523,8 @@ export function createAudioSystem(ctx) {
     dispose() {
       window.removeEventListener('pointerdown', unlock, true);
       window.removeEventListener('keydown', unlock, true);
+      window.removeEventListener('pointerup', unlockTouch, true);
+      window.removeEventListener('touchend', unlockTouch, true);
       document.removeEventListener('visibilitychange', onVisibility);
       for (const off of offs) off();
       synths.dispose();

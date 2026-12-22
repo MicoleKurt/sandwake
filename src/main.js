@@ -58,6 +58,7 @@ import { tapWorkers } from './core/preload-workers.js';
 import { recordBakes } from './core/preload-bakes.js';
 import { createFrameProbe } from './core/preload-probe.js';
 import { FROZEN } from './core/arrival.js';
+import './ui/mobile.css'; // device: keep this the last stylesheet import
 
 /**
  * @typedef {Object} System

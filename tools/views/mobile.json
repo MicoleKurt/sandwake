@@ -1,0 +1,5 @@
+[
+  {"name": "mobile-controls-foot", "x": 60, "z": -140, "time": 0.31, "yaw": 0.9, "pitch": 0.08, "js": "if (!ctx.debug.touch) throw new Error('open the page with touch=1'); ctx.debug.touch.force(true); ctx.state.mode = 'foot'; ctx.systems.camera.setMode('foot');", "settle": 3},
+  {"name": "mobile-controls-ride", "x": -1350, "z": -1350, "time": 0.7, "yaw": 0.6, "pitch": 0.16, "js": "if (!ctx.debug.touch) throw new Error('open the page with touch=1'); ctx.debug.touch.force(true); ctx.debug.mount();", "settle": 4},
+  {"name": "mobile-map", "x": 60, "z": -140, "time": 0.31, "yaw": 0.9, "pitch": 0.08, "js": "if (!ctx.debug.touch) throw new Error('open the page with touch=1'); ctx.debug.touch.force(true); setTimeout(() => ctx.debug.map.open(), 300);", "settle": 3}
+]

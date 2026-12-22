@@ -315,7 +315,8 @@ export async function startWithLoader(boot) {
   };
 
   /** A lost context, also while boot is still running (the canvas is created inside #app). */
-  function onLost() {
+  function onLost(/** @type {any} */ e) {
+    if (e?.sandwakeWait) return; // a phone waits for its picture first (touch/platform.js)
     info.times.contextLost ??= Math.round(performance.now() - t0);
     fail('lost');
   }

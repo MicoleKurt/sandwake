@@ -31,6 +31,7 @@ import { createMinimap } from './minimap.js';
 import { FIRST_CAMP, REGIONS } from '../world/heightfield.js';
 import { WORM } from '../worm/wormSim.js';
 import { mulberry32 } from '../core/rng.js';
+import { device } from '../core/device.js'; // device: fewer workers on phones
 import {
   CONV,
   SURFACE,
@@ -699,7 +700,7 @@ export function createMapSystem(ctx) {
   const workers = [];
   try {
     if (typeof Worker === 'undefined') throw new Error('no Worker');
-    const count = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 2));
+    const count = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 2, device.workers('map')));
     for (let i = 0; i < count; i++) {
       const w = new Worker(new URL('./map-survey.js', import.meta.url), { type: 'module' });
       const rec = { w, ready: false, busy: 0 };
@@ -2052,7 +2053,13 @@ export function createMapSystem(ctx) {
     ];
     const gap = 26;
     const widths = items.map(([label]) => g.measureText(/** @type {string} */ (label)).width + 18);
-    let x = ox + (M + P / 2) * s - (widths.reduce((a, b) => a + b, 0) + gap * (items.length - 1)) / 2 + 6;
+    const legendW = widths.reduce((a, b) => a + b, 0) + gap * (items.length - 1);
+    // A phone's sheet is narrower than the legend: leave it out rather than run off the paper.
+    if (legendW > P * s) {
+      g.restore();
+      return;
+    }
+    let x = ox + (M + P / 2) * s - legendW / 2 + 6;
     items.forEach(([label, draw], i) => {
       /** @type {(x: number) => void} */ (draw)(x);
       g.fillStyle = INK;
@@ -2466,6 +2473,7 @@ export function createMapSystem(ctx) {
   window.addEventListener('mousemove', onMove);
   window.addEventListener('mouseup', onUp);
   window.addEventListener('resize', onResize);
+  const offTurn = device.mobile ? device.onChange(onResize) : () => {}; // device: a turned phone sizes late
   const offStart = events.on('game:start', (e) => {
     if (!e?.continued) resetFog();
   });
@@ -2747,6 +2755,7 @@ export function createMapSystem(ctx) {
       canvas.removeEventListener('mousedown', onDown);
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      offTurn();
       window.removeEventListener('resize', onResize);
       view.remove();
       if (ctx.debug) delete ctx.debug.map;

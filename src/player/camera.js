@@ -25,7 +25,7 @@ import * as THREE from 'three';
 import { FIRST_CAMP, WATER_LEVEL } from '../world/heightfield.js';
 import { WORM, speed01 } from '../worm/wormSim.js';
 import { MOUNT_TIME } from '../game/ride.js';
-import { rideFraming } from '../rideRig/rideFraming.js'; // v2-callride: rider framing
+import { phoneCloser, rideFraming } from '../rideRig/rideFraming.js'; // v2-callride: rider framing
 
 const SENSITIVITY = 0.0022;
 const FOOT_ARM = 5.4;
@@ -299,6 +299,11 @@ export function createCameraSystem(ctx) {
     // Close chase framing by default; the wheel blends to the wide framing.
     const z = Math.max(0, ride.zoom * 2 - 1); // v2-callride: zoom 0 is the rider framing, 0.5 the old chase
     const RF = rideFraming(s01, ride.zoom, ride.breachExtra / BREACH_ARM, rfOut, sf?.y ?? 0); // v2-callride
+    if (/** @type {any} */ (ctx).input?.mode === 'touch') {
+      const closer = phoneCloser(canvas?.clientHeight || 900);
+      RF.dist *= closer;
+      RF.lat *= closer;
+    }
     const baseEl = (((24 + (21 - 24) * s01) * (1 - z) + (22 + (18 - 22) * s01) * z) * (1 - RF.w) + RF.el * RF.w) * DEG; // v2-callride
     ride.orbitPitch = Math.max(-5 * DEG - baseEl, Math.min(55 * DEG - baseEl, ride.orbitPitch));
     const el = baseEl + ride.orbitPitch;

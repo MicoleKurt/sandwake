@@ -14,6 +14,7 @@ import { START_TIME } from '../world/sky.js';
 import { FIRST_CAMP } from '../world/heightfield.js';
 import { installPolish } from './polish/index.js';
 import { createArrival, WAIT_LINE } from '../core/arrival.js';
+import { device } from '../core/device.js';
 
 /** Settings keys used by the menus, mapped onto the names in `core/settings.js`. */
 export const KEYS = Object.freeze({
@@ -33,7 +34,7 @@ export const KEYS = Object.freeze({
 /**
  * @typedef {{ key: string, label: string, type: 'radio'|'range'|'check',
  *   options?: Array<[any, string]>, min?: number, max?: number, step?: number,
- *   fmt?: (v: number) => string, spoken?: (v: number) => string }} Field
+ *   touchLabel?: string, fmt?: (v: number) => string, spoken?: (v: number) => string }} Field
  */
 
 const pct = (v) => `${Math.round(v * 100)}`;
@@ -78,7 +79,7 @@ export const SETTINGS_LAYOUT = [
   {
     title: 'Controls',
     fields: [
-      { key: KEYS.mouseSens, label: 'Mouse sensitivity', type: 'range', min: 0.2, max: 3, step: 0.05, fmt: (v) => `${v.toFixed(2)}×`, spoken: (v) => `${v.toFixed(2)} times` },
+      { key: KEYS.mouseSens, label: 'Mouse sensitivity', touchLabel: 'Look sensitivity', type: 'range', min: 0.2, max: 3, step: 0.05, fmt: (v) => `${v.toFixed(2)}×`, spoken: (v) => `${v.toFixed(2)} times` },
       { key: KEYS.invertY, label: 'Invert Y', type: 'check' },
     ],
   },
@@ -604,7 +605,7 @@ export function createMenuSystem(ctx) {
     row.className = `field ${f.type}`;
     const lab = document.createElement('label');
     lab.htmlFor = id;
-    lab.textContent = f.label;
+    lab.textContent = f.touchLabel && (ctx.input?.mode === 'touch' || device.mobile) ? f.touchLabel : f.label;
     const inp = document.createElement('input');
     inp.id = id;
     if (f.type === 'check') {

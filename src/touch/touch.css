@@ -1,0 +1,495 @@
+/* Touch controls (docs/specs/mobile.md 2 and 4): styles for the elements the device/touch
+   track creates, and nothing else: #touch (stick, buttons), #touch-map (chart chrome),
+   #touch-rotate (portrait banner) and the two notes it appends to #title.
+   Same language as the HUD and the wordmark: thin gold rings, sand-coloured glyphs, one
+   accent (teal) for what the game asks for, ember for strain, no panels.
+   Only transform and opacity animate. Loaded through src/ui/mobile.css. */
+
+:root {
+  --tc-gold: 228, 188, 112; /* the wordmark's sun */
+  --tc-sand: #f7ead0;
+  --tc-shade: 20, 13, 8;
+}
+
+/* The play surface: fingers never scroll, zoom or select it. */
+:root[data-mobile] #app canvas,
+:root[data-touch] #app canvas {
+  touch-action: none;
+}
+
+#touch {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  color: var(--tc-sand);
+  font: 600 10px/1 var(--sans, system-ui, sans-serif);
+  contain: layout style;
+  transition: opacity 0.25s linear;
+}
+
+#touch[hidden] {
+  display: none;
+}
+
+#touch > * {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  will-change: transform;
+}
+
+#touch > [hidden] {
+  display: none;
+}
+
+/* Photo mode: only the close chip stays; the stick and the look drag keep working unseen. */
+#touch.is-photo > *:not(.tc-photoclose) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* ---- The move stick ---- */
+
+.tc-stick {
+  border-radius: 50%;
+  border: 1px solid rgba(var(--tc-gold), 0.75);
+  background: radial-gradient(closest-side, rgba(var(--tc-shade), 0.08), rgba(var(--tc-shade), 0.34));
+  box-shadow: 0 0 0 1px rgba(var(--tc-shade), 0.3), inset 0 0 0 1px rgba(var(--tc-shade), 0.22);
+  opacity: 0.55;
+  transition: opacity 0.15s linear;
+}
+
+.tc-stick.is-active {
+  opacity: 0.9;
+}
+
+.tc-knob {
+  border-radius: 50%;
+  border: 1px solid rgba(var(--tc-gold), 0.9);
+  background: radial-gradient(circle at 50% 34%, rgba(247, 234, 208, 0.4), rgba(var(--tc-gold), 0.14) 72%);
+  box-shadow: 0 2px 6px rgba(var(--tc-shade), 0.5), 0 0 0 1px rgba(var(--tc-shade), 0.3);
+  opacity: 0.55;
+  transition: opacity 0.15s linear;
+}
+
+.tc-knob.is-active {
+  opacity: 1;
+}
+
+/* Sprint: the knob turns ember, so the player sees why stamina is draining. */
+.tc-knob.is-sprint {
+  border-color: var(--ember, #d8744a);
+  background: radial-gradient(circle at 50% 38%, rgba(216, 116, 74, 0.75), rgba(216, 116, 74, 0.35) 70%);
+}
+
+.tc-arc {
+  border-radius: 50%;
+  border: 1px dashed rgba(var(--tc-gold), 0.6);
+  opacity: 0;
+  transition: opacity 0.15s linear;
+}
+
+.tc-arc.is-on {
+  opacity: 0.55;
+}
+
+.tc-arc.is-sprint {
+  border-color: var(--ember, #d8744a);
+  opacity: 0.9;
+}
+
+/* ---- Buttons ---- */
+
+.tc-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-radius: 50%;
+  border: 1px solid rgba(var(--tc-gold), 0.85);
+  /* Dark glass with a second, fainter gold hairline just inside the rim. */
+  background: radial-gradient(
+    closest-side,
+    rgba(var(--tc-shade), 0.4) 0,
+    rgba(var(--tc-shade), 0.56) calc(100% - 5px),
+    rgba(var(--tc-gold), 0.34) calc(100% - 4.5px),
+    rgba(var(--tc-gold), 0.34) calc(100% - 3.75px),
+    rgba(var(--tc-shade), 0.56) calc(100% - 3.25px)
+  );
+  box-shadow: 0 0 0 1px rgba(var(--tc-shade), 0.35), 0 3px 10px rgba(var(--tc-shade), 0.4);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+  opacity: 0.94;
+  transition: opacity 0.12s linear;
+}
+
+/* The hit area: the drawn circle plus a margin, never under 48 px. */
+.tc-btn::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--hit, 6px));
+  border-radius: 50%;
+}
+
+.tc-btn > .tc-icon,
+.tc-btn > .tc-label {
+  position: relative;
+  pointer-events: none;
+}
+
+.tc-icon {
+  display: block;
+  width: 46%;
+  height: 46%;
+  flex: none;
+  overflow: visible;
+  filter: drop-shadow(0 1px 1px rgba(14, 10, 7, 0.7));
+}
+
+.tc-small .tc-icon {
+  width: 54%;
+  height: 54%;
+}
+
+.tc-stroke {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tc-fill {
+  fill: currentColor;
+  stroke: none;
+}
+
+.tc-label {
+  font: 600 10px/1 var(--sans, system-ui, sans-serif);
+  letter-spacing: 0.08em;
+  margin-right: -0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-shadow: 0 0 1px rgba(14, 10, 7, 0.9), 0 1px 2px rgba(14, 10, 7, 0.75);
+}
+
+/* Once the tutorial is done: glyph only (Use keeps its word, it changes with the prompt). */
+#touch.no-labels .tc-btn:not(.tc-use) .tc-label {
+  display: none;
+}
+
+#touch.no-labels .tc-btn:not(.tc-use) .tc-icon {
+  width: 52%;
+  height: 52%;
+}
+
+.tc-view .tc-icon {
+  width: 40%;
+  height: 40%;
+}
+
+.tc-view .tc-label,
+.tc-roar .tc-label {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  margin-right: -0.08em;
+}
+
+/* "Dismount" is the longest word: it has to stay inside the ring. */
+.tc-use .tc-label {
+  font-size: 9px;
+  letter-spacing: 0;
+  margin-right: 0;
+}
+
+.tc-btn.is-down {
+  transform-origin: 50% 50%;
+  opacity: 1;
+  border-color: rgb(var(--tc-gold));
+  background: radial-gradient(closest-side, rgba(var(--tc-gold), 0.38), rgba(var(--tc-shade), 0.5));
+}
+
+/* The press scale lives on the children, so the positioning transform is left alone. */
+.tc-btn.is-down > .tc-icon,
+.tc-btn.is-down > .tc-label {
+  transform: scale(0.94);
+}
+
+.tc-btn.is-dim {
+  opacity: 0.5;
+}
+
+/* Hold ring (Stomp, Wake). */
+.tc-ring {
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  overflow: visible;
+  opacity: 0;
+  transition: opacity 0.12s linear;
+}
+
+.tc-btn.is-filling .tc-ring {
+  opacity: 1;
+}
+
+.tc-ring circle {
+  fill: none;
+  stroke: var(--teal, #58d6c4);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+/* The control the prompt is about: a slow pulse of a teal ring. */
+.tc-btn.is-hint::after,
+.tc-stick.is-hint::after,
+.tc-maparea.is-hint::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 1.5px solid var(--teal, #58d6c4);
+  opacity: 0;
+  animation: tc-hint 1.2s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+@keyframes tc-hint {
+  from {
+    opacity: 0.15;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 0.95;
+    transform: scale(1.03);
+  }
+}
+
+.tc-maparea {
+  border-radius: 50%;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.tc-photoclose {
+  opacity: 0.9;
+  transition: opacity 0.6s linear;
+}
+
+.tc-photoclose.is-quiet {
+  opacity: 0.35;
+}
+
+/* First look: a finger mark sliding across the look zone. */
+.tc-swipe {
+  width: 140px;
+  height: 28px;
+  pointer-events: none;
+}
+
+.tc-swipe::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 13.5px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(var(--tc-gold), 0.75) 20%, rgba(var(--tc-gold), 0.75) 80%, transparent);
+  box-shadow: 0 0 2px rgba(14, 10, 7, 0.8);
+}
+
+.tc-swipe i {
+  position: absolute;
+  left: 0;
+  top: 2px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid rgb(var(--tc-gold));
+  background: rgba(247, 234, 208, 0.26);
+  box-shadow: 0 1px 4px rgba(14, 10, 7, 0.6);
+  animation: tc-swipe 1.8s ease-in-out infinite alternate;
+}
+
+@keyframes tc-swipe {
+  from {
+    transform: translateX(0);
+    opacity: 0.4;
+  }
+  to {
+    transform: translateX(116px);
+    opacity: 1;
+  }
+}
+
+/* ---- Chart chrome ---- */
+
+#touch-map {
+  position: fixed;
+  inset: 0;
+  z-index: 41; /* above the chart (.sw-map is 40 inside #ui) */
+  pointer-events: none;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  color: #f4ead2;
+}
+
+#touch-map[hidden] {
+  display: none;
+}
+
+.tm-btn {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid rgba(var(--tc-gold), 0.85);
+  background: rgba(var(--tc-shade), 0.72);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.tm-btn .tc-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.tm-btn.is-down {
+  background: rgba(234, 220, 188, 0.28);
+}
+
+.tm-close {
+  top: calc(var(--sa-t, 0px) + 12px);
+  right: calc(var(--sa-r, 0px) + 12px);
+}
+
+.tm-centre {
+  bottom: calc(var(--sa-b, 0px) + 12px);
+  right: calc(var(--sa-r, 0px) + 12px);
+}
+
+.tm-hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--sa-b, 0px) + 14px);
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 3px;
+  background: rgba(20, 13, 8, 0.6);
+  font: italic 13px/1.2 var(--serif, Georgia, serif);
+  color: #eadcbc;
+  white-space: nowrap;
+  transition: opacity 0.6s ease-out;
+}
+
+.tm-hint.is-quiet {
+  opacity: 0;
+}
+
+/* ---- Portrait: the rotate banner, and the notes on the title ---- */
+
+#touch-rotate {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--sa-t, 0px);
+  z-index: 45; /* above the pause menu and the chart */
+  min-height: 56px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px max(16px, var(--sa-r, 0px)) 8px max(16px, var(--sa-l, 0px));
+  background: rgba(14, 10, 7, 0.88);
+  border-bottom: 1px solid rgba(var(--tc-gold), 0.6);
+  color: var(--ink, #f3ead8);
+  font: 500 13px/1.35 var(--sans, system-ui, sans-serif);
+  letter-spacing: 0.03em;
+  pointer-events: none;
+}
+
+#touch-rotate[hidden] {
+  display: none;
+}
+
+#touch-rotate .tc-icon {
+  width: 24px;
+  height: 24px;
+  color: var(--teal, #58d6c4);
+}
+
+#touch-rotate.is-pulse {
+  animation: tc-rotate 0.6s ease-out 1;
+}
+
+@keyframes tc-rotate {
+  0% {
+    opacity: 0.35;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.touch-turn-note,
+.touch-lost-note {
+  position: absolute;
+  z-index: 1;
+  margin: 0;
+  color: var(--ink, #f3ead8);
+  font: 500 13px/1.4 var(--sans, system-ui, sans-serif);
+  letter-spacing: 0.03em;
+  text-shadow: var(--shadow, 0 1px 3px rgba(14, 10, 7, 0.75));
+}
+
+/* Shown only on a phone held upright (src/ui/mobile.css places it under the menu). */
+.touch-turn-note {
+  display: none;
+  align-items: center;
+  gap: 10px;
+}
+
+.touch-turn-note .tc-icon {
+  width: 22px;
+  height: 22px;
+  color: var(--teal, #58d6c4);
+}
+
+.touch-lost-note {
+  left: calc(var(--sa-l, 0px) + 24px);
+  right: calc(var(--sa-r, 0px) + 24px);
+  top: calc(44% - 54px);
+  max-width: 34em;
+  color: var(--teal, #58d6c4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tc-btn.is-hint::after,
+  .tc-stick.is-hint::after,
+  .tc-maparea.is-hint::after {
+    animation: none;
+    opacity: 0.8;
+  }
+
+  .tc-swipe i {
+    animation: none;
+    transform: translateX(58px);
+  }
+}

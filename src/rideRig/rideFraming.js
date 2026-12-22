@@ -15,6 +15,15 @@ function smoothstep(a, b, x) {
 const CRUISE01 = 0.42;
 
 /**
+ * How much closer the rider framing sits on a short touch screen: at the normal distance the
+ * Caller is about 25 px tall on a phone. 1 from 660 CSS px up (tablets), 0.6 on phones.
+ * @param {number} cssH view height, CSS px
+ */
+export function phoneCloser(cssH) {
+  return Math.min(1, Math.max(0.6, 0.6 + (cssH - 460) / 500));
+}
+
+/**
  * @param {number} speed01 0 at 8 m/s .. 1 at 62 m/s
  * @param {number} zoom the wheel zoom 0..1
  * @param {number} breachK 0..1 how far into the breach framing the camera is

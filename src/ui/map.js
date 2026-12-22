@@ -548,6 +548,19 @@ export const glyphs = {
         g.moveTo(3, 2);
         g.lineTo(4, -3);
         break;
+      // realism hook (v2-structures): a group of dwellings, and a well under its beam.
+      case 'dwelling':
+        g.rect(-6, 0, 5, 5);
+        g.rect(-1, -4, 4, 9);
+        g.rect(3, 1.5, 3.5, 3.5);
+        break;
+      case 'well':
+        g.moveTo(3, 4);
+        g.arc(0, 4, 3, 0, Math.PI * 2);
+        g.rect(-5, -4, 10, 0.01);
+        g.moveTo(0, -4);
+        g.lineTo(0, 1);
+        break;
       case 'cairn':
         g.moveTo(-5, 4);
         g.lineTo(5, 4);
@@ -613,6 +626,7 @@ function landmarkKind(type) {
   if (t.includes('rib') || t.includes('skeleton')) return 'ribs';
   if (t.includes('ruin') || t.includes('arch') || t.includes('column')) return 'ruin';
   if (t.includes('wreck') || t.includes('caravan')) return 'wreck';
+  if (t === 'dwelling' || t === 'well') return t; // realism hook (v2-structures)
   if (t.includes('cairn')) return 'cairn';
   if (t.includes('bloom')) return 'bloom';
   if (t.includes('palm') || t.includes('oasis')) return 'palms';

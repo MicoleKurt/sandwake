@@ -3,29 +3,26 @@
  *
  * Stone: the imported shaft stone (dark, sand-blasted pale on the windward foot and on the
  * arrises, desert varnish run-off under the string courses, verdigris stain under the bronze)
- * or the site stone of the steps, kerb and paving, plus the sand-bed branch for the court bed
- * and drifts. Dressed surface: a pecked field inside a smooth drafted margin per block, from
- * the block-local UV (analytic margin, one noise fetch for the pecking). No self-lighting
- * except where a lit seam actually throws light: the slot walls, the stone beside the slot,
- * the soffits above it and the bounce from the lit court on the lower shaft. Every emissive
- * is a display value divided by the exposure (bloom threshold 1.5 on that scale).
+ * or the site stone of the steps, kerb and paving. The surface comes from the shared masonry
+ * array (structures/masonTex.js): each stone is broad-chiselled, claw-dressed or rubbed by its
+ * hash, wind-eaten where it is worn, with bedding, blotches and its own tone over that. Site
+ * stone carries its height over the sand and goes under it along a ragged line. No
+ * self-lighting except where a lit seam actually throws light: the slot walls, the stone
+ * beside the slot, the soffits above it and the bounce from the lit court on the lower shaft.
+ * Every emissive is a display value divided by the exposure (bloom threshold 1.5 on that scale).
  *
  * Glass: the seam pieces, the niche grilles, the wake plates and the lantern throat. Pieces
  * light one by one as the fill passes them (staging.js `pieceBrightness`).
  *
- * Tiers (`ctx.quality.name`): Low 2 fetches per stone pixel (tone, pecking), Medium 3
- * (+ streaks for varnish and stain), High / Ultra 3 plus fine grain from the same fetch.
+ * Tiers (`ctx.quality.name`): Low 2 fetches per stone pixel (macro tone, masonry), Medium 3
+ * (+ streaks for varnish and stain), High / Ultra 9 (+ bedding, blotches, a second layer,
+ * crumbled arrises, trickles).
  * @module world/beaconLook/stoneMaterial
  */
 import * as THREE from 'three';
 import { mulberry32 } from '../../core/rng.js';
-import { getDressedStone, STONE_TILE_M } from './stoneTex.js';
-
-/** Renderer for the anisotropy limit of the dressed-stone map (set by beacons.js). */
-let stoneRenderer = null;
-export function setStoneRenderer(r) {
-  stoneRenderer = r;
-}
+import { masonUniform } from '../structures/masonTex.js';
+import { MASON_GLSL } from '../structures/masonGlsl.js';
 
 /** Tiling 32^3 RGBA value-noise texture (one fetch gives four smooth noises). */
 let noiseTex = null;
@@ -140,8 +137,8 @@ export function createStoneMaterial(o) {
     uTime: o.time,
     uNoise3: { value: getBeaconNoise() },
     uExposure: o.atmo.uExposure,
-    uFresh: { value: lin('#5C5148') },
-    uBlast: { value: lin('#94866F') },
+    uFresh: { value: lin('#5A544C') },
+    uBlast: { value: lin('#8D8474') },
     uVarnishCol: { value: lin('#3B342E') },
     uVerd: { value: lin('#6E9484') },
     uSite: { value: lin(o.site ?? '#A08C72') },
@@ -157,7 +154,7 @@ export function createStoneMaterial(o) {
     uLit: { value: 0 },
     uBounce: { value: 0 },
     uCourtGlow: { value: 0 },
-    uStoneTex: { value: getDressedStone(stoneRenderer) },
+    uMason: masonUniform,
     uBounceCol: o.atmo.uBounceCol,
     uBounceK: { value: 0.55 },
     uSunDir: o.atmo.uSunDir ?? { value: new THREE.Vector3(0.3, 0.9, 0.3) },
@@ -203,20 +200,16 @@ uniform float uSeamV;
 uniform float uLit;
 uniform float uBounce;
 uniform float uCourtGlow;
-uniform sampler2D uStoneTex;
+${MASON_GLSL}
 uniform vec3 uBounceCol;
 uniform float uBounceK;
 uniform vec3 uSunDir;
 uniform float uLodFade;
 float swBlast;
 float swDust;
-float swGrit;
-float swMargin;
-float swPeck;
-float swCrack;
-float swFade;
-float swThin;
-float swLine;
+float swWear;
+float swMortar;
+float swCav;
 vec2 swUV;
 vec2 swSlope;
 // 4x4 ordered dither for the LOD cross-fade (screen space).
@@ -241,155 +234,202 @@ float swBayer( vec2 p ) {
 	vec2 bs = vExtra.zw;
 	float hsh = vBlk.z;
 	bool swBlock = bs.x > 0.05;
-	// Tooling UV in metres: block-local on dressed blocks (offset and quarter-turned per block
-	// so no two blocks match), the ground plan on paving.
-	swUV = swBlock ? ( fract( hsh * 5.3 ) > 0.5 ? bu.yx : bu ) : vWPos.xz * ( vFace.z < -0.5 ? 3.0 : 1.0 );
-	vec4 swS = texture( uStoneTex, ( swUV + vec2( hsh * 7.31, fract( hsh * 3.7 ) * 5.0 ) ) * ${(1 / STONE_TILE_M).toFixed(4)} );
-	// Point-chisel pits: struck round dents along diagonal passes (stoneTex.js).
-	swPeck = 1.0 - swS.a;
-	swSlope = ( swS.rg - 0.5 ) * 2.0 * 0.85;
-	swFade = 1.0 - smoothstep( 0.01, 0.05, max( fwidth( bu.x ), fwidth( bu.y ) ) );
-	// Drafted margin: a smooth band 6 cm wide round each block face, the pecked field 3 mm
-	// proud of it with a tooled line at its edge.
-	swMargin = 0.0;
-	swLine = 0.0;
-	if ( swBlock ) {
-		float dl = bu.x, dr = bs.x - bu.x, db = bu.y, dt = bs.y - bu.y;
-		float mm = min( min( dl, dr ), min( db, dt ) );
-		vec2 gIn = mm == dl ? vec2( 1.0, 0.0 ) : mm == dr ? vec2( -1.0, 0.0 ) : mm == db ? vec2( 0.0, 1.0 ) : vec2( 0.0, -1.0 );
-		if ( fract( hsh * 5.3 ) > 0.5 ) gIn = gIn.yx;
-		float tm = clamp( ( mm - 0.05 ) / 0.022, 0.0, 1.0 );
-		swMargin = 1.0 - tm * tm * ( 3.0 - 2.0 * tm );
-		// Field step: 3 mm over the 2.2 cm rise (analytic slope), and the tooled line.
-		float dS = 6.0 * tm * ( 1.0 - tm ) / 0.022;
-		float line = exp( - pow( ( mm - 0.074 ) / 0.0025, 2.0 ) );
-		swSlope = swSlope * ( 1.0 - swMargin ) + 0.12 * swSlope * swMargin + gIn * ( 0.003 * dS - 0.45 * line * sign( mm - 0.074 ) ) * swFade;
-		swLine = line;
-	}
-	// Hairlines: straight, from a block edge, one block in five.
-	swCrack = 0.0;
-	if ( hsh > 0.8 && bs.x > 0.05 ) {
-		float a = hsh * 47.0;
-		vec2 dir = vec2( cos( a ), sin( a ) );
-		vec2 p0 = vec2( fract( hsh * 13.7 ) * bs.x, 0.0 );
-		vec2 q = bu - p0;
-		float along = dot( q, dir );
-		float off = dot( q, vec2( -dir.y, dir.x ) ) + 0.012 * sin( along * 9.0 + hsh * 20.0 );
-		swCrack = ( 1.0 - smoothstep( 0.0, 0.004 + 0.5 * fwidth( off ), abs( off ) ) ) * step( 0.0, along ) * ( 1.0 - smoothstep( 0.4, 0.9, along / max( bs.y, 0.5 ) ) );
-	}
-	vec3 alb;
+	vec3 swGN = normalize( vWN );
+	// Surface coordinates in metres: block-local on dressed stones and slabs, planar elsewhere.
+	if ( ! swBlock && dot( bu, bu ) < 1e-8 ) bu = abs( swGN.y ) > 0.7 ? vWPos.xz : vec2( dot( vWPos.xz, normalize( vec2( - swGN.z, swGN.x ) + 1e-5 ) ), vWPos.y );
+	swUV = bu;
+	float swUp = smoothstep( 0.55, 0.9, swGN.y );
+	float swH2 = fract( hsh * 53.7 ), swH3 = fract( hsh * 91.3 );
 	#ifdef SW_SHAFT
 		vec2 nh = normalize( vWN.xz + vec2( 1e-5 ) );
 		float windward = dot( nh, -uWind ) * ( 1.0 - abs( vWN.y ) );
 		swBlast = ( 1.0 - smoothstep( 4.0, 10.0, vFace.y + ( swN.r - 0.5 ) * 3.0 ) ) * smoothstep( -0.2, 0.5, windward );
-		swBlast = clamp( max( swBlast, vFace.z * 0.75 ) + ( swN.g - 0.5 ) * 0.25, 0.0, 1.0 );
-		alb = mix( uFresh, uBlast, swBlast ) * uTint;
+		swBlast = clamp( max( swBlast * 0.75, vFace.z * 0.75 ) + ( swN.g - 0.5 ) * 0.3, 0.0, 1.0 );
+		swMortar = step( vBlk.w, -0.5 );
 	#else
-		swBlast = clamp( vFace.z * 0.6, 0.0, 1.0 );
-		// Site stone always sits darker than the sunlit sand round it.
-		alb = uSite * 0.68 * mix( 1.0, 1.1, swBlast );
+		swBlast = clamp( vFace.z * 0.7, 0.0, 1.0 );
+		swMortar = 0.0;
 	#endif
-	// Per-block tone with a slight hue drift, metre-scale mottling.
-	alb *= ( 0.8 + 0.4 * vExtra.x ) * mix( vec3( 1.05, 0.99, 0.93 ), vec3( 0.95, 1.0, 1.05 ), fract( hsh * 7.3 ) );
-	alb *= 0.84 + 0.32 * swN.r;
-	// Pit floors hold grime; the drafted margin is rubbed smoother and a little paler.
-	alb *= mix( 1.0 - 0.3 * swPeck, 1.06, swMargin * ( 1.0 - swBlast ) );
-	alb *= 1.0 - 0.3 * swLine * swFade;
-	alb *= 1.0 - 0.45 * swCrack;
+	// Middle scales: blotches of 0.25 to 0.7 m, and the bedding of each stone (its own tilt).
+	#if SW_TIER >= 2
+		vec4 swM = swTex( vWPos * 2.3 + 7.0 );
+		vec4 swM2 = swTex( vWPos * 0.93 + 3.0 );
+		float swBlot = ( swM.r - 0.5 ) * 0.55 + ( swM2.g - 0.5 ) * 0.75;
+		float swBy = bu.y + bu.x * ( swH2 - 0.5 ) * 0.16;
+		vec4 swL = swTex( vec3( bu.x * 0.23 + hsh * 37.0, swBy * 9.0, hsh * 19.0 ) );
+		float swLam = ( swL.r - 0.5 ) + 0.55 * ( swL.g - 0.5 ) * smoothstep( 0.3, 0.7, swL.b );
+	#else
+		float swBlot = ( swN.b - 0.5 ) * 0.7;
+		float swLam = 0.0;
+	#endif
+	// Wear: weather side, foot and arrises, pushed about by the blotches.
+	swWear = clamp( swBlast * 0.95 + swBlot * 0.8 - 0.12 + 0.25 * step( 0.86, swH3 ), 0.0, 1.0 );
+	float swEat = smoothstep( 0.42, 0.62, swWear );
+	// The dressing of this stone: rubbed, broad-chiselled or claw-dressed, turned its own way.
+	float swDr = swH2 < 0.42 ? 2.0 : swH2 < 0.76 ? 0.0 : 1.0;
+	if ( swUp > 0.5 ) swDr = swH2 < 0.7 ? 2.0 : 1.0;
+	float swTurn = ( swH3 - 0.5 ) * 1.1 + ( fract( hsh * 5.3 ) > 0.5 ? 1.57 : 0.0 );
+	vec2 swOff = vec2( hsh * 7.31, swH2 * 5.0 );
+	vec4 swS;
+	#if SW_TIER >= 2
+		swS = swMasonTurned( bu + swOff, swDr, 1.0, swTurn );
+		vec4 swE = swMason( bu + swOff.yx, 3.0, 1.0 );
+		swS.xy *= 0.62;
+		swE.xy *= 0.8;
+		swS = mix( swS, swE, swEat );
+	#else
+		if ( swEat > 0.5 ) swS = swMason( bu + swOff.yx, 3.0, 1.0 );
+		else swS = swMasonTurned( bu + swOff, swDr, 1.0, swTurn );
+		swS.xy *= 0.68;
+	#endif
+	float swRub = swDr == 2.0 ? 1.0 - swEat : 0.0;
+	swSlope = swS.xy;
+	#if SW_TIER >= 2
+		vec4 swF = swTex( vWPos * 23.0 + 1.7 );
+	#else
+		vec4 swF = vec4( swS.z, swS.w, swS.z, 0.5 );
+	#endif
+	// Broken arrises: along every edge the stone has crumbled back a little, here a few
+	// millimetres, there a hand's breadth, most on the weather side.
+	float swChip = 0.0;
+	float swEdge = 0.0;
+	if ( swBlock ) {
+		vec2 eb = min( bu, bs - bu );
+		float ed = min( eb.x, eb.y );
+		float en = swF.r * 0.2 + swN.a * 0.5 + swBlot * 0.7 + 0.16 * swBlast;
+		float cw = 0.002 + 0.075 * smoothstep( 0.46, 0.95, en );
+		swChip = 1.0 - smoothstep( cw * 0.7, cw, ed + ( swF.b - 0.5 ) * 0.02 + ( swS.z - 0.5 ) * 0.03 );
+		swEdge = 1.0 - smoothstep( 0.0, 0.05 + 0.09 * swN.a, ed );
+		vec2 out2 = eb.x < eb.y ? vec2( bu.x < bs.x * 0.5 ? 1.0 : -1.0, 0.0 ) : vec2( 0.0, bu.y < bs.y * 0.5 ? 1.0 : -1.0 );
+		swSlope += out2 * swChip * ( 0.3 + 0.5 * swF.g ) + ( swF.ra - 0.5 ) * swChip * 0.5;
+	}
+	float swTone = clamp( vExtra.x, 0.0, 3.0 );
+	vec3 alb;
+	#ifdef SW_SHAFT
+		alb = mix( uFresh, uBlast, swBlast * 0.85 ) * uTint;
+	#else
+		alb = uSite * mix( 1.0, 1.12, swBlast );
+	#endif
+	if ( swTone > 1.9 ) {
+		// A repair in small brickwork: courses of 8 cm, half-bond, soft mortar.
+		vec2 bq = vec2( bu.x / 0.235, bu.y / 0.082 );
+		float row = floor( bq.y );
+		bq.x += mod( row, 2.0 ) * 0.5 + 0.13 * sin( row * 7.3 );
+		vec2 bf = fract( bq );
+		vec2 be = min( bf, 1.0 - bf ) * vec2( 0.235, 0.082 );
+		float bj = smoothstep( 0.004, 0.012 + 0.004 * swN.a, min( be.x, be.y ) );
+		float bh = fract( sin( dot( floor( bq ), vec2( 12.99, 78.23 ) ) ) * 43758.5 );
+		alb = mix( alb * vec3( 0.86, 0.82, 0.76 ), alb * mix( vec3( 1.2, 0.84, 0.66 ), vec3( 1.0, 0.8, 0.68 ), bh ) * ( 0.78 + 0.45 * bh ), bj );
+		vec2 bd = step( bf, vec2( 0.5 ) ) * 2.0 - 1.0;
+		swSlope = swSlope * 0.7 + ( be.x < be.y ? vec2( bd.x, 0.0 ) : vec2( 0.0, bd.y ) ) * ( 1.0 - smoothstep( 0.006, 0.016, min( be.x, be.y ) ) ) * -0.7 * step( 0.004, min( be.x, be.y ) );
+		swTone = 0.5;
+	} else if ( swTone > 1.05 ) {
+		// A new stone let in, or the threshold: paler, less weathered.
+		alb *= 1.16;
+		swTone = 0.6;
+	}
+	// Each stone from its own bed: value and a slight hue drift.
+	alb *= ( 0.76 + 0.48 * swTone ) * mix( vec3( 1.05, 0.995, 0.93 ), vec3( 0.94, 1.0, 1.08 ), fract( hsh * 7.3 ) );
+	alb *= 0.86 + 0.28 * swN.r;
+	alb *= 1.0 + 0.34 * swBlot;
+	#if SW_TIER >= 2
+		// Bedding: iron-dark and pale laminae, standing out where the wind has worked.
+		float swBedK = 0.35 + 0.65 * step( 0.55, swH3 );
+		alb *= 1.0 + swLam * swBedK * ( 0.14 + 0.16 * swEat );
+		alb = mix( alb, alb * vec3( 1.06, 0.97, 0.88 ), clamp( swLam * swBedK, 0.0, 0.6 ) );
+		swSlope.y += ( swL.a - 0.5 ) * swBedK * ( 0.06 + 0.3 * swEat );
+	#endif
+	alb *= 0.8 + 0.4 * swS.z;
+	alb *= mix( 0.62, 1.0, swS.w );
+	swCav = swS.w;
+	// Grime in the margins of the joints, a lighter break where the edge has gone.
+	alb *= 1.0 - 0.2 * swEdge * ( 1.0 - swChip );
+	alb = mix( alb, alb * vec3( 1.12, 1.08, 1.03 ) * ( 0.74 + 0.5 * swF.g ), swChip * 0.75 );
 	#if SW_TIER >= 1
 	{
-		// Run-off streaks stretched 12:1 down the face (one fetch): varnish under the string
-		// courses and on lee faces, verdigris under the bronze.
-		vec4 sk = swTex( vec3( ( bu.x + hsh * 11.0 ) * 1.9, vFace.y * 0.16, hsh * 5.0 + 0.5 ) );
+		// One stone in eight has split: a hairline that wanders with the blotches.
+		float cx = bu.x - bs.x * ( 0.25 + 0.5 * fract( hsh * 17.3 ) ) - ( bu.y - bs.y * 0.5 ) * ( fract( hsh * 29.1 ) - 0.5 ) * 0.9 - swBlot * 0.2 - ( swF.g - 0.5 ) * 0.035;
+		float cp = max( fwidth( bu.x ) + fwidth( bu.y ), 1e-4 );
+		float ck = ( 1.0 - smoothstep( 0.0025, 0.0025 + cp, abs( cx ) ) ) * min( 1.0, 0.006 / cp ) * ( swBlock && fract( hsh * 41.7 ) < 0.13 ? 1.0 : 0.0 );
+		alb *= 1.0 - 0.72 * ck;
+		swCav *= 1.0 - 0.6 * ck;
+	}
+	#endif
+	#if SW_TIER >= 1
+	{
+		// Run-off streaks stretched down the face (one fetch): varnish under the string courses
+		// and on lee faces, verdigris under the bronze.
+		// (Read in world space: a tangent from the normal turns every bump into contour lines.)
+		vec4 sk = swTex( vWPos * vec3( 3.1, 0.13, 3.1 ) + vec3( 0.4 * swN.b, 0.5, 0.0 ) );
+		#if SW_TIER >= 2
+			// Each wash is a bundle of narrow trickles, not one soft bar.
+			vec4 sk2 = swTex( vWPos * vec3( 12.7, 0.31, 12.7 ) + vec3( 0.5 * swM.r, 0.2, 0.0 ) );
+			sk = clamp( ( sk - 0.5 ) * 0.8 + ( sk2 - 0.5 ) * 0.95 + 0.5, 0.0, 1.0 );
+			// The stone drinks some of it: every run fades and starts again on its way down.
+			float skB = 0.2 + 0.8 * smoothstep( 0.3, 0.72, swM.g * 0.6 + swN.g * 0.4 );
+		#else
+			float skB = 0.8;
+		#endif
 		#ifdef SW_SHAFT
 			float lee = 1.0 - smoothstep( -0.5, 0.1, dot( normalize( vWN.xz + vec2( 1e-5 ) ), -uWind ) );
-			float drip = exp( - vBlk.w / 2.0 );
-			float varn = smoothstep( 0.42, 0.72, sk.b ) * max( drip, 0.55 * lee ) * ( 1.0 - swBlast ) * uVarnishK;
-			alb = mix( alb, uVarnishCol * ( 0.85 + 0.3 * sk.a ), clamp( varn, 0.0, 1.0 ) * 0.85 );
+			float ledge = max( vBlk.w, 0.0 );
+			float drip = exp( - ledge / ( 0.6 + 2.6 * sk.a ) );
+			float varn = skB * smoothstep( 0.42, 0.74, sk.b ) * max( drip, 0.34 * lee ) * ( 1.0 - 0.85 * swBlast ) * uVarnishK * ( 1.0 - swMortar );
+			alb = mix( alb, uVarnishCol * ( 0.85 + 0.3 * sk.a ), clamp( varn, 0.0, 1.0 ) * 0.78 * ( 1.0 - 0.6 * swChip ) );
 			float st = 0.0;
 			for ( int i = 0; i < 3; i++ ) {
 				float d = uRace[ i ] - vFace.y;
-				st = max( st, step( 0.0, d ) * ( 1.0 - smoothstep( 0.3, 3.5, d ) ) );
+				st = max( st, step( 0.0, d ) * ( 1.0 - smoothstep( 0.3, 4.5, d ) ) );
 			}
-			alb = mix( alb, uVerd, st * smoothstep( 0.55, 0.8, sk.g ) * 0.4 );
+			alb = mix( alb, uVerd, st * smoothstep( 0.5, 0.78, sk.g ) * 0.5 );
 		#else
-			alb *= 1.0 - 0.18 * smoothstep( 0.5, 0.8, sk.b ) * ( 1.0 - swBlast );
+			alb *= 1.0 - 0.24 * skB * smoothstep( 0.46, 0.74, sk.b ) * ( 1.0 - swBlast ) * ( 1.0 - swUp );
 		#endif
 	}
 	#endif
-	// Dust on every ledge and up-facing surface; the sand bed and drifts.
-	float up = vWN.y + 0.3 * ( swN.a - 0.5 );
+	// Sand: the terrain's albedo scale (its Oren-Nayar darkening folded in), grain speckle.
+	vec3 sandA = uSand * ( 0.6 + 0.11 * swN.r ) * ( 0.9 + 0.2 * swS.z ) * mix( 0.72, 1.0, swUp );
+	// Grains caught on stone are the pale dust of the sand, not its full colour.
+	sandA = mix( vec3( dot( sandA, vec3( 0.2126, 0.7152, 0.0722 ) ) ), sandA, mix( 0.6, 0.88, swUp ) ) * mix( 0.95, 1.08, swUp );
+	float up = swGN.y + 0.3 * ( swN.a - 0.5 );
 	#ifdef SW_SHAFT
-		swDust = smoothstep( 0.78, 0.95, up ) * 0.9;
+		swDust = smoothstep( 0.78, 0.95, up ) * 0.85;
+		// Joints: packed mortar, and blown sand in the lowest ones.
+		alb = mix( alb, mix( alb * 0.72, sandA * 0.62, smoothstep( 3.2, 0.6, vFace.y + 2.0 * ( swN.g - 0.5 ) ) ), swMortar );
 	#else
-		// Walked paving and kerb tops hold dust in patches, not a full coat: the slabs stay
-		// clearly darker than the sand round them.
-		swDust = smoothstep( 0.78, 0.95, up ) * ( 0.25 + 0.5 * smoothstep( 0.35, 0.75, swN.g ) );
+		// Dust lies in the hollows and joints of up-facing stone; the stone stays darker than sand.
+		swDust = smoothstep( 0.7, 0.95, up ) * ( 0.06 + 0.26 * smoothstep( 0.45, 0.8, swN.g ) + 0.4 * ( 1.0 - swS.w ) );
+		// Under the sand: a ragged line that follows the relief of the stone, a thin band of
+		// grains above it, a damp-dark contact at it.
+		float hs = vBlk.w - 0.014 * swUp + ( swS.z - 0.5 ) * 0.03 - ( 1.0 - swS.w ) * 0.012 + ( swN.b - 0.5 ) * 0.03;
+		#if SW_TIER >= 2
+			hs += ( swM.b - 0.5 ) * 0.045 + ( swF.b - 0.5 ) * 0.03;
+		#endif
+		float buried = 1.0 - smoothstep( mix( 0.0, -0.012, swUp ), mix( 0.05, 0.014, swUp ), hs );
+		// Well under the line an upright face is stone again: where the scour has opened it, it
+		// is a footing and not a wedge of sand.
+		buried *= mix( smoothstep( -0.1, -0.03, hs ), 1.0, swUp );
+		alb *= 1.0 - 0.3 * ( 1.0 - smoothstep( 0.02, 0.3, hs ) ) * ( 1.0 - swUp );
+		swDust = max( swDust, buried );
 	#endif
-	swGrit = step( vFace.z, -0.5 );
-	swThin = 0.0;
-	if ( swGrit > 0.5 ) {
-		// Sand edges: the coverage is a smooth value (per vertex on a fine grid, or the mound
-		// apron's lobe), pushed about by two octaves of world noise per fragment, so the rim is
-		// one continuous ragged line with no islands. Near the rim the sand thins and the rock
-		// shows through (albedo toward the rock, not a hard cut).
-		float cov = vBlk.w > 1.5 ? vBlk.w - 2.0 : vBlk.w;
-		if ( cov < 0.999 ) {
-			float n2 = swTex( vec3( vWPos.x * 0.19, 0.37, vWPos.z * 0.19 ) ).r * 0.65 + swTex( vec3( vWPos.x * 0.71, 0.11, vWPos.z * 0.71 ) ).g * 0.35;
-			float c = cov + ( n2 - 0.5 ) * ( vBlk.w > 1.5 ? 0.55 : 0.3 );
-			if ( c < 0.12 ) discard;
-			swThin = 1.0 - smoothstep( 0.12, 0.6, c );
-		}
-		swSlope = vec2( 0.0 );
-		swUV = vWPos.xz;
-	}
-	{
-		// Sand: the terrain's albedo scale (its Oren-Nayar darkening folded in), grain speckle and
-		// a cooler, coarser tone where it thins over the rock.
-		float grn = swS.b;
-		vec3 sandA = uSand * ( 0.6 + 0.11 * swN.r ) * ( 0.9 + 0.18 * grn );
-		sandA = mix( sandA, sandA * vec3( 0.8, 0.66, 0.56 ), swThin * 0.75 );
-		alb = mix( alb, sandA, max( swDust, swGrit ) );
-	}
+	alb = mix( alb, sandA, swDust );
 	// Salt crust low on the stone.
-	alb = mix( alb, vec3( 0.86, 0.84, 0.8 ), uSalt * ( 1.0 - smoothstep( 0.6, 3.0, vFace.y + swN.b * 1.5 ) ) * smoothstep( 0.35, 0.6, swN.a ) * 0.8 );
+	alb = mix( alb, vec3( 0.86, 0.84, 0.8 ), uSalt * ( 1.0 - smoothstep( 0.6, 3.0, vFace.y + swN.b * 1.5 ) ) * smoothstep( 0.35, 0.6, swN.a ) * 0.7 );
+	// At the edge of a sliver a multisampled pixel reads its attributes from outside the
+	// triangle: without limits single pixels burn white or red all over a distant shaft.
+	alb = clamp( alb, 0.0, 1.0 );
+	swSlope = clamp( swSlope, -1.5, 1.5 );
 	diffuseColor.rgb = alb;`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-	roughnessFactor = clamp( mix( 0.88, 0.6, swBlast ) - 0.12 * swMargin + 0.1 * swDust + 0.06 * swPeck + 0.1 * swGrit, 0.5, 0.97 );`,
+	roughnessFactor = clamp( mix( 0.88, 0.7, swBlast ) + 0.08 * swWear + 0.1 * swDust - 0.12 * swRub, 0.5, 0.97 );`,
       )
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-	{
-		// Normal from the stored slope of the dressed-stone map (and the analytic margin step),
-		// in the block's own tangent frame; the blast wears the tooling down.
-		vec2 g = swSlope * ( 1.0 - 0.6 * swBlast );
-		if ( swGrit > 0.5 ) {
-			// Wind ripples on the sand: asymmetric, two scales, flattened on the drift flanks.
-			vec2 rd = vec2( 0.5, -0.866 );
-			float p1 = dot( vWPos.xz, rd ) * 19.6 + swN.r * 6.0;
-			float p2 = dot( vWPos.xz, vec2( 0.42, -0.9 ) ) * 69.8 + swN.g * 9.0;
-			float f1 = 1.0 - smoothstep( 0.3, 1.1, fwidth( p1 ) );
-			float f2 = 1.0 - smoothstep( 0.3, 1.1, fwidth( p2 ) );
-			float flat0 = smoothstep( 0.8, 0.97, vWN.y ) * ( 1.0 - swThin );
-			g = rd * ( 0.13 * ( cos( p1 ) + 0.45 * cos( 2.0 * p1 ) ) * f1 + 0.05 * cos( p2 ) * f2 ) * flat0 * ( 0.5 + 0.8 * swN.b );
-		}
-		vec3 q0 = dFdx( - vViewPosition );
-		vec3 q1 = dFdy( - vViewPosition );
-		vec2 st0 = dFdx( swUV );
-		vec2 st1 = dFdy( swUV );
-		vec3 N0 = normal;
-		vec3 q1p = cross( q1, N0 );
-		vec3 q0p = cross( N0, q0 );
-		vec3 T = q1p * st0.x + q0p * st1.x;
-		vec3 B = q1p * st0.y + q0p * st1.y;
-		float det = max( dot( T, T ), dot( B, B ) );
-		float sc = det == 0.0 ? 0.0 : inversesqrt( det );
-		normal = normalize( N0 - ( T * g.x + B * g.y ) * sc );
-	}`,
+	normal = swSlopeNormal( normal, - vViewPosition, swUV, swSlope * ( 1.0 - 0.75 * swDust ) );`,
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -405,7 +445,7 @@ float swBayer( vec2 p ) {
 			e += alb * uLitCol * uSeamV * lit * 0.5 * wall * wall;
 			// The face beside the slot.
 			float beside = f0 <= 0.0 ? exp( f0 / 0.35 ) : 0.0;
-			e += alb * uLitCol * uSeamV * lit * 0.06 * beside * ( 1.0 - swGrit );
+			e += alb * uLitCol * uSeamV * lit * 0.06 * beside;
 			// Soffits and down-facing surfaces near a lit seam: light from below.
 			float soffit = ( 1.0 - smoothstep( -0.85, -0.3, vWN.y ) ) * exp( min( f0, 0.0 ) / 0.8 );
 			e += alb * uLitCol * uSeamV * uLit * 0.25 * soffit;
@@ -429,13 +469,14 @@ float swBayer( vec2 p ) {
 	float swLowSun = ( 1.0 - smoothstep( 0.1, 0.5, uSunDir.y ) ) * smoothstep( 0.0, 0.08, uSunDir.y );
 	float swAway = 0.5 - 0.5 * dot( normalize( vWN.xz + vec2( 1e-4 ) ), normalize( uSunDir.xz + vec2( 1e-4 ) ) );
 	float swBK = uBounceK * ( 1.0 + 5.5 * swLowSun * ( 0.35 + 0.65 * swAway ) * ( 1.0 - abs( vWN.y ) ) );
-	reflectedLight.indirectDiffuse += diffuseColor.rgb * uBounceCol * swBK * ( 0.6 - 0.4 * vWN.y ) * ( 1.0 - swGrit * 0.6 );
-	reflectedLight.indirectDiffuse *= vExtra.y;
-	reflectedLight.indirectSpecular *= vExtra.y;
-	reflectedLight.directDiffuse *= mix( 1.0, vExtra.y, 0.5 );`,
+	reflectedLight.indirectDiffuse += diffuseColor.rgb * uBounceCol * swBK * ( 0.6 - 0.4 * vWN.y );
+	float swAO = clamp( vExtra.y, 0.0, 1.0 );
+	reflectedLight.indirectDiffuse *= swAO;
+	reflectedLight.indirectSpecular *= swAO;
+	reflectedLight.directDiffuse *= mix( 1.0, swAO, 0.5 ) * mix( 0.5, 1.0, swCav );`,
       );
   };
-  m.customProgramCacheKey = () => `sandwake-beacon-stone-${shaft ? 'shaft' : 'site'}-${pointLit ? 1 : 0}-${o.tier()}`;
+  m.customProgramCacheKey = () => `sandwake-beacon-stone-7-${shaft ? 'shaft' : 'site'}-${pointLit ? 1 : 0}-${o.tier()}`;
   return /** @type {THREE.MeshStandardMaterial & { userData: { uniforms: any } }} */ (m);
 }
 
@@ -451,6 +492,7 @@ export function createGlassMaterial(o) {
     uLitCol: { value: lin('#9CFFE6') },
     uEdgeCol: { value: lin('#3FE0C0') },
     uGlass: { value: lin('#0B1A18') },
+    uNoise3: { value: getBeaconNoise() },
     uPlateCol: { value: lin('#8E7A45') },
     uFillY: { value: -1 },
     uSeamV: { value: 0 },
@@ -485,6 +527,18 @@ uniform vec3 uPlate;
 uniform float uThroat;
 uniform float uNicheV;
 float swKind;
+float swPlateH;
+${NOISE_GLSL}
+// The three-sided line of the plate, the plan of the spire itself: 0 in the middle, 1 at the frame.
+float swTri( vec2 p ) {
+	p.y += 0.1;
+	vec3 e = vec3( p.x * 0.866 + p.y * 0.5, - p.x * 0.866 + p.y * 0.5, - p.y );
+	e = max( e + 0.12, 0.0 );
+	return length( e ) - 0.12;
+}
+float swInlay( vec2 p ) {
+	return 1.0 - smoothstep( 0.022, 0.034, abs( swTri( p ) - 0.42 ) );
+}
 float swPiece( float fillY, float y0, float y1 ) {
 	if ( fillY <= y0 ) return 0.0;
 	if ( fillY < y1 ) return 2.0;
@@ -495,31 +549,45 @@ float swPiece( float fillY, float y0, float y1 ) {
         '#include <color_fragment>',
         `#include <color_fragment>
 	swKind = floor( vBlk.w + 0.5 );
+	swPlateH = 0.0;
 	diffuseColor.rgb = uGlass;
 	if ( swKind == 2.0 ) {
-		// Wake plate: cast bronze, rubbed bright round its rim and on the raised rings, dark in
-		// the recesses, with an inlaid glass ring (the only part that lights).
+		// Wake plate: cast bronze, rubbed bright on its raised rim, dark in the recesses, with a
+		// three-sided line of inlaid glass (the only part that lights).
 		vec2 pq = vBlk.xy;
-		float r = length( pq );
-		float rim = smoothstep( 0.78, 0.95, max( abs( pq.x ), abs( pq.y ) ) );
-		float rings = 0.5 + 0.5 * cos( r * 40.0 );
-		float boss = 1.0 - smoothstep( 0.18, 0.24, r );
-		vec3 oxide = vec3( 0.075, 0.05, 0.028 );
-		vec3 bare = vec3( 0.36, 0.25, 0.11 );
-		diffuseColor.rgb = mix( oxide * ( 0.8 + 0.4 * rings ), bare, clamp( rim * 0.85 + boss * 0.6, 0.0, 1.0 ) );
-		float inlay = smoothstep( 0.5, 0.53, r ) * ( 1.0 - smoothstep( 0.66, 0.69, r ) );
-		diffuseColor.rgb = mix( diffuseColor.rgb, uGlass, inlay );
+		vec4 n1 = swTex( vec3( pq * 3.1, vWPos.x + vWPos.z ) );
+		vec4 n2 = swTex( vec3( pq * 13.0, 3.0 ) );
+		float sq = max( abs( pq.x ), abs( pq.y ) );
+		float rim = smoothstep( 0.8, 0.86, sq + 0.03 * ( n1.r - 0.5 ) );
+		float tri = swTri( pq );
+		// Low in the panel, a hollow the size of a palm, worn bright by every hand before this one.
+		float hand = 1.0 - smoothstep( 0.05, 0.34, length( ( pq - vec2( 0.03, -0.07 ) ) * vec2( 1.0, 0.84 ) ) + 0.12 * ( n1.g - 0.5 ) );
+		vec3 oxide = vec3( 0.15, 0.1, 0.058 ) * ( 0.7 + 0.6 * n1.b );
+		vec3 bare = vec3( 0.5, 0.35, 0.17 );
+		float rub = clamp( rim * ( 0.25 + 0.55 * n2.r ) + hand * 0.95 + 0.22 * smoothstep( 0.6, 0.8, n2.g ), 0.0, 1.0 );
+		diffuseColor.rgb = mix( oxide, bare, rub );
+		// Verdigris sits where nothing rubs: against the frame and in the groove of the inlay.
+		float quiet = max( smoothstep( 0.52, 0.8, sq ) * ( 1.0 - rim ), 1.0 - smoothstep( 0.02, 0.12, abs( tri - 0.52 ) ) );
+		diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.19, 0.29, 0.23 ), quiet * smoothstep( 0.35, 0.62, n1.a * 0.6 + n2.b * 0.4 ) * 0.8 );
+		diffuseColor.rgb *= 1.0 - 0.5 * smoothstep( 0.72, 0.8, sq ) * ( 1.0 - rim );
+		diffuseColor.rgb = mix( diffuseColor.rgb, uGlass, swInlay( pq ) );
+		swPlateH = 0.012 * rim - 0.016 * hand - 0.008 * swInlay( pq ) + 0.0025 * n1.r + 0.0012 * n2.r;
 	}`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-	roughnessFactor = swKind == 2.0 ? 0.42 : 0.18 + 0.1 * vBlk.z;`,
+	roughnessFactor = swKind == 2.0 ? 0.5 : 0.18 + 0.1 * vBlk.z;`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+	if ( swKind == 2.0 ) normal = swBump( - vViewPosition, normal, swPlateH );`,
       )
       .replace(
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
-	metalnessFactor = swKind == 2.0 ? 0.8 : 0.0;`,
+	metalnessFactor = swKind == 2.0 ? 0.35 : 0.0;`,
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -547,8 +615,7 @@ float swPiece( float fillY, float y0, float y1 ) {
 		} else if ( swKind == 2.0 ) {
 			int f = int( floor( vExtra.x * 2.0 + 0.5 ) );
 			v = f == 0 ? uPlate.x : f == 1 ? uPlate.y : uPlate.z;
-			float r = length( vBlk.xy );
-			v *= 0.9 * smoothstep( 0.5, 0.53, r ) * ( 1.0 - smoothstep( 0.66, 0.69, r ) );
+			v *= 0.9 * swInlay( vBlk.xy );
 		} else {
 			v = uThroat * ( 0.8 + 0.2 * smoothstep( y0, y1, vFace.y ) );
 		}
@@ -560,6 +627,6 @@ float swPiece( float fillY, float y0, float y1 ) {
 	}`,
       );
   };
-  m.customProgramCacheKey = () => 'sandwake-beacon-glass-2';
+  m.customProgramCacheKey = () => 'sandwake-beacon-glass-4';
   return /** @type {THREE.MeshStandardMaterial & { userData: { uniforms: any } }} */ (m);
 }

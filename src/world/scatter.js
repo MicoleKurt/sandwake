@@ -3050,6 +3050,13 @@ export function createScatterSystem(ctx) {
 
   /** True inside a landmark's talus apron (no pavement there; the apron covers the ground). */
   function underLandmark(x, z) {
+    // realism hook (v2-structures): the mound round a spire is blown sand, no plate rock on it.
+    for (const b of BEACON_SITES) {
+      const dx = x - b.x;
+      const dz = z - b.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < 2916 && Math.sqrt(d2) < 47 + 4 * Math.sin(Math.atan2(dz, dx) * 5 + b.x) + 2 * Math.sin(x * 0.7) * Math.sin(z * 0.6)) return true;
+    }
     for (const shape of shapesAt(shapeGrid, x, z)) {
       const dx = x - shape.spec.x;
       const dz = z - shape.spec.z;

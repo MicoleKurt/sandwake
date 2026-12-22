@@ -18,7 +18,7 @@ export function recordSites() {
   const r3 = (v) => Math.round(v * 1000) / 1000;
   const xz = (o) => [r3(o.x), r3(o.z)];
   const layout = computeDressingLayout(world, { seed: HF.WORLD_SEED, beacons: HF.BEACON_SITES, camp: { x: 0, z: 0 }, waterLevel: HF.WATER_LEVEL });
-  const landmarks = landmarksOf(layout);
+  const landmarks = landmarksOf({ ...layout, structures: [] }); // realism hook (v2-structures): new buildings are not in the fixture
   return {
     camp: [HF.FIRST_CAMP.x, HF.FIRST_CAMP.z, r3(HF.FIRST_CAMP.y)],
     beacons: HF.BEACON_SITES.map((b) => [b.x, b.z, r3(b.y)]),

@@ -15,7 +15,7 @@ Free, nothing to install. Desktop or laptop with a keyboard and mouse.
 
 </div>
 
-![The Caller, seen from behind in his cape, stands on a dune at sunset before a Waker with its jaws wide open](docs/screenshots/hero.png)
+![The Caller, seen from behind in his cape, stands on open sand while a colossal Waker, its whole ringed body showing, crosses the dunes ahead of him](docs/screenshots/hero.png)
 
 ## The game
 

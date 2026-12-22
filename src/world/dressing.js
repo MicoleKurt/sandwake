@@ -28,6 +28,10 @@ import { mulberry32, hash2i } from '../core/rng.js';
 import { FIRST_BEACON, REGION_INDEX, WATER_LEVEL, PREVAILING_WIND, sampleTerrain } from './heightfield.js';
 import { fogUniforms } from './sky.js';
 import { OASIS_WATER_PARS } from './props/oasisLook.js';
+import { planStructures, routesOf, legsOf, routeDistance, RULES } from './structures/plan.js';
+import { createStructures } from './structures/index.js';
+import { createFrame } from './structures/debugFrame.js';
+import { LAYER } from './structures/masonGen.js';
 
 // ---------------------------------------------------------------------------------------
 // Conventions (spec WP2 0.1)
@@ -506,7 +510,7 @@ function buildRuinSite(world, cx, cz, yaw, windYaw, seed) {
       const g = world.heightAt(x, z);
       const drums = 3 + Math.floor(rng() * 6);
       const tiltA = rng() * TAU;
-      const tilt = rng() * 0.035;
+      const tilt = 0.012 + rng() * 0.05; // 1 to 4 degrees: enough to see
       let y = g - 0.18;
       for (let k = 0; k < drums; k++) {
         const hk = y - g + DRUM_H / 2;
@@ -929,7 +933,10 @@ export function* layoutGenerator(world, opts) {
   const avoid3 = [...avoid2, ...ruins.map((r) => ({ x: r.x, z: r.z, r: 300 }))];
   const wrecks = yield* planWrecks(world, opts.seed, avoid3);
   const oasis = yield* planOasis(world, opts.seed, opts.waterLevel ?? WATER_LEVEL);
-  return { skeletons, ruins, cairns, wrecks, oasis };
+  // The buildings come last and keep clear of everything above.
+  const layout = { skeletons, ruins, cairns, wrecks, oasis, structures: [] };
+  layout.structures = yield* planStructures(world, { seed: opts.seed, beacons: opts.beacons, camp, avoid: landmarksOf(layout) });
+  return layout;
 }
 
 /**
@@ -952,6 +959,11 @@ export function landmarksOf(layout) {
   for (const r of layout.ruins) out.push({ type: 'ruin', symbol: 'ruin', x: r.x, z: r.z, r: r.r, yaw: r.yaw, seed: r.seed });
   for (const c of layout.cairns) out.push({ type: 'cairn', symbol: 'cairn', x: c.x, z: c.z, r: 1, yaw: 0, seed: c.seed });
   for (const w of layout.wrecks) out.push({ type: 'wreck', symbol: 'wreck', x: w.x, z: w.z, r: w.r, yaw: w.yaw, seed: w.seed });
+  for (const s of layout.structures ?? []) {
+    // Lone walls and towers reserve their ground but get no mark on the map.
+    const mark = s.kind === 'town' ? { type: 'dwelling', symbol: 'dwelling' } : s.kind === 'station' ? { type: 'well', symbol: 'well' } : { type: 'lonework' };
+    out.push({ ...mark, x: s.x, z: s.z, r: s.r, yaw: s.yaw, seed: s.seed });
+  }
   if (layout.oasis) out.push({ type: 'oasis', symbol: 'palms', x: layout.oasis.x, z: layout.oasis.z, r: layout.oasis.r, yaw: 0, seed: 0 });
   return out;
 }
@@ -1002,6 +1014,16 @@ export function collidersOf(layout) {
   if (layout.oasis) for (const p2 of layout.oasis.palms) out.push({ x: p2.x, z: p2.z, r: 0.3, h: 9 });
   return out;
 }
+
+/**
+ * Keep-out discs of the column ruins for the Waker. A ruin that a route to a beacon, or the
+ * ride from one beacon to the next, would run through gets none: there the Waker passes between the columns as it always did.
+ */
+export function ruinDiscs(layout, beacons, camp = { x: 0, z: 0 }) {
+  const routes = [...routesOf(camp, beacons), ...legsOf(camp, beacons)];
+  return layout.ruins.filter((r) => routes.every((q) => routeDistance(q, r.x, r.z) >= RUIN_KEEP + RULES.corridor)).map((r) => ({ x: r.x, z: r.z, keep: RUIN_KEEP }));
+}
+const RUIN_KEEP = 34;
 
 /** Height class of colliders that block even the Waker. */
 const OBSTACLE_TALL = 40;
@@ -1969,6 +1991,23 @@ function erodedBlock(w, h, d, seed, chip, taper = 0, seg = 0.13) {
   return boxUv(g, 1);
 }
 
+/** Constant attributes of the structures material on a ruin piece (see structures/kit.js). */
+function masonAttributes(g, layer) {
+  const n = g.attributes.position.count;
+  const w = new Uint8Array(n * 4), s = new Uint8Array(n * 4);
+  const y = g.attributes.position, ny = g.attributes.normal;
+  for (let i = 0; i < n; i++) {
+    w[i * 4 + 1] = 32;
+    w[i * 4 + 2] = ny.getY(i) < -0.6 ? 120 : 255;
+    w[i * 4 + 3] = layer * 16;
+    s[i * 4] = Math.min(255, Math.max(0, 40 - y.getY(i) * 60));
+    s[i * 4 + 2] = 90;
+  }
+  g.setAttribute('aW', new THREE.BufferAttribute(w, 4, true));
+  g.setAttribute('aS', new THREE.BufferAttribute(s, 4, true));
+  return g;
+}
+
 /** Far LOD of a block or voussoir: a 12-triangle box (the normal map carries the detail). */
 function lowBlock(w, h, d, taper = 0) {
   const g = new THREE.BoxGeometry(w, h, d);
@@ -1981,8 +2020,11 @@ function lowBlock(w, h, d, taper = 0) {
   return boxUv(g, 1);
 }
 
-/** A column drum: shallow-fluted barrel with chipped rims, capped. Origin at the bottom centre. */
-function columnDrum(seed, lod = 0) {
+/**
+ * A column drum: shallow-fluted barrel with chipped rims, capped. Origin at the bottom centre.
+ * `bite` breaks a slab off one side (fraction of the radius).
+ */
+function columnDrum(seed, lod = 0, bite = 0) {
   const b = new GeoBuilder();
   const R = 0.45;
   const pts = [];
@@ -2000,7 +2042,10 @@ function columnDrum(seed, lod = 0) {
       const rim = Math.min(y, 1 - y);
       const chip = rim < 0.12 ? Math.max(0, vnoise3(Math.cos(th) * 3, y * 4, Math.sin(th) * 3, seed) - 0.1) * 0.12 * (1 - rim / 0.12) : 0;
       const pit = 0.015 * fbm3(Math.cos(th) * 6, y * 5, Math.sin(th) * 6, 2, seed + 3);
-      const r = R * barrel * flute * (1 - chip) + pit;
+      // The break: a plane through one side, rough and leaning.
+      const face = Math.cos(th - (seed % 6)) + 0.18 * (y - 0.5);
+      const cut = bite > 0 ? Math.min(1, (1 - bite * (1 + 0.25 * vnoise3(y * 3, th * 1.5, 2, seed + 5))) / Math.max(0.2, face)) : 1;
+      const r = R * barrel * (cut < 1 ? 1 : flute) * (1 - chip) * cut + pit;
       return [r, r];
     },
     m,
@@ -3098,6 +3143,9 @@ export function createDressingSystem(ctx) {
   let readyResolve;
   const whenReady = new Promise((res) => (readyResolve = res));
 
+  /** The buildings (structures/index.js), once the layout is known. @type {ReturnType<typeof createStructures> | null} */
+  let structures = null;
+
   // --- Jobs ---------------------------------------------------------------------------
   const jobs = [];
   jobs.push(
@@ -3122,11 +3170,17 @@ export function createDressingSystem(ctx) {
       state.layout = layout;
       state.landmarks = landmarksOf(layout);
       for (const c of collidersOf(layout)) addCollider(c);
+      if (layout.structures?.length) structures = createStructures(ctx, { sites: layout.structures, root, sandAt: sandArrAt, discs: ruinDiscs(layout, beacons), cliff: {
+        routes: routesOf({ x: 0, z: 0 }, beacons), legs: legsOf({ x: 0, z: 0 }, beacons), beacons, avoid: state.landmarks, seed: world.seed,
+        // The rocks decide where the settlement stands, so it joins the list late.
+        onPlan: (s) => state.landmarks.push({ type: 'dwelling', symbol: 'dwelling', x: s.x, z: s.z, r: s.r, yaw: s.yaw, seed: s.seed }),
+      } });
       // Landmarks and obstacles are final from here on (meshes follow).
       ctx.events?.emit?.('dressing:ready', { landmarks: state.landmarks });
       readyResolve(state.landmarks);
       for (const s of layout.skeletons) yield* buildSkeleton(s);
       yield* buildRuins(layout.ruins);
+      if (structures) yield* structures.jobs();
       yield* buildCairns(layout.cairns);
       for (const w of layout.wrecks) yield* buildWreck(w);
       if (layout.oasis) yield* buildOasis(layout.oasis);
@@ -3472,13 +3526,23 @@ export function createDressingSystem(ctx) {
   // --- Ruins ----------------------------------------------------------------------------
   function* buildRuins(ruins) {
     // Full-detail and far (low) shapes per piece type and variant.
-    const near = [[columnDrum(11), columnDrum(12)], [capital(13)]];
+    const near = [[columnDrum(11), columnDrum(12), columnDrum(17, 0, 0.3), columnDrum(23, 0, 0.45), columnDrum(29, 0, 0.18)], [capital(13), capital(19), capital(27)]];
     yield;
     near.push([erodedBlock(BLOCK_L, BLOCK_H, BLOCK_H, 21, 0.07), erodedBlock(BLOCK_L, BLOCK_H, BLOCK_H, 22, 0.09), erodedBlock(BLOCK_L, BLOCK_H, BLOCK_H, 23, 0.06)]);
     yield;
     near.push([erodedBlock(0.95, 0.6, 0.55, 31, 0.06, 0.22), erodedBlock(0.95, 0.6, 0.55, 32, 0.08, 0.22)]);
     yield;
-    const far = [[columnDrum(11, 1), columnDrum(12, 1)], [capital(13, 1)], [0, 1, 2].map(() => lowBlock(BLOCK_L, BLOCK_H, BLOCK_H)), [0, 1].map(() => lowBlock(0.95, 0.6, 0.55, 0.22))];
+    const far = [[columnDrum(11, 1), columnDrum(12, 1), columnDrum(17, 1, 0.3), columnDrum(23, 1, 0.45), columnDrum(29, 1, 0.18)], [capital(13, 1), capital(19, 1), capital(27, 1)], [0, 1, 2].map(() => lowBlock(BLOCK_L, BLOCK_H, BLOCK_H)), [0, 1].map(() => lowBlock(0.95, 0.6, 0.55, 0.22))];
+    // Masonry layers of the structures kit: dressed drums and blocks, wind-eaten voussoirs.
+    const layers = [LAYER.CLAW, LAYER.RUBBED, LAYER.CHISEL, LAYER.EATEN];
+    for (const set of [near, far]) set.forEach((list, t) => list.forEach((g, v) => masonAttributes(g, v % 3 === 2 ? LAYER.EATEN : layers[t])));
+    /** Shape of a piece: most as planned, the rest broken ones. */
+    const shapeOf = (p, i) => {
+      const h = hash32(i, p.t, Math.round(p.x * 10), 5) / 4294967296;
+      if (p.t === PIECE.DRUM) return h < (p.fallen ? 0.45 : 0.72) ? p.v % 2 : 2 + (Math.floor(h * 97) % 3);
+      if (p.t === PIECE.CAPITAL) return Math.floor(h * 3);
+      return p.v % near[p.t].length;
+    };
     const m = new THREE.Matrix4();
     const e = new THREE.Euler(0, 0, 0, 'YXZ');
     const q = new THREE.Quaternion();
@@ -3487,44 +3551,39 @@ export function createDressingSystem(ctx) {
     for (const r of ruins) {
       // One set of pools per site: frustum culling works per site, debris drops out early.
       const counts = new Map();
-      for (const p of r.pieces) {
-        const key = `${p.fallen ? 1 : 0}:${p.t}:${p.v % near[p.t].length}`;
-        counts.set(key, (counts.get(key) ?? 0) + 1);
-      }
+      const keys = r.pieces.map((p, i) => `${p.fallen ? 1 : 0}:${p.t}:${shapeOf(p, i)}`);
+      for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
+      // Sand first: the pieces read how deep they stand in it.
+      const y0 = world.heightAt(r.x, r.z);
+      const stamps = [];
+      for (const c of r.colliders) stamps.push({ x: c.x - r.x, z: c.z - r.z, r: c.r, h: Math.min(3.2, c.h) });
+      for (const p of r.pieces) if (p.fallen) stamps.push({ x: p.x - r.x, z: p.z - r.z, r: 0.35, h: 0.5 });
+      const sand = structures ? yield* structures.drifted({ x: r.x, z: r.z, y: y0, r: r.r + 8, cell: 0.7, stamps, buildings: [] }) : null;
+      const stone = structures ? structures.ruinMaterial(r.x, r.z) : mats.stone;
       const byKey = new Map();
       for (const [key, n] of counts) {
         const [fl, t, v] = key.split(':').map(Number);
-        const nearPool = new InstancePool(near[t][v], mats.stone, n, CULL.ruin);
-        const farPool = new InstancePool(far[t][v], mats.stone, n, fl ? CULL.ruinDebris : CULL.ruin);
+        const nearPool = new InstancePool(near[t][v], stone, n, CULL.ruin);
+        const farPool = new InstancePool(far[t][v], stone, n, fl ? CULL.ruinDebris : CULL.ruin);
         root.add(nearPool.mesh, farPool.mesh);
         pools.push({ pool: nearPool, kind: 'ruin', band: 'near' }, { pool: farPool, kind: 'ruin', band: 'far', debris: !!fl });
         byKey.set(key, [nearPool, farPool]);
       }
       sandOf(r.x, r.z, sandTmp);
-      for (const p of r.pieces) {
-        const pair = byKey.get(`${p.fallen ? 1 : 0}:${p.t}:${p.v % near[p.t].length}`);
+      r.pieces.forEach((p, i) => {
+        const pair = byKey.get(keys[i]);
         e.set(p.pitch, -p.yaw, p.roll, 'YXZ');
         q.setFromEuler(e);
-        m.compose(pos.set(p.x, p.y, p.z), q, one.setScalar(p.s));
-        pair[0].add(m, p.ground, sandTmp);
-        pair[1].add(m, p.ground, sandTmp);
-      }
-      // Sand drifted against everything wider than about 0.8 m, trailing downwind.
-      const mb = new GeoBuilder({ color: 3 });
-      let k = 0;
-      for (const c of r.colliders) {
-        if (k++ % (c.r < 0.46 ? 2 : 1)) continue;
-        const big = c.r >= 0.8;
-        addMound(mb, world.heightAt, c.x - wind.x * 0.2, c.z - wind.z * 0.2, big ? 1.5 : 0.95, big ? 1.1 : 0.7, big ? 0.5 : 0.32, 1.3, wind, r.x, r.z, sandTmp, r.seed + k);
-      }
-      for (const p of r.pieces) {
-        if (!p.fallen || (p.t !== PIECE.DRUM && p.t !== PIECE.CAPITAL)) continue;
-        addMound(mb, world.heightAt, p.x + wind.x * 0.25, p.z + wind.z * 0.25, 0.95, 0.75, 0.28, 1.4, wind, r.x, r.z, sandTmp, r.seed + ++k);
-      }
-      const mm = moundMesh(mb, r.x, r.z);
-      if (mm) {
-        root.add(mm);
-        sites.push({ group: mm, x: r.x, z: r.z, cull: 400 });
+        // Girth varies a little from piece to piece; heights stay, so stacks still meet.
+        const g = p.t === PIECE.BLOCK || p.t === PIECE.DRUM ? 0.94 + 0.12 * (hash32(i, 3, r.seed, 9) / 4294967296) : 1;
+        m.compose(pos.set(p.x, p.y, p.z), q, one.set(p.s * (p.t === PIECE.DRUM ? g : 1), p.s, p.s * g));
+        const ground = p.ground + (sand ? sand.drift.depth(p.x - r.x, p.z - r.z) : 0);
+        pair[0].add(m, ground, sandTmp);
+        pair[1].add(m, ground, sandTmp);
+      });
+      if (sand?.mesh) {
+        root.add(sand.mesh);
+        sites.push({ group: sand.mesh, x: r.x, z: r.z, cull: 600 });
       }
       yield;
     }
@@ -4077,6 +4136,8 @@ roughnessFactor = mix( mix( 0.45, 0.75, shDry ), 0.3, shSat );`);
           }
         }
       }
+      // Walls are low: only callers that ask for low pieces get them.
+      if (minHeight < 4) structures?.solids.near(x, z, r, out);
       return out.length / 3;
     },
     /** @param {number} dt @param {number} t */
@@ -4099,10 +4160,19 @@ roughnessFactor = mix( mix( 0.45, 0.75, shDry ), 0.3, shSat );`);
       const storm = Math.min(1, world.storm || 0);
       for (const [u, base] of fogKeepBase) u.value = base + (1 - base) * storm;
       updateWater(t);
+      structures?.update();
       pushPlayer();
       if (pendingAim) applyAim();
     },
+    /** Free length of a camera arm among the buildings (m). */
+    clearLength(x, y, z, dx, dy, dz, len) {
+      return structures ? structures.solids.clearLength(x, y, z, dx, dy, dz, len) : len;
+    },
+    get structures() {
+      return structures;
+    },
     dispose() {
+      structures?.dispose();
       scene.remove(root);
       root.traverse((o) => {
         if (o.geometry) o.geometry.dispose();
@@ -4133,6 +4203,25 @@ roughnessFactor = mix( mix( 0.45, 0.75, shDry ), 0.3, shSat );`);
   }
 
   if (ctx.debug) {
+    const framer = createFrame(ctx, () => structures?.sites ?? []);
+    ctx.debug.structures = {
+      /** Hold the camera on a site: see structures/debugFrame.js. */
+      frame: framer.frame,
+      release: framer.release,
+      /** Everything built and at rest? (tools wait for it) */
+      get settled() {
+        return !!structures?.ready;
+      },
+      get sites() {
+        return structures?.sites ?? [];
+      },
+      stats: () => structures?.stats(),
+      /** Build everything now. */
+      finish() {
+        runJobs(Infinity);
+        structures?.refresh();
+      },
+    };
     ctx.debug.dressing = {
       /** Build everything now (synchronously). */
       finish() {

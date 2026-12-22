@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { planShaft, buildShaftGeometry } from '../src/world/beaconLook/shaft.js';
 import { SITE_LOOK, shaftHeight } from '../src/world/beaconLook/sites.js';
-import { dressedHeight, STONE_TILE_M } from '../src/world/beaconLook/stoneTex.js';
+import { createCourtSand, buildSandGeometry, SAND_R } from '../src/world/beaconLook/courtSand.js';
 import { buildFanGeometry, shadowStrength } from '../src/world/beaconLook/courtShadow.js';
 import { columnRadius, buildNearColumnGeometry } from '../src/world/beaconLook/beamNear.js';
 import { buildFarGeometry, FAR_START } from '../src/world/beaconLook/farSpire.js';
@@ -18,24 +18,6 @@ function finite(g) {
   for (const name of Object.keys(g.attributes)) for (const v of g.getAttribute(name).array) if (!Number.isFinite(v)) return false;
   return true;
 }
-
-describe('dressed stone map', () => {
-  it('is deterministic, only cut into the face, and pitted over a good part of it', () => {
-    const a = dressedHeight(128);
-    const b = dressedHeight(128);
-    expect(a).toEqual(b);
-    let pits = 0;
-    for (const v of a) {
-      expect(v).toBeLessThanOrEqual(0.002);
-      expect(v).toBeGreaterThan(-0.006);
-      if (v < -0.001) pits++;
-    }
-    // Point-chisel dressing: pits cover a real share of the face but not all of it.
-    expect(pits / a.length).toBeGreaterThan(0.2);
-    expect(pits / a.length).toBeLessThan(0.9);
-    expect(STONE_TILE_M).toBeGreaterThan(0.2);
-  });
-});
 
 describe('sliced shaft build (spec T14)', () => {
   it('builds the same shaft stage by stage as in one go', () => {
@@ -98,26 +80,37 @@ describe('beam near column and far spire', () => {
 describe('court and mound sand', () => {
   const ground = (x, z) => 100 + 0.02 * x;
   const base = { x: 0, y: 100, z: 0 };
-  it('gives the mound lobes a continuous coverage (aux = 2 + coverage) and finite geometry', () => {
-    const g = buildMoundGeometry({ ground, base, seed: 77 });
+  const sand = createCourtSand({ ground, base, yaw: 0.3, seed: 77 });
+
+  it('draws the sand as one finite sheet that ends under the ground', () => {
+    const g = buildSandGeometry(sand);
+    expect(finite(g)).toBe(true);
+    const p = g.getAttribute('position');
+    let over = 0;
+    for (let i = 0; i < p.count; i++) {
+      const r = Math.hypot(p.getX(i), p.getZ(i));
+      expect(r).toBeLessThanOrEqual(SAND_R + 1e-3);
+      const h = p.getY(i) - (ground(p.getX(i), p.getZ(i)) - 100);
+      if (h > 0) over++;
+      if (r > SAND_R - 0.01) expect(h).toBeLessThan(0.05);
+    }
+    expect(over).toBeGreaterThan(1000);
+    expect(g.index.count / 3).toBeLessThan(26000);
+  });
+
+  it('keeps the mound stone finite and knows how deep it is in the sand', () => {
+    const g = buildMoundGeometry({ sand, base, seed: 77 });
     expect(finite(g)).toBe(true);
     const blk = g.getAttribute('aBlk');
-    const face = g.getAttribute('aFace');
-    let lobe = 0;
-    for (let i = 0; i < blk.count; i++) {
-      const w = blk.getW(i);
-      if (face.getZ(i) < -0.5) {
-        expect(w).toBeGreaterThanOrEqual(2);
-        lobe++;
-        expect(w).toBeLessThan(3);
-      }
-    }
-    expect(lobe).toBeGreaterThan(1000);
+    let under = 0;
+    for (let i = 0; i < blk.count; i++) if (blk.getW(i) < 0) under++;
+    expect(under).toBeGreaterThan(50);
+    expect(under).toBeLessThan(blk.count * 0.8);
   });
 
   it('collects kerb casters and keeps the paving finite', () => {
     const casters = [];
-    const g = buildCourtGeometry({ ground, base, yaw: 0.3, seed: 9, part: 'paving', casters });
+    const g = buildCourtGeometry({ sand, seed: 9, casters });
     expect(finite(g)).toBe(true);
     expect(casters.length).toBeGreaterThan(30);
   });

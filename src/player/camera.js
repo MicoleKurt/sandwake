@@ -207,7 +207,9 @@ export function createCameraSystem(ctx) {
         break;
       }
     }
-    return len;
+    // realism hook (v2-structures): walls shorten the arm, so the camera never sits inside one.
+    const cl = ctx.systems.dressing?.clearLength;
+    return cl ? Math.min(len, cl(from.x, from.y, from.z, dirX, dirY, dirZ, len)) : len;
   }
 
   /** Title: the menus system owns the vista pose and FOV; only re-snap on leaving it. */

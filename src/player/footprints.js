@@ -382,7 +382,8 @@ export function createFootprintSystem(ctx) {
    * @param {boolean} sprint
    */
   function stamp(x, z, yaw, side, sprint) {
-    const strength = printStrength(world.surfaceAt(x, z));
+    // The court of a tower is rock with blown sand on it: where the sand lies it takes a print.
+    const strength = printStrength(ctx.systems?.beacons?.sandCovers?.(x, z) ? 'sand' : world.surfaceAt(x, z));
     if (strength <= 0) return false;
     world.normalAt(x, z, n);
     const slope = Math.min(1, Math.sqrt(Math.max(0, 1 - n.y * n.y)) / Math.max(0.2, n.y));

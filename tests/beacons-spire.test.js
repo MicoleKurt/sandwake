@@ -136,7 +136,7 @@ describe('spire geometry', () => {
     let seam = 0;
     for (let i = 0; i < face.count; i++) if (face.getX(i) === 1) seam++;
     expect(seam).toBeGreaterThan(0);
-    expect(g.index.count / 3).toBeLessThan(20000);
+    expect(g.index.count / 3).toBeLessThan(35000); // raised on purpose: v2-structures 3.1
   });
 
   it('builds the pedestal, the ring and a pavement whose tops face up', () => {

@@ -15,6 +15,7 @@
  */
 import { mulberry32 } from '../../core/rng.js';
 import { Emitter, V, chamferBox, hash01 } from './emit.js';
+import { emitBlock, courseHeights } from './block.js';
 import { STAGE_FRACTIONS } from './sites.js';
 
 const SQ3 = Math.sqrt(3);
@@ -30,8 +31,13 @@ export const STRING = Object.freeze({ h: 0.55, p: 0.18, step: 0.1 });
 const CORNICE = 0.5;
 /** Glass kinds (aBlk.w on the glass geometry). */
 export const GLASS_KIND = Object.freeze({ seam: 0, niche: 1, plate: 2, throat: 3 });
-/** Block chamfer by course: the lowest three are worn rounder (spec B3). */
-const chamfOf = (ci) => (ci === 0 ? 0.055 : ci === 1 ? 0.035 : ci === 2 ? 0.028 : 0.02);
+/** Depth of the joint line behind the faces, and half the open width of a joint (m). */
+const JOINT_D = 0.034;
+const JOINT_W = 0.005;
+/** Width of the upright jamb stones beside each niche (m). */
+export const JAMB = 0.36;
+/** Deepest undercut of the foot (m); the shader reads the scour as a fraction of it. */
+const SCOUR = 0.15;
 /** Side of the pedestal's top tier, which carries the wake plates (court.js TIERS[2]). */
 const PLATE_TIER_SIDE = 7.2;
 /** Prevailing wind (direction the wind blows toward), as heightfield.PREVAILING_WIND. */
@@ -86,26 +92,20 @@ export function planShaft(p) {
     let y0 = s.y0;
     const heights = [];
     if (s.i === 0) {
-      heights.push(NICHE.h);
+      // Three courses beside the niche, between its upright jamb stones.
+      const w = [0.82 + rnd() * 0.22, 0.66 + rnd() * 0.2, 0.56 + rnd() * 0.2];
+      const sum = w[0] + w[1] + w[2];
+      for (const v of w) heights.push((v / sum) * NICHE.h);
       y0 += NICHE.h;
     }
-    const len = s.wallTop - y0;
-    const target = 1.2 - 0.45 * ((y0 + s.wallTop) / 2 / H);
-    const n = Math.max(1, Math.round(len / target));
-    const w = [];
-    let sum = 0;
-    for (let k = 0; k < n; k++) {
-      const v = 1 + (rnd() - 0.5) * 0.16;
-      w.push(v);
-      sum += v;
-    }
-    for (const v of w) heights.push((v / sum) * len);
+    heights.push(...courseHeights(s.wallTop - y0, rnd, 1 - 0.12 * s.i));
     let yy = s.y0;
     for (const h of heights) {
       const ci = courses.length;
       const parity = ci % 2;
       const n2 = s.i <= 1 ? 2 + parity : 1 + parity;
-      courses.push({ y0: yy, y1: yy + h, stage: s.i, inner: ci === 0 ? NICHE.w / 2 : SLOT_HALF, n: n2, joints: [] });
+      const inNiche = s.i === 0 && yy + h <= NICHE.h + 1e-6;
+      courses.push({ y0: yy, y1: yy + h, stage: s.i, inner: inNiche ? NICHE.w / 2 + JAMB : SLOT_HALF, n: n2, joints: [] });
       yy += h;
     }
   }
@@ -121,19 +121,22 @@ export function planShaft(p) {
         const js = [];
         const span = half(c, c.y0) - c.inner;
         for (let k = 1; k < c.n; k++) {
-          let t = k / c.n + (rnd() - 0.5) * 0.04;
+          // Hand-cut lengths: each joint wanders by an eighth of a stone, then steps clear of
+          // the joints of the course below.
+          let t = Math.min(0.88, Math.max(0.12, (k + (rnd() - 0.5) * 0.34) / c.n));
           if (below) {
             const bj = below.joints[f][hs];
             const spanB = half(below, c.y0) - below.inner;
-            for (let tries = 0; tries < 6; tries++) {
-              const u = c.inner + t * span;
-              let clash = false;
-              for (const tb of bj) if (Math.abs(below.inner + tb * spanB - u) < 0.26) clash = true;
-              if (!clash) break;
-              t = clamp01(t + (k / c.n < 0.5 ? -0.06 : 0.06));
+            const clear = (q) => bj.every((tb) => Math.abs(below.inner + tb * spanB - (c.inner + q * span)) >= 0.27);
+            for (let step = 1; step < 40 && !clear(t); step++) {
+              const q = t + (step % 2 ? 1 : -1) * Math.ceil(step / 2) * 0.02;
+              if (q >= 0.1 && q <= 0.9 && clear(q)) {
+                t = q;
+                break;
+              }
             }
           }
-          js.push(Math.min(0.9, Math.max(0.1, t)));
+          js.push(t);
         }
         faces.push(js);
       }
@@ -195,14 +198,25 @@ export function planShaft(p) {
     return { course: ci, face, half: hs, len: (1 - tLast) * span, h: c.y1 - c.y0, depth: 0.7 };
   });
 
-  return { H, twist: p.twist, lantern: p.lantern, throat: p.throat ?? 1.6, finial: p.finial ?? 0, sideFoot: p.sideFoot, sideTop: p.sideTop, stages, courses, pieces, missing, corner, seed: p.seed, shear: p.shear ?? 0 };
+  // Repairs: two to four stones on the lower stages replaced by small brickwork, one by a paler
+  // new stone. Keys are course:face:half:block.
+  const patches = [];
+  const low = courses.map((c, i) => i).filter((i) => courses[i].y0 > 2.6 && courses[i].y1 < H * 0.42 && courses[i].y1 - courses[i].y0 > 0.5);
+  const np = 3 + Math.floor(rnd() * 2);
+  for (let k = 0; k < np && low.length; k++) {
+    const ci = low[Math.floor(rnd() * low.length)];
+    patches.push({ key: `${ci}:${Math.floor(rnd() * 3)}:${Math.floor(rnd() * 2)}:${Math.floor(rnd() * courses[ci].n)}`, kind: k === 0 ? 'stone' : 'brick' });
+  }
+
+  return { H, patches, twist: p.twist, lantern: p.lantern, throat: p.throat ?? 1.6, finial: p.finial ?? 0, sideFoot: p.sideFoot, sideTop: p.sideTop, stages, courses, pieces, missing, corner, seed: p.seed, shear: p.shear ?? 0 };
 }
 
 /** One course per stage wall (the niche course kept), for the mid LOD. */
 function midCourses(plan) {
-  const out = [plan.courses[0]];
+  const none = [[[], []], [[], []], [[], []]];
+  const out = [{ y0: 0, y1: NICHE.h, stage: 0, inner: NICHE.w / 2, n: 1, joints: none }];
   for (const s of plan.stages) {
-    const y0 = s.i === 0 ? plan.courses[0].y1 : s.y0;
+    const y0 = s.i === 0 ? NICHE.h : s.y0;
     out.push({ y0, y1: s.wallTop, stage: s.i, inner: SLOT_HALF, n: 1, joints: [[[], []], [[], []], [[], []]] });
   }
   return out;
@@ -276,7 +290,7 @@ export function buildShaftGeometry(plan, opt = {}) {
    * shared arris and the band runs round the corner unbroken.
    */
   const erosion = (k, u, y) => {
-    if (y > 1.9 || !near) return 0;
+    if (y > 2.6 || !near) return 0;
     const a0 = ap(Math.min(y, 1.8), 0);
     const px = FN[k][0] * a0 + FT[k][0] * u;
     const pz = FN[k][1] * a0 + FT[k][1] * u;
@@ -285,10 +299,10 @@ export function buildShaftGeometry(plan, opt = {}) {
     const wx = (px * cyaw + pz * syaw) / l;
     const wz = (-px * syaw + pz * cyaw) / l;
     const wk = smoothstep(-0.2, 0.6, -(wx * WIND.x + wz * WIND.z));
-    const ym = 0.74 + 0.15 * Math.sin(th * 3 + 1.3 + plan.seed % 7) + 0.05 * Math.sin(th * 7);
-    const wd = 0.3 * (0.85 + 0.25 * Math.sin(th * 5 + 0.4));
-    const dep = 0.065 * wk * (0.72 + 0.28 * Math.sin(th * 4 + 2));
-    return dep * Math.exp(-(((y - ym) / wd) ** 2));
+    const ym = 0.62 + 0.16 * Math.sin(th * 3 + 1.3 + plan.seed % 7) + 0.07 * Math.sin(th * 7);
+    const wd = 0.42 * (0.85 + 0.25 * Math.sin(th * 5 + 0.4));
+    const dep = SCOUR * (0.12 + 0.88 * wk) * (0.7 + 0.2 * Math.sin(th * 4 + 2) + 0.1 * Math.sin(th * 11 + 1));
+    return dep * Math.exp(-(((y - ym) / wd) ** 2)) * smoothstep(2.6, 1.9, y);
   };
   /**
    * Point on face k at lateral u, height y, depth d (inward) from stage si's face. Inside the
@@ -318,184 +332,178 @@ export function buildShaftGeometry(plan, opt = {}) {
   const arris = (u, y, si) => smoothstep(0.45, 0.0, ap(y, si) * SQ3 - Math.abs(u));
   // The mid LOD lays one course per stage wall (plus the niche course): no joints.
   const courses = near ? plan.courses : midCourses(plan);
-  const stageOf = (ci) => plan.stages[courses[ci].stage];
   const missingSet = new Set(plan.missing.map((m) => `${m.course}:${m.face}:${m.half}`));
 
   // --- Blocks -------------------------------------------------------------------------
+  const patchOf = new Map(plan.patches.map((q) => [q.key, q.kind]));
+  /** Slow relief of the wall (m), so long faces are never quite true. */
+  const heave = (k, u, y) => 0.007 * Math.sin(u * 1.7 + y * 0.9 + k * 2.1 + plan.seed % 11) + 0.004 * Math.sin(u * 4.1 - y * 3.3 + k);
+  /** Final (twisted) position on face k. */
+  const PW = (k, u, y, d, si) => {
+    const p = W(k, u, y, d, si);
+    xf(p);
+    return p;
+  };
+  /** Stones of a course: [t0, t1, y0, y1] in normalised lateral position; a tall one is sometimes two. */
+  const stones = (c, k, hs, ci) => {
+    const ts = near ? [0, ...c.joints[k][hs], 1] : [0, 1];
+    const out = [];
+    for (let b = 0; b + 1 < ts.length; b++) {
+      const key = `${ci}:${k}:${hs}:${b}`;
+      const h = c.y1 - c.y0;
+      const q = hash01(plan.seed * 17 + ci * 977 + k * 61 + hs * 13 + b);
+      if (near && h > 0.72 && q < 0.2 && !patchOf.has(key) && !missingSet.has(`${ci}:${k}:${hs}`)) {
+        const m = c.y0 + h * (0.42 + q * 0.8);
+        out.push([ts[b], ts[b + 1], c.y0, m, b, key], [ts[b], ts[b + 1], m, c.y1, b, key]);
+      } else out.push([ts[b], ts[b + 1], c.y0, c.y1, b, key]);
+    }
+    return out;
+  };
   let blockId = 0;
+  /** One stone between lateral parameters t0..t1 of a course half. */
+  const layStone = (c, si, k, hs, t0, t1, y0, y1, kind, last, jamb) => {
+    blockId++;
+    const sgn = hs === 0 ? -1 : 1;
+    const st = plan.stages[si];
+    const hh = (n) => hash01(plan.seed * 131 + blockId * 7 + n * 1013);
+    const hsh = hh(0);
+    const inner = jamb ? NICHE.w / 2 : c.inner;
+    const U = (t, y, d) => sgn * (inner + t * (jamb ? JAMB : (ap(y, si) - d) * SQ3 - inner));
+    const ym = (y0 + y1) / 2;
+    const bw = Math.abs(U(t1, ym, 0) - U(t0, ym, 0));
+    const bh = y1 - y0;
+    if (bw < 0.05) return;
+    let tone = 0.12 + 0.76 * hh(1);
+    if (kind === 'brick') tone = 2 + hh(1);
+    else if (kind === 'stone') tone = 1.25;
+    // Weather side: rounder arrises, more knocked corners, low down most of all.
+    const wk = windK[k];
+    const lowK = 1 - smoothstep(1.5, 13, y0);
+    const r = near ? (0.012 + 0.02 * hh(2)) * (1 + 1.3 * wk * (0.35 + 0.65 * lowK)) : 0.05;
+    // The arris of the plan belongs to two faces: its radius depends on the corner and the
+    // course only, so both stones meet on one line.
+    const cn = hs === 1 ? (k + 1) % 3 : k;
+    const wc = Math.max(windK[cn], windK[(cn + 2) % 3]);
+    const rA = near ? 0.02 + 0.05 * (0.3 + 0.7 * wc) * (0.4 + 0.6 * (1 - smoothstep(1.5, 13, c.y0))) * (0.6 + 0.8 * hash01(plan.seed * 29 + Math.round(c.y0 * 50) * 13 + cn)) : 0.06;
+    const chip = [0, 0, 0, 0];
+    if (near && kind !== 'brick') {
+      const p = 0.1 + 0.13 * lowK + 0.08 * wk;
+      for (let q = 0; q < 4; q++) if (hh(10 + q) < p) chip[q] = 0.012 + 0.016 * hh(20 + q);
+    }
+    const fine = near && y0 < 6.5;
+    const eMid = { r, d: JOINT_D };
+    const seam = t0 === 0 && !jamb;
+    emitBlock(stone, {
+      P: (t, y, d) => PW(k, U(t, y, d), y, d, si),
+      vert: (t, y, d, aoK, edge) => {
+        const u = U(t, y, d);
+        const er = near && y < 2.6 ? erosion(k, u, y) / SCOUR : 0;
+        const lu = Math.abs(u - U(t0, y, d));
+        const wear = Math.min(1, arris(u, y, si) * 0.8 + 0.9 * er + edge * (0.25 + 0.35 * wk));
+        return V(0, 0, 0, seamDist(u, y), y, wear, tone, aoK * hAO(y) * (1 - 0.25 * er), bw, bh, lu, y - y0, hsh, Math.max(0, st.wallTop - y));
+      },
+      a0: t0 + (seam || t0 === 0 ? 0 : (JOINT_W / bw) * (t1 - t0)),
+      a1: t1 - (last ? 0 : (JOINT_W / bw) * (t1 - t0)),
+      w: bw,
+      y0: y0 + JOINT_W,
+      y1: y1 - JOINT_W,
+      nu: near ? Math.max(1, Math.round(bw / (fine ? 0.34 : 1.3))) : 1,
+      nv: near ? Math.max(1, Math.round(bh / (fine ? 0.3 : 0.9))) : 1,
+      e: { l: { r: near ? r : 0.03, d: JOINT_D }, r: last ? { r: rA * SQ3, d: rA } : eMid, b: eMid, t: eMid },
+      off: near ? (hh(4) - 0.5) * 0.024 + (kind === 'brick' ? 0.03 : 0) - (hh(9) < 0.06 ? 0.022 : 0) : 0,
+      tu: near ? (hh(5) - 0.5) * 0.02 : 0,
+      tv: near ? (hh(6) - 0.5) * 0.02 : 0,
+      belly: near && kind !== 'brick' ? 0.006 * hh(7) : 0,
+      chip: near ? chip : undefined,
+      chipR: 0.12 + 0.12 * hh(8),
+      rough: near ? (t, y) => heave(k, U(t, y, 0), y) : undefined,
+      flip: sgn,
+    });
+    // Lifting boss left on one stone in twelve.
+    if (near && si <= 1 && y0 > 2 && !kind && hsh < 0.08) {
+      const uc = U((t0 + t1) / 2, ym, 0);
+      const attr = V(0, 0, 0, seamDist(uc, ym), ym, 0.4, tone, hAO(ym), 0.14, 0.14, 0, 0, hsh, 0);
+      chamferBox(stone, (v) => {
+        const p = W(k, uc + v[0] * sgn, ym + v[1], -(v[2] + 0.05), si);
+        v[0] = p[0];
+        v[1] = p[1];
+        v[2] = p[2];
+        v[4] = ym;
+      }, 0.13, 0.13, 0.12, 0.03, attr);
+    }
+  };
   for (let ci = 0; ci < courses.length; ci++) {
     const c = courses[ci];
-    const st = stageOf(ci);
     const si = c.stage;
-    if (!inStage(si)) {
-      blockId += 6 * Math.max(1, near ? c.n : 1);
-      continue;
-    }
-    const chamf = chamfOf(ci);
-    // Bed joints close at one depth for both courses (the larger chamfer), so no gap opens
-    // between the bevels of two courses.
-    const jd0 = ci > 0 ? Math.max(chamf, chamfOf(ci - 1)) : chamf;
-    const jd1 = ci + 1 < courses.length ? Math.max(chamf, chamfOf(ci + 1)) : chamf;
-    const foot = near && ci === 0;
-    const nv = foot ? 11 : 1;
-    const nuBase = 1;
-    // Dark core behind the joints: one quad each side of the slot (or niche), 2 cm behind the
-    // deepest chamfer, so no joint ever shows the sky through the shell.
-    {
-      const D = Math.max(jd0, jd1) + 0.02;
-      for (let k = 0; k < 3; k++) {
-        for (let hs = 0; hs < 2; hs++) {
-          if (near && missingSet.has(`${ci}:${k}:${hs}`)) continue;
-          const sg = hs === 0 ? -1 : 1;
-          if (sheared(k, sg * c.inner, c.y0) || sheared(k, sg * ap(c.y0, si) * SQ3 * 0.95, c.y0)) continue;
-          const cp = (y, outer) => {
-            const u = sg * (outer ? (ap(y, si) - D) * SQ3 : c.inner);
-            const P = W(k, u, y, D, si);
-            return V(P[0], P[1], P[2], -6, y, 0, 0.1, 0.2, 0, 0, 0, 0, 0.5, 0);
-          };
-          stone.quad(cp(c.y0, false), cp(c.y0, true), cp(c.y1, true), cp(c.y1, false), FN[k][0], 0, FN[k][1]);
-        }
-      }
-    }
+    // Stone numbers are fixed per course, so a stage built alone matches the whole shaft.
+    blockId = ci * 40;
+    if (!inStage(si)) continue;
     for (let k = 0; k < 3; k++) {
       for (let hs = 0; hs < 2; hs++) {
-        const sgn = hs === 0 ? -1 : 1;
-        const ts = near ? [0, ...c.joints[k][hs], 1] : [0, 1];
-        for (let b = 0; b + 1 < ts.length; b++) {
-          blockId++;
-          const hsh = hash01(plan.seed * 131 + blockId * 7);
-          const tone = 0.15 + 0.7 * hash01(blockId * 31 + plan.seed);
-          const isMissing = near && b === ts.length - 2 && missingSet.has(`${ci}:${k}:${hs}`);
-          if (sheared(k, sgn * (c.inner + ((ts[b] + ts[b + 1]) / 2) * ((ap(c.y0, si)) * SQ3 - c.inner)), (c.y0 + c.y1) / 2)) continue;
-          // Lateral position (m, signed) at parameter t, height y, depth d.
-          const U = (t, y, d) => {
-            const span = (ap(y, si) - d) * SQ3 - c.inner;
-            return sgn * (c.inner + t * span);
+        const sg = hs === 0 ? -1 : 1;
+        const gone = near && missingSet.has(`${ci}:${k}:${hs}`);
+        // Core behind the joints: packed mortar and shade, so no joint shows the sky.
+        if (!gone && !(sheared(k, sg * c.inner, c.y0) || sheared(k, sg * ap(c.y0, si) * SQ3 * 0.95, c.y0))) {
+          const D = JOINT_D + 0.008;
+          const cp = (y, outer) => {
+            // (Beside the niche it reaches in behind the jamb stone.)
+            const u = sg * (outer ? (ap(y, si) - D) * SQ3 : near && c.inner > 0.6 ? NICHE.w / 2 + 0.03 : c.inner);
+            const p = W(k, u, y, D, si);
+            // aux under 0 marks mortar; the lowest joints are packed with sand.
+            return V(p[0], p[1], p[2], -6, y, 0, 0.5, 0.42 * hAO(y), 0, 0, 0, 0, 0.5, -1);
           };
-          const ta = ts[b];
-          const tb = ts[b + 1];
-          const bw = Math.abs(U(tb, c.y0, 0) - U(ta, c.y0, 0));
-          const bh = c.y1 - c.y0;
-          const drip = st.wallTop - c.y0;
-          const mk = (t, y, d, aoMul, uOff = 0) => {
-            const u = U(t, y, d) + sgn * uOff;
-            const P = W(k, u, y, d, si);
-            const lu = Math.abs(u - U(ta, y, d));
-            // Inside the scoured band: blasted (pale, smoother) and darker in the groove.
-            const er = foot ? erosion(k, u, y) / 0.065 : 0;
-            return V(P[0], P[1], P[2], seamDist(u, y), y, Math.min(1, arris(u, y, si) + 0.9 * er), tone, aoMul * hAO(y) * (1 - 0.3 * er), bw, bh, lu, y - c.y0, hsh, Math.max(0, st.wallTop - y));
-          };
-          if (isMissing) {
-            // The block is gone: a dark socket into the core.
+          const nc = near && c.y0 < 2.2 ? 4 : 1;
+          for (let q = 0; q < nc; q++) {
+            const ya = c.y0 + ((c.y1 - c.y0) * q) / nc, yb = c.y0 + ((c.y1 - c.y0) * (q + 1)) / nc;
+            // Split along the wall too: the twist bends a long quad off the stones.
+            const m = (p, q2) => p.map((v, i) => (v + q2[i]) / 2);
+            const A = cp(ya, false), B = cp(ya, true), C = cp(yb, true), E = cp(yb, false);
+            stone.quad(A, m(A, B), m(E, C), E, FN[k][0], 0, FN[k][1]);
+            stone.quad(m(A, B), B, C, m(E, C), FN[k][0], 0, FN[k][1]);
+          }
+        }
+        const list = stones(c, k, hs, ci);
+        const bMax = list[list.length - 1][4];
+        for (const [t0, t1, y0, y1, b, key] of list) {
+          const last = b === bMax;
+          if (sheared(k, sg * (c.inner + ((t0 + t1) / 2) * (ap(c.y0, si) * SQ3 - c.inner)), (y0 + y1) / 2)) {
+            blockId++;
+            continue;
+          }
+          if (gone && last) {
+            // The stone is gone: a dark socket into the core.
+            blockId++;
+            const U = (t, y, d) => sg * (c.inner + t * ((ap(y, si) - d) * SQ3 - c.inner));
+            const mk = (t, y, d, ao, tone) => {
+              const u = U(t, y, d);
+              const p = W(k, u, y, d, si);
+              return V(p[0], p[1], p[2], seamDist(u, y), y, 0, tone, ao * hAO(y), 0, 0, 0, 0, 0.3, Math.max(0, plan.stages[si].wallTop - y));
+            };
             const D = 0.7;
-            const p00 = mk(ta, c.y0, 0, 0.5), p10 = mk(tb, c.y0, 0, 0.5), p11 = mk(tb, c.y1, 0, 0.5), p01 = mk(ta, c.y1, 0, 0.5);
-            const q00 = mk(ta, c.y0, D, 0.3), q10 = mk(tb, c.y0, D, 0.3), q11 = mk(tb, c.y1, D, 0.3), q01 = mk(ta, c.y1, D, 0.3);
-            for (const q of [q00, q10, q11, q01]) q[6] = 0.05;
+            const p00 = mk(t0, y0, 0, 0.5, 0.3), p10 = mk(t1, y0, 0, 0.5, 0.3), p11 = mk(t1, y1, 0, 0.5, 0.3), p01 = mk(t0, y1, 0, 0.5, 0.3);
+            const q00 = mk(t0, y0, D, 0.3, 0.05), q10 = mk(t1, y0, D, 0.3, 0.05), q11 = mk(t1, y1, D, 0.3, 0.05), q01 = mk(t0, y1, D, 0.3, 0.05);
             const n = FN[k];
             stone.quad(q00, q10, q11, q01, n[0], 0, n[1]);
             stone.quad(p00, p10, q10, q00, 0, 1, 0);
             stone.quad(p01, p11, q11, q01, 0, -1, 0);
-            stone.quad(p00, p01, q01, q00, FT[k][0] * sgn, 0, FT[k][1] * sgn);
-            stone.quad(p10, p11, q11, q10, -FT[k][0] * sgn, 0, -FT[k][1] * sgn);
+            stone.quad(p00, p01, q01, q00, FT[k][0] * sg, 0, FT[k][1] * sg);
+            stone.quad(p10, p11, q11, q10, -FT[k][0] * sg, 0, -FT[k][1] * sg);
             continue;
           }
-          // Inset face grid at depth 0 (chamfer c inside the joint outline).
-          const cy0 = c.y0 + chamf;
-          const cy1 = c.y1 - chamf;
-          const nu = foot ? Math.max(2, Math.ceil(bw / 0.28)) : nuBase;
-          // Points along t for the face, inset by the chamfer in metres.
-          const Tface = (i, y) => {
-            const span = ap(y, si) * SQ3 - c.inner;
-            const tA = ta + chamf / span;
-            const tB = tb - chamf / span;
-            return tA + ((tB - tA) * i) / nu;
-          };
-          const grid = [];
-          for (let j = 0; j <= nv; j++) {
-            const y = cy0 + ((cy1 - cy0) * j) / nv;
-            const row = [];
-            for (let i = 0; i <= nu; i++) row.push(mk(Tface(i, y), y, 0, 1));
-            grid.push(row);
-          }
-          const n = FN[k];
-          if (foot) {
-            // The scoured foot: smooth normals across the groove (twisted positions, normals
-            // from the grid neighbours).
-            const g2 = grid.map((row) => row.map((v) => {
-              const w = v.slice();
-              xf(w);
-              return w;
-            }));
-            const on = [n[0], 0, n[1]];
-            xf(on);
-            const nn = g2.map((row, j) => row.map((_, i) => {
-              const a = g2[j][Math.min(nu, i + 1)], b = g2[j][Math.max(0, i - 1)];
-              const c2 = g2[Math.min(nv, j + 1)][i], d2 = g2[Math.max(0, j - 1)][i];
-              const tu = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-              const tv = [c2[0] - d2[0], c2[1] - d2[1], c2[2] - d2[2]];
-              let x = tu[1] * tv[2] - tu[2] * tv[1], y = tu[2] * tv[0] - tu[0] * tv[2], z = tu[0] * tv[1] - tu[1] * tv[0];
-              if (x * on[0] + z * on[2] < 0) { x = -x; y = -y; z = -z; }
-              const l = Math.hypot(x, y, z) || 1;
-              return [x / l, y / l, z / l];
-            }));
-            for (let j = 0; j < nv; j++)
-              for (let i = 0; i < nu; i++) {
-                stone.smoothTri(g2[j][i], nn[j][i], g2[j][i + 1], nn[j][i + 1], g2[j + 1][i + 1], nn[j + 1][i + 1]);
-                stone.smoothTri(g2[j][i], nn[j][i], g2[j + 1][i + 1], nn[j + 1][i + 1], g2[j + 1][i], nn[j + 1][i]);
-              }
-          } else {
-            for (let j = 0; j < nv; j++)
-              for (let i = 0; i < nu; i++) stone.quad(grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i], n[0], 0, n[1]);
-          }
-          // Joint outline at the joint depth; the bevels darken toward it (joints read dark, not
-          // sky-lit, under the coarse shadow cascades: spec T11). Bed joints share one depth.
-          const J = (t, y) => mk(t, y, y <= c.y0 + 1e-6 ? jd0 : y >= c.y1 - 1e-6 ? jd1 : chamf, 0.22);
-          const dk = (v) => {
-            const w = v.slice();
-            w[7] *= 0.42;
-            return w;
-          };
-          // Bottom and top bevels.
-          for (let i = 0; i < nu; i++) {
-            const t0 = ta + ((tb - ta) * i) / nu;
-            const t1 = ta + ((tb - ta) * (i + 1)) / nu;
-            stone.quad(J(t0, c.y0), J(t1, c.y0), dk(grid[0][i + 1]), dk(grid[0][i]), n[0], -1, n[1]);
-            stone.quad(J(t0, c.y1), J(t1, c.y1), dk(grid[nv][i + 1]), dk(grid[nv][i]), n[0], 1, n[1]);
-          }
-          // Side bevels.
-          for (let j = 0; j < nv; j++) {
-            const ya = j === 0 ? c.y0 : grid[j][0][1];
-            const yb = j + 1 === nv ? c.y1 : grid[j + 1][0][1];
-            const s0 = FT[k][0] * sgn;
-            const s1 = FT[k][1] * sgn;
-            stone.quad(J(ta, ya), J(ta, yb), dk(grid[j + 1][0]), dk(grid[j][0]), n[0] - s0, 0, n[1] - s1);
-            stone.quad(J(tb, ya), J(tb, yb), dk(grid[j + 1][nu]), dk(grid[j][nu]), n[0] + s0, 0, n[1] + s1);
-          }
-          // Lifting boss on one block in eleven (stages 1-2).
-          if (near && si <= 1 && ci > 0 && hsh < 0.09) {
-            const tm = (ta + tb) / 2;
-            const ym = (c.y0 + c.y1) / 2 + (hsh - 0.045) * 4;
-            const uc = U(tm, ym, 0);
-            const attr = V(0, 0, 0, seamDist(uc, ym), ym, 0.4, tone, hAO(ym), 0.14, 0.14, 0, 0, hsh, 0);
-            chamferBox(stone, (v) => {
-              const P = W(k, uc + v[0] * sgn, ym + v[1], -(v[2] + 0.06), si);
-              v[0] = P[0];
-              v[1] = P[1];
-              v[2] = P[2];
-              v[4] = ym;
-            }, 0.13, 0.13, 0.12, 0.025, attr);
-          }
+          layStone(c, si, k, hs, t0, t1, y0, y1, patchOf.get(key), last, false);
         }
+        // The upright jamb stone beside the niche, full height.
+        if (near && ci === 0) layStone(c, 0, k, hs, 0, 1, 0, NICHE.h, undefined, false, true);
       }
     }
   }
 
-  // --- Niche (course 0) ----------------------------------------------------------------
-  const c0 = plan.courses[0];
+  // --- Niche ----------------------------------------------------------------------------
+  const c0 = { y1: NICHE.h };
   for (let k = 0; k < 3 && inStage(0); k++) {
     const n = FN[k];
     const hw = NICHE.w / 2;
-    const ch0 = chamfOf(0);
+    const ch0 = JOINT_D;
     const P = (u, y, d, ao, f0 = -6) => {
       const p = W(k, u, y, d, 0);
       return V(p[0], p[1], p[2], f0, y, 0, 0.3, ao * hAO(y), 0, 0, 0, 0, 0.5, 0);
@@ -567,8 +575,8 @@ export function buildShaftGeometry(plan, opt = {}) {
   for (let ci = 1; ci < courses.length; ci++) {
     const c = courses[ci];
     const si = c.stage;
-    if (!inStage(si)) continue;
-    const chamf = chamfOf(ci);
+    // The seam starts over the niche head.
+    if (!inStage(si) || c.y0 < NICHE.h - 1e-6) continue;
     const st = plan.stages[si];
     for (let k = 0; k < 3; k++) {
       const n = FN[k];
@@ -576,14 +584,14 @@ export function buildShaftGeometry(plan, opt = {}) {
         const p = W(k, u, y, d, si);
         return V(p[0], p[1], p[2], f0, y, 0, 0.35, ao * hAO(y), 0, 0, 0, 0, 0.5, Math.max(0, st.wallTop - y));
       };
-      const d0 = near ? chamf : 0;
+      const d0 = near ? JOINT_D : 0.02;
       if (sheared(k, 0, (c.y0 + c.y1) / 2)) continue;
       for (const s of [-1, 1]) {
         stone.quad(P(s * SLOT_HALF, c.y0, d0, 2, 0.8), P(s * SLOT_HALF, c.y1, d0, 2, 0.8), P(s * SLOT_HALF, c.y1, SLOT_DEPTH, 3, 0.45), P(s * SLOT_HALF, c.y0, SLOT_DEPTH, 3, 0.45), -FT[k][0] * s, 0, -FT[k][1] * s);
       }
       stone.quad(P(-SLOT_HALF, c.y0, SLOT_DEPTH, 3.5, 0.35), P(SLOT_HALF, c.y0, SLOT_DEPTH, 3.5, 0.35), P(SLOT_HALF, c.y1, SLOT_DEPTH, 3.5, 0.35), P(-SLOT_HALF, c.y1, SLOT_DEPTH, 3.5, 0.35), n[0], 0, n[1]);
       // Close the slot under each string course and over the stage foot.
-      const first = courses[ci - 1].stage !== si;
+      const first = courses[ci - 1].stage !== si || Math.abs(c.y0 - NICHE.h) < 1e-6;
       const lastC = ci + 1 >= courses.length || courses[ci + 1].stage !== si;
       if (lastC) stone.quad(P(-SLOT_HALF, c.y1, 0, 2.5, 0.5), P(SLOT_HALF, c.y1, 0, 2.5, 0.5), P(SLOT_HALF, c.y1, SLOT_DEPTH, 3, 0.4), P(-SLOT_HALF, c.y1, SLOT_DEPTH, 3, 0.4), 0, -1, 0);
       if (first) stone.quad(P(-SLOT_HALF, c.y0, 0, 2.5, 0.5), P(SLOT_HALF, c.y0, 0, 2.5, 0.5), P(SLOT_HALF, c.y0, SLOT_DEPTH, 3, 0.4), P(-SLOT_HALF, c.y0, SLOT_DEPTH, 3, 0.4), 0, 1, 0);
@@ -691,15 +699,19 @@ export function buildShaftGeometry(plan, opt = {}) {
     if (s.last || !inStage(s.i)) continue;
     const p = STRING.p;
     ring(s.i, [
+      // (Bed and top reach in behind the wall faces, or the joints beside them show the sky.)
+      [0.16, s.wallTop, 0.4, 0],
       [0, s.wallTop, 0.55, 0],
       [-p, s.wallTop, 0.75, 0.3],
       [-p, s.y1 - 0.14, 1, 0.6],
       [STRING.step, s.y1, 0.85, 0.2],
+      [STRING.step + 0.16, s.y1, 0.5, 0],
     ], 2.1, false);
   }
   const top = plan.stages[plan.stages.length - 1];
   const topOn = inStage(top.i);
   if (topOn && !(near && plan.shear > 0)) ring(top.i, [
+    [0.16, H, 0.45, 0],
     [0, H, 0.7, 0],
     [-0.24, H + 0.04, 0.8, 0.3],
     [-0.24, H + CORNICE - 0.08, 1, 0.6],

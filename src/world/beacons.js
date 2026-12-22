@@ -31,9 +31,13 @@ import { BEACON_SITES } from './heightfield.js';
 import { sandColorAt } from './rockMaterial.js';
 import { STANDARD_LOOK, lookFor, shaftHeight } from './beaconLook/sites.js';
 import { planShaft, buildShaftGeometry, planApothem } from './beaconLook/shaft.js';
-import { buildStepsGeometry, buildCourtGeometry, planFallen, buildFallenGeometry, buildMoundGeometry, courtStandHeight, pedestalSdf, COURT, TIERS } from './beaconLook/court.js';
+import { buildStepsGeometry, buildCourtGeometry, planFallen, buildFallenGeometry, buildMoundGeometry, TIERS, PAVE_LIFT } from './beaconLook/court.js';
+import { createCourtSand, buildSandGeometry, SAND_R, WIND } from './beaconLook/courtSand.js';
 import { buildHoopGeometry, createBronzeMaterial, HOOP_COLLAR_LOW, HOOP_COLLAR_HIGH } from './beaconLook/bronze.js';
-import { createStoneMaterial, createGlassMaterial, atmoRefs, tierOf, getBeaconNoise, setStoneRenderer } from './beaconLook/stoneMaterial.js';
+import { createStoneMaterial, createGlassMaterial, atmoRefs, tierOf, getBeaconNoise } from './beaconLook/stoneMaterial.js';
+import { ensureMasonry, masonSize, pumpMasonry } from './structures/masonTex.js';
+import { groundLook, readGroundLook } from './structures/propSand.js';
+import { safeNormals } from './beaconLook/emit.js';
 import { buildBeamGeometry, createBeamMaterial, buildLanternGlowGeometry, createLanternGlowMaterial } from './beaconLook/beam.js';
 import { wakeFillY, lightPlacement, settleFlicker, lanternLevel, plateLevel, LIGHT_SETTLED_Y } from './beaconLook/staging.js';
 import { buildFanGeometry, createFanMaterial, buildCallerShadowGeometry, createCallerShadowMaterial, shadowStrength } from './beaconLook/courtShadow.js';
@@ -282,25 +286,18 @@ export function buildPedestalGeometry(seed) {
 }
 
 /**
- * The court around the pedestal: flagstones and kerb on the given ground, the sand bed and the
- * lee drift. Heights follow `heightAt` (world space minus `origin`); world-aligned.
+ * The court around the pedestal: threshold, paving and kerb on the given ground, and the sand
+ * over it. Heights follow `heightAt` (world space minus `origin`); world-aligned.
  * @param {(x: number, z: number) => number} heightAt walkable ground height
  * @param {THREE.Vector3} origin spire base in world space
  * @param {number} seed
  * @param {number} [yaw]
- * @param {'all'|'slabs'|'bed'} [part]
+ * @param {'slabs'|'sand'} [part]
  * @returns {THREE.BufferGeometry}
  */
-export function buildPavementGeometry(heightAt, origin, seed, yaw = 0, part = 'all') {
-  const o = { ground: heightAt, base: origin, yaw, seed };
-  if (part === 'slabs') return buildCourtGeometry({ ...o, part: 'paving' });
-  if (part === 'bed') return buildCourtGeometry({ ...o, part: 'bed' });
-  const a = buildCourtGeometry({ ...o, part: 'paving' });
-  const b = buildCourtGeometry({ ...o, part: 'bed' });
-  const m = /** @type {THREE.BufferGeometry} */ (mergeGeometries([a, b]));
-  a.dispose();
-  b.dispose();
-  return m;
+export function buildPavementGeometry(heightAt, origin, seed, yaw = 0, part = 'slabs') {
+  const sand = createCourtSand({ ground: heightAt, base: origin, yaw, seed });
+  return part === 'sand' ? buildSandGeometry(sand) : buildCourtGeometry({ sand, seed });
 }
 
 /**
@@ -427,6 +424,25 @@ function siteSand(x, z, region) {
   return new THREE.Color(REGION_SAND[region] ?? REGION_SAND.erg);
 }
 
+/** Display luminance (linear, Rec. 709). */
+const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+
+/**
+ * Site stone from the look's own hue, set against the sand it stands on: a third darker than
+ * the terrain's sand and a fifth less saturated, so the steps can never melt into the ground.
+ * @param {string} hex @param {THREE.Color} sand
+ */
+function siteStoneColor(hex, sand) {
+  const c = new THREE.Color(hex);
+  const l = lum(c);
+  c.r = l + (c.r - l) * 0.78;
+  c.g = l + (c.g - l) * 0.78;
+  c.b = l + (c.b - l) * 0.78;
+  // The terrain draws about 0.65 of the sand albedo; the darkest looks keep part of their own value.
+  const want = 0.65 * 0.66 * lum(sand);
+  return c.multiplyScalar((want * 0.75 + l * 0.62 * 0.25) / Math.max(1e-3, l));
+}
+
 /** Near-LOD switch distance (m): Low and Medium switch to the mid LOD at 200 m, others 300 m. */
 const NEAR_LOD = [200, 200, 300];
 /** Metres over which the near and mid stone dither into each other (spec T7). */
@@ -434,7 +450,7 @@ const LOD_BAND = 40;
 /**
  * Build steps per spire (spec T14: each a few ms): the five shaft stages, the shaft merge, the
  * steps, paving with kerb and fallen blocks, the sand bed, the mound, then one merge of all the
- * site stone into one draw with its light-shadow fans.
+ * site stone into one draw with its light-shadow fans. The sand is a draw of its own.
  */
 const BUILD_STEPS = 11;
 
@@ -443,17 +459,22 @@ const BUILD_STEPS = 11;
  */
 export function createBeaconSystem(ctx) {
   const { scene, camera, world, events, state } = ctx;
-  setStoneRenderer(ctx.renderer);
+  ensureMasonry(ctx.renderer, masonSize(ctx.quality?.preset ?? ctx.quality?.name));
   const tierNow = () => tierOf(ctx.quality?.name ?? ctx.quality?.preset ?? 'medium');
   let tier = tierNow();
   const tierFn = () => tier;
   const atmo = atmoRefs(ctx);
   const nightU = { value: 0 };
   const scatter = /** @type {any} */ (ctx.systems?.scatter);
-  /** Ground the player stands on (rock pavement included), never below the heightfield. */
+  /** Ground the player stands on, exact wherever the camera is (rock pavement included). */
   // The ground without the court sand (the court is built on it).
   const bareGround = scatter?.groundAt ?? null;
-  const groundAt = bareGround ? (x, z) => Math.max(bareGround(x, z), world.heightAt(x, z)) : (x, z) => world.heightAt(x, z);
+  const heightBefore = world.heightAt;
+  // Never world.heightAt here: beyond 40 m from the camera that is the mean pavement surface,
+  // 0.2 m over a mound that has no pavement, and a court built from afar stood that much too high.
+  const groundAt = bareGround ?? ((x, z) => heightBefore(x, z));
+  const makeSand = ctx.systems?.world?.terrain?.look?.createSandPropMaterial;
+  const sampleLook = ctx.systems?.world?.terrain?.look?.sampleLook;
   const farShadow = /** @type {any} */ (world).farShadow;
 
   /**
@@ -502,7 +523,7 @@ export function createBeaconSystem(ctx) {
     const seed = hashString(id);
     const regionId = world.regionAt(b.x, b.z).id;
     const sand = siteSand(b.x, b.z, regionId);
-    const base = new THREE.Vector3(b.x, world.heightAt(b.x, b.z), b.z);
+    const base = new THREE.Vector3(b.x, groundAt(b.x, b.z), b.z);
     const yaw = mulberry32(seed)() * Math.PI * 2;
     const look = lookFor(id);
     const plan = planShaft(shaftParams(look, seed));
@@ -522,7 +543,9 @@ export function createBeaconSystem(ctx) {
     // The mid LOD's stone shares every uniform but its own dither fade (LOD cross-fade).
     const stoneMid = createStoneMaterial({ mode: 'shaft', tier: tierFn, time: timeUniform, atmo, sand, share: stone });
     const fallenMat = createStoneMaterial({ mode: 'shaft', pointLit: true, tier: tierFn, time: timeUniform, atmo, sand, tint: look.stoneTint, varnish: look.varnish, salt: look.salt, race, H });
-    const site = createStoneMaterial({ mode: 'site', tier: tierFn, time: timeUniform, atmo, sand, site: look.siteStone, salt: look.salt });
+    const site = createStoneMaterial({ mode: 'site', tier: tierFn, time: timeUniform, atmo, sand, site: siteStoneColor(look.siteStone, sand), salt: look.salt });
+    // The terrain's own sand, taking the look of the open ground beside the mound.
+    const sandMat = makeSand ? makeSand({ x: b.x + 70, z: b.z + 40 }) : new THREE.MeshStandardMaterial({ color: sand.clone().multiplyScalar(0.65), roughness: 0.93 });
     const glass = createGlassMaterial({ time: timeUniform, atmo, tier: tierFn });
     const bronze = createBronzeMaterial({ atmo, sand, tier: tierFn });
     if (farShadow) for (const m of [stone, stoneMid, fallenMat, site]) farShadow.install(m, { ground: base.y });
@@ -554,12 +577,11 @@ export function createBeaconSystem(ctx) {
 
     spires.push({
       id, order: BEACON_ORDER.indexOf(id), group, body, ringTilt, base, yaw, seed, look, plan, H, hoopY,
-      stone, stoneMid, fallenMat, site, glass, bronze, nearM: [], midM: [midStone, midGlass, midBronze], built: 0, fallen: [],
-      owned: [mid.stone, mid.glass, mid.bronze, hoop.geometry], mats: [stone, stoneMid, fallenMat, site, glass, bronze],
+      stone, stoneMid, fallenMat, site, sandMat, sandField: null, glass, bronze, nearM: [], midM: [midStone, midGlass, midBronze], built: 0, fallen: [],
+      owned: [mid.stone, mid.glass, mid.bronze, hoop.geometry], mats: [stone, stoneMid, fallenMat, site, glass, bronze, sandMat],
       parts: { stone: [], glass: [], bronze: [], site: [], casters: [] }, fanMat: null, nearStoneM: null, midStoneM: midStone,
       ign: -1, ignPin: -1, pin: -1, pending: false, spin: (seed % 628) / 100, progress: 0, fill0: 0,
       near: false, dusted: false, curtain: false, sandT: 0, top,
-      pedSdf: pedestalSdf(yaw), drift: { both: !!look.bothDrift, mounds: [], seed },
     });
   }
 
@@ -579,6 +601,7 @@ export function createBeaconSystem(ctx) {
     const g = /** @type {THREE.BufferGeometry} */ (list.length === 1 ? list[0] : mergeGeometries(list));
     if (list.length > 1) for (const p of list) p.dispose();
     list.length = 0;
+    safeNormals(g);
     g.computeBoundingSphere();
     return g;
   }
@@ -600,21 +623,34 @@ export function createBeaconSystem(ctx) {
       addMesh(s, s.body, mergeParts(P.bronze), s.bronze, true, s.nearM);
       for (const m of s.nearM) m.visible = false;
     } else if (s.built === 6) {
-      // The steps, turned into the world-aligned court frame so all site stone merges.
-      P.site.push(buildStepsGeometry(s.seed).applyMatrix4(toWA));
-    } else if (s.built === 7) {
+      // The sand round the spire is one field; the steps, turned into the world-aligned court
+      // frame so all site stone merges, read it for the line where they go under.
       s.fallen = planFallen({ ground: groundAt, base: s.base, yaw: s.yaw, seed: s.seed, count: s.look.fallen, dims: s.plan.missing });
-      P.site.push(buildCourtGeometry({ ground: groundAt, base: s.base, yaw: s.yaw, seed: s.seed, part: 'paving', casters: P.casters }));
-      const fg = buildFallenGeometry(s.fallen, { ground: groundAt, base: s.base, seed: s.seed });
+      const mounds = s.fallen.map((f) => ({ x: f.x, z: f.z, h: Math.min(0.5, f.h * 0.45) }));
+      s.sandField = createCourtSand({ ground: groundAt, base: s.base, yaw: s.yaw, seed: s.seed, both: s.look.bothDrift, fallen: mounds, toward: { x: 0, z: 0 } });
+      const F = s.sandField;
+      const cy = Math.cos(s.yaw), sy = Math.sin(s.yaw);
+      const turn = (x, z) => [x * cy - z * sy, x * sy + z * cy];
+      P.site.push(buildStepsGeometry(s.seed, { sandAt: (x, z) => F.top(x * cy + z * sy, -x * sy + z * cy), path: turn(F.pathX, F.pathZ), wind: turn(WIND.x, WIND.z) }).applyMatrix4(toWA));
+    } else if (s.built === 7) {
+      P.site.push(buildCourtGeometry({ sand: s.sandField, seed: s.seed, casters: P.casters }));
+      const fg = buildFallenGeometry(s.fallen, { sand: s.sandField, seed: s.seed });
       const fm = addMesh(s, s.group, fg, s.fallenMat, true, null);
       fm.rotation.y = -s.yaw;
       for (const f of s.fallen) P.casters.push({ x: f.x, z: f.z, h: f.h * (1 - f.bury) + 0.1, len: Math.max(f.len, f.depth), depth: Math.min(f.len, f.depth) });
     } else if (s.built === 8) {
-      const mounds = s.fallen.map((f) => ({ x: f.x, z: f.z, h: Math.min(0.5, f.h * 0.45) }));
-      P.site.push(buildCourtGeometry({ ground: groundAt, base: s.base, yaw: s.yaw, seed: s.seed, part: 'bed', both: s.look.bothDrift, fallen: mounds }));
-      s.drift.mounds = mounds;
+      const sg = buildSandGeometry(s.sandField);
+      if (s.sandMat.userData.placeAt && sampleLook) {
+        const cy = Math.cos(s.yaw), sy = Math.sin(s.yaw);
+        const look = groundLook(sg, 0, 0, (u, v, out) => sampleLook(s.base.x + u * cy - v * sy, s.base.z + u * sy + v * cy, out));
+        while (!look.next().done);
+        readGroundLook(s.sandMat);
+      }
+      const sm = addMesh(s, s.group, sg, s.sandMat, false, null);
+      sm.name = 'spire-sand';
+      sm.rotation.y = -s.yaw;
     } else if (s.built === 9) {
-      P.site.push(buildMoundGeometry({ ground: groundAt, base: s.base, seed: s.seed, toward: { x: 0, z: 0 } }));
+      P.site.push(buildMoundGeometry({ sand: s.sandField, base: s.base, seed: s.seed, toward: { x: 0, z: 0 } }));
     } else if (s.built === 10) {
       // All site stone and sand in one draw (steps, paving, kerb, bed, mound).
       const m = addMesh(s, s.group, mergeParts(P.site), s.site, true, null);
@@ -633,6 +669,28 @@ export function createBeaconSystem(ctx) {
     }
     s.built++;
   }
+
+  /**
+   * Top of the drawn sand round a spire (world y), or -Infinity away from one. The only source
+   * of the standing height there: the mesh is built from the same field (courtSand.js).
+   */
+  const sandTopAt = (x, z) => {
+    for (let i = 0; i < spires.length; i++) {
+      const s = spires[i];
+      const dx = x - s.base.x, dz = z - s.base.z;
+      if (dx * dx + dz * dz > SAND_R * SAND_R) continue;
+      return s.sandField ? s.base.y + s.sandField.top(dx, dz) : -Infinity;
+    }
+    return -Infinity;
+  };
+  // Both ground readers include the drifts, so feet, prints, shadow, camera and saves agree.
+  const heightWithDrifts = (x, z) => {
+    const y = sandTopAt(x, z);
+    return y === -Infinity ? heightBefore(x, z) : Math.max(groundAt(x, z), y);
+  };
+  const groundWithDrifts = bareGround ? (x, z) => Math.max(bareGround(x, z), sandTopAt(x, z)) : null;
+  if (groundWithDrifts) scatter.groundAt = groundWithDrifts;
+  world.heightAt = heightWithDrifts;
 
   // Beam and shaft glow: one instanced additive billboard each per spire.
   const beamGeo = buildBeamGeometry(SPIRE.beamLength);
@@ -780,6 +838,7 @@ export function createBeaconSystem(ctx) {
     allLitAt = -1;
   });
   const offQuality = events.on('quality:change', () => {
+    ensureMasonry(ctx.renderer, masonSize(ctx.quality?.preset ?? ctx.quality?.name));
     const t2 = tierNow();
     if (t2 === tier) return;
     tier = t2;
@@ -887,21 +946,6 @@ export function createBeaconSystem(ctx) {
     // Inverse of the group's Y rotation.
     local.x = dx * c - dz * sn;
     local.z = dx * sn + dz * c;
-  }
-
-  // The drifts of the court are part of the ground the feet and the camera stand on.
-  if (bareGround) {
-    scatter.groundAt = (x, z) => {
-      const g = bareGround(x, z);
-      for (const s of spires) {
-        const dx = x - s.base.x;
-        const dz = z - s.base.z;
-        if (dx * dx + dz * dz > COURT.r * COURT.r) continue;
-        const h = courtStandHeight(dx, dz, s.pedSdf, s.drift);
-        return h > 0 ? groundAt(x, z) + h : g;
-      }
-      return g;
-    };
   }
 
   /**
@@ -1026,10 +1070,13 @@ export function createBeaconSystem(ctx) {
     },
     lightBeacon: light1,
     solidAt,
+    /** Does blown sand lie over the stone at a spire here (deeper than the paving stands proud)? */
+    sandCovers: (x, z) => sandTopAt(x, z) > groundAt(x, z) + PAVE_LIFT,
     /** @param {number} dt @param {number} t */
     update(dt, t) {
       now = t;
       timeUniform.value = t % 1000;
+      pumpMasonry(state.mode === 'title' ? 8 : 3);
       const mode = state.mode;
       const player = state.player.position;
       const e = world.sunDir.y;
@@ -1299,6 +1346,8 @@ export function createBeaconSystem(ctx) {
       offStart();
       offQuality();
       setPrompt(false);
+      if (world.heightAt === heightWithDrifts) world.heightAt = heightBefore;
+      if (groundWithDrifts && scatter.groundAt === groundWithDrifts) scatter.groundAt = bareGround;
       for (const s of spires) {
         scene.remove(s.group);
         for (const g of s.owned) g.dispose();

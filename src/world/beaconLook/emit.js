@@ -256,3 +256,20 @@ export function hash01(n) {
   h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
 }
+
+/**
+ * Give slivers without a direction a normal: a zero normal is a NaN pixel, and the bloom
+ * spreads one NaN pixel over the whole picture.
+ * @param {THREE.BufferGeometry} g @returns {number} how many were mended
+ */
+export function safeNormals(g) {
+  const n = g.attributes.normal;
+  let bad = 0;
+  for (let i = 0; i < n.count; i++) {
+    const l = Math.hypot(n.getX(i), n.getY(i), n.getZ(i));
+    if (l > 0.3) continue;
+    n.setXYZ(i, 0, 1, 0);
+    bad++;
+  }
+  return bad;
+}

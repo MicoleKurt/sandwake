@@ -19,7 +19,9 @@ describe('planShaft', () => {
       const sum = p.stages.reduce((a, s) => a + (s.y1 - s.y0), 0);
       expect(sum).toBeCloseTo(p.H, 6);
       expect(p.stages.length).toBe(5);
-      expect(p.courses[0].y1).toBeCloseTo(NICHE.h, 6);
+      // Three courses beside the niche; one of them closes exactly at its head.
+      expect(p.courses.filter((c) => c.y1 <= NICHE.h + 1e-6).length).toBe(3);
+      expect(p.courses[2].y1).toBeCloseTo(NICHE.h, 6);
       for (let i = 1; i < p.courses.length; i++) {
         const a = p.courses[i - 1];
         const b = p.courses[i];
@@ -70,7 +72,9 @@ describe('buildShaftGeometry', () => {
       const near = buildShaftGeometry(plan, { lod: 'near', yaw: 1 });
       const mid = buildShaftGeometry(plan, { lod: 'mid', yaw: 1 });
       for (const g of [near.stone, near.glass, near.bronze, mid.stone]) expect(finite(g)).toBe(true);
-      expect(near.triangles).toBeLessThan(16000);
+      // Raised on purpose from 16k (v2-structures 3.1): every stone has its own plane, rounded
+      // arrises and knocked corners. Only one spire is near at a time; mid and far are unchanged.
+      expect(near.triangles).toBeLessThan(35000);
       expect(mid.triangles).toBeLessThan(near.triangles / 3);
       near.stone.computeBoundingBox();
       expect(near.stone.boundingBox.min.y).toBeCloseTo(0, 6);

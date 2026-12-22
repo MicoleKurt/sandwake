@@ -4,7 +4,7 @@ Scope: title screen, begin flow, pause, settings, credits, confirm dialogs, prom
 region cards, HUD (compass, beacon tally, vigor gauge, stamina ring, minimap frame) and the
 chrome around the chart screen. This document directs; it contains no game code.
 
-Bar: "make all super realistic like playing premium game". For the interface that means: it
+Bar: a premium game's finish. For the interface that means: it
 must look like it was designed with the film behind it, not laid over it. Anything that reads
 as a web page (smudged gradients, pill toggles, boxes with gaps, fuzzy text halos, a flat CSS
 border pretending to be brass) is a fault.

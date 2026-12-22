@@ -52,7 +52,7 @@ Run these on the commit you are about to push, from a clean checkout of `main`:
       `npm run check-release` verifies (`CREDIT_LINE` in `tools/check-release.mjs`).
 - [ ] `npm run preview`, open the printed URL in Chrome or Edge: the loading screen runs to
       100% and fades into the title; Begin starts the game; no console errors.
-- [ ] `LICENSE` is present (MIT, with its scope note).
+- [ ] `LICENSE` (plain MIT) and `NOTICE.md` (its scope) are present.
 
 ## 1. Create the public repository and push
 

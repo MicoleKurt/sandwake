@@ -149,6 +149,9 @@ export const frameTiming = {
  * Render-scale rungs are cheap to switch (a resize); preset rungs rebuild materials, so Auto
  * crosses them rarely. `cost` is the expected frame cost relative to the rung below (used to
  * predict headroom before stepping up; measured with tools/perf.mjs, docs/notes/scale-perf.md).
+ * Once the game is loaded Auto only moves between the scales of the preset it loaded with
+ * (`sessionLadder`): a preset change recompiles 40 to 60 programs in one frame, which froze the
+ * game for up to 30 s. The preset it would rather have is remembered for the next load.
  */
 export const AUTO_LADDER = [
   { preset: 'low', scale: 0.6, cost: 1 },
@@ -160,6 +163,49 @@ export const AUTO_LADDER = [
   { preset: 'high', scale: 1, cost: 1.8 },
   { preset: 'ultra', scale: 1, cost: 1.3 },
 ];
+
+/** Render scales Auto may use inside each preset while the game runs, softest first. */
+export const SESSION_SCALES = {
+  low: [0.6, 0.67, 0.75, 0.85],
+  medium: [0.6, 0.7, 0.85, 1],
+  high: [0.6, 0.7, 0.85, 1],
+  ultra: [0.6, 0.7, 0.85, 1],
+};
+
+/**
+ * The rungs of one play session: the loaded preset's scales with, at either end, the nearest
+ * rung of the neighbouring preset. Reaching an end rung is a wish for the next load, never a
+ * switch now (createQuality).
+ * @param {string} preset
+ * @param {{ below?: boolean, above?: boolean }} [ends] leave an end out once its wish is stored
+ */
+export function sessionLadder(preset, { below = true, above = true } = {}) {
+  const scales = SESSION_SCALES[preset];
+  const own = scales.map((scale, i) => ({ preset, scale, cost: i ? (scale / scales[i - 1]) ** 1.6 : 1 }));
+  const first = AUTO_LADDER.findIndex((r) => r.preset === preset);
+  const last = AUTO_LADDER.findLastIndex((r) => r.preset === preset);
+  const out = [...own];
+  if (below && first > 0) {
+    out[0] = { ...out[0], cost: AUTO_LADDER[first].cost };
+    out.unshift(AUTO_LADDER[first - 1]);
+  }
+  if (above && last < AUTO_LADDER.length - 1) out.push(AUTO_LADDER[last + 1]);
+  return out;
+}
+
+/** Index in AUTO_LADDER of the rung of the same preset nearest in scale (what is remembered). */
+const memoryRung = (r) => {
+  let best = 0;
+  let d = Infinity;
+  AUTO_LADDER.forEach((q, i) => {
+    const e = q.preset === r.preset ? Math.abs(q.scale - r.scale) : Infinity;
+    if (e < d) {
+      d = e;
+      best = i;
+    }
+  });
+  return best;
+};
 
 /** Auto tuning constants (seconds and milliseconds). */
 export const AUTO = {
@@ -349,8 +395,8 @@ export function rungLabel(r) {
 /**
  * Create `ctx.quality` and its controller. Call `update(dt)` every frame with the raw
  * (unclamped) frame time. On Auto the controller measures from the first seconds of play
- * and keeps a rolling median afterwards, moving one rung of `AUTO_LADDER` at a time
- * (render scale first, presets rarely); see `createAutoTuner`.
+ * and keeps a rolling median afterwards, moving one render scale at a time inside the preset it
+ * loaded with; a preset it would rather have is kept for the next load. See `sessionLadder`.
  * Events: `quality:change` (preset rebuilt), `quality:scale` (render scale only), and a
  * `ui:toast` when Auto changes something during play.
  * @param {{ settings: import('./settings.js').Settings, events: import('./events.js').EventBus }} deps
@@ -370,8 +416,7 @@ export function createQuality({ settings, events }) {
     events.emit('quality:change', values);
   }
 
-  function applyRung(r, announce) {
-    const rung = AUTO_LADDER[r];
+  function applyRung(rung, announce) {
     if (rung.preset !== values.preset || !values.auto) apply(rung.preset, true, rung.scale);
     else if (rung.scale !== values.renderScale) {
       values.renderScale = rung.scale;
@@ -383,15 +428,46 @@ export function createQuality({ settings, events }) {
 
   /** True while Auto's start rung is a guess made before the GPU was known. */
   let guessPending = false;
+  let ladder = AUTO_LADDER;
+  let ends = { below: true, above: true };
+  /** Put the tuner on the session ladder of `rung`'s preset, at its scale. */
+  function tuneAt(rung) {
+    ladder = sessionLadder(rung.preset, ends);
+    let start = 0;
+    ladder.forEach((r, i) => {
+      if (r.preset === rung.preset && (ladder[start].preset !== rung.preset || Math.abs(r.scale - rung.scale) < Math.abs(ladder[start].scale - rung.scale))) start = i;
+    });
+    tuner = createAutoTuner({ start, ladder });
+    values.autoInfo = tuner.info;
+  }
+  /** Load-time choice: the only place Auto may pick a preset. */
+  function startAt(r) {
+    ends = { below: true, above: true };
+    tuneAt(AUTO_LADDER[r]);
+    applyRung(AUTO_LADDER[r], false);
+  }
+  /** One decision of the tuner. */
+  function decide(d) {
+    const rung = ladder[d.rung];
+    if (rung.preset === values.preset) {
+      applyRung(rung, true);
+      // A wish for another preset outlives the scale steps that follow it.
+      if (ends.below && ends.above) saveAutoMemory(memoryRung(rung), frameTiming.gpuName);
+      return;
+    }
+    const down = d.why === 'down';
+    saveAutoMemory(memoryRung(rung), frameTiming.gpuName);
+    ends = down ? { below: false, above: false } : { ...ends, above: false };
+    if (down && playing) events.emit('ui:toast', { text: `${rungLabel({ preset: rung.preset, scale: 1 })} graphics from the next start` });
+    tuneAt({ preset: values.preset, scale: values.renderScale });
+  }
   function startAuto() {
     const mem = loadAutoMemory();
     const gpu = frameTiming.gpuName;
     const known = mem && Number.isInteger(mem.rung) && mem.rung >= 0 && mem.rung < AUTO_LADDER.length && (!gpu || mem.gpu === gpu);
     guessPending = !known && !gpu;
     const start = known ? mem.rung : autoStartRung(gpu);
-    tuner = createAutoTuner({ start });
-    values.autoInfo = tuner.info;
-    applyRung(tuner.rung, false);
+    startAt(start);
   }
 
   function fromSetting(name) {
@@ -434,11 +510,8 @@ export function createQuality({ settings, events }) {
       if (!tuner || !guessPending) return;
       guessPending = false;
       const mem = loadAutoMemory();
-      const start = mem && mem.gpu === name && Number.isInteger(mem.rung) && mem.rung < AUTO_LADDER.length ? mem.rung : autoStartRung(name);
-      if (start === tuner.rung) return;
-      tuner = createAutoTuner({ start });
-      values.autoInfo = tuner.info;
-      applyRung(start, false);
+      const start = mem && mem.gpu === name && Number.isInteger(mem.rung) && mem.rung >= 0 && mem.rung < AUTO_LADDER.length ? mem.rung : autoStartRung(name);
+      startAt(start);
     }),
   ];
   const onVis = () => tuner?.disturb(2);
@@ -465,10 +538,7 @@ export function createQuality({ settings, events }) {
         cost = Math.max(frameTiming.gpuMs, frameTiming.cpuMs);
       }
       const d = tuner.sample(dt * 1000, cost);
-      if (d) {
-        applyRung(d.rung, true);
-        saveAutoMemory(d.rung, frameTiming.gpuName);
-      }
+      if (d) decide(d);
     },
     dispose() {
       for (const off of offs) off();

@@ -1,0 +1,202 @@
+[
+  {
+    "name": "vw-hide-1m",
+    "x": 3100,
+    "z": -2300,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"hx\":3100,\"hz\":-2300,\"heading\":0.8,\"emergence\":0.55,\"hidePlayer\":true,\"pose\":\"cruise\",\"fx\":\"none\",\"relEye\":[91.5,1.2,19.2],\"relLook\":[87.5,-0.4,17.4],\"fov\":55}))"
+  },
+  {
+    "name": "vw-saddle-default",
+    "x": 3100,
+    "z": -2300,
+    "time": 0.6,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"hx\":3100,\"hz\":-2300,\"heading\":0.8,\"emergence\":0.55,\"hidePlayer\":true,\"speed\":32,\"fx\":\"cruise\",\"prewarm\":8,\"travel\":250,\"pose\":\"scurve\",\"amp\":0.2,\"relEye\":[92,2.5,25],\"relLook\":[52,-1,15],\"fov\":62}))"
+  },
+  {
+    "name": "vw-saddle-noon",
+    "x": 3100,
+    "z": -2300,
+    "time": 0.5,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"hx\":3100,\"hz\":-2300,\"heading\":0.8,\"emergence\":0.55,\"hidePlayer\":true,\"speed\":32,\"fx\":\"cruise\",\"prewarm\":8,\"travel\":250,\"pose\":\"scurve\",\"amp\":0.2,\"relEye\":[92,2.5,25],\"relLook\":[52,-1,15],\"fov\":62}))"
+  },
+  {
+    "name": "vw-saddle-night",
+    "x": 3100,
+    "z": -2300,
+    "time": 0.02,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"hx\":3100,\"hz\":-2300,\"heading\":0.8,\"emergence\":0.55,\"hidePlayer\":true,\"speed\":60,\"fx\":\"cruise\",\"prewarm\":8,\"travel\":250,\"pose\":\"scurve\",\"amp\":0.2,\"surge\":1,\"relEye\":[92,2.5,25],\"relLook\":[52,-1,15],\"fov\":62}))"
+  },
+  {
+    "name": "vw-flank-45",
+    "x": 3100,
+    "z": -2300,
+    "time": 0.715,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"hx\":3100,\"hz\":-2300,\"heading\":0.8,\"emergence\":0.62,\"hidePlayer\":true,\"speed\":32,\"fx\":\"cruise\",\"prewarm\":8,\"travel\":250,\"pose\":\"cruise\",\"relEye\":[70,-66,-2],\"relLook\":[95,0,4],\"fov\":58}))"
+  },
+  {
+    "name": "vw-flank-noon",
+    "x": 3100,
+    "z": -2300,
+    "time": 0.5,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"hx\":3100,\"hz\":-2300,\"heading\":0.8,\"emergence\":0.62,\"hidePlayer\":true,\"speed\":32,\"fx\":\"cruise\",\"prewarm\":8,\"travel\":250,\"pose\":\"cruise\",\"relEye\":[70,66,-2],\"relLook\":[95,0,4],\"fov\":58}))"
+  },
+  {
+    "name": "vw-contact-12",
+    "x": 3100,
+    "z": -2300,
+    "time": 0.68,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"hx\":3100,\"hz\":-2300,\"heading\":0.8,\"emergence\":0.55,\"hidePlayer\":true,\"speed\":32,\"fx\":\"cruise\",\"prewarm\":8,\"travel\":250,\"pose\":\"cruise\",\"relEye\":[120,-33,0],\"relLook\":[95,-17,-1],\"fov\":60}))"
+  },
+  {
+    "name": "vw-bow-40",
+    "x": 3100,
+    "z": -2300,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"hx\":3100,\"hz\":-2300,\"heading\":0.8,\"emergence\":0.55,\"hidePlayer\":true,\"speed\":32,\"fx\":\"cruise\",\"prewarm\":8,\"travel\":250,\"pose\":\"cruise\",\"relEye\":[0,-34,6,34],\"relLook\":[14,0,0],\"fov\":55}))"
+  },
+  {
+    "name": "vw-head-closed-60",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"hx\":-2080,\"hz\":740,\"heading\":2.3,\"emergence\":0.7,\"hidePlayer\":true,\"pose\":\"cruise\",\"jaw\":0,\"fx\":\"none\",\"relEye\":[0,-40,12,42],\"relLook\":[12,0,2],\"fov\":45}))"
+  },
+  {
+    "name": "vw-lobe-side",
+    "x": -2100,
+    "z": 750,
+    "time": 0.6,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"rear\",\"hx\":-2100,\"hz\":1000,\"heading\":3.14159,\"fx\":\"none\",\"hidePlayer\":true,\"jaw\":0.8,\"relEye\":[0,-70,4,2],\"relLook\":[4,0,0,-4],\"fov\":50}))"
+  },
+  {
+    "name": "vw-lobe-rim-15",
+    "x": -2100,
+    "z": 750,
+    "time": 0.6,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"rear\",\"hx\":-2100,\"hz\":1000,\"heading\":3.14159,\"fx\":\"none\",\"hidePlayer\":true,\"jaw\":1,\"relEye\":[0,-36,14,20],\"relLook\":[0,-14,8,2],\"fov\":55}))"
+  },
+  {
+    "name": "vw-mouth-34",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"rear\",\"hx\":-2100,\"hz\":1000,\"heading\":3.14159,\"fx\":\"none\",\"hidePlayer\":true,\"jaw\":1,\"relEye\":[0,-38,16,44],\"relLook\":[8,0,0,-4],\"fov\":60}))"
+  },
+  {
+    "name": "vw-turn-inside",
+    "x": 3100,
+    "z": -2300,
+    "time": 0.62,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"hx\":3100,\"hz\":-2300,\"heading\":0.8,\"emergence\":0.55,\"hidePlayer\":true,\"speed\":32,\"fx\":\"cruise\",\"prewarm\":8,\"travel\":250,\"pose\":\"scurve\",\"amp\":0.9,\"relEye\":[150,62,14],\"relLook\":[150,0,3],\"fov\":62}))"
+  },
+  {
+    "name": "vw-wide-wake",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"hx\":-2080,\"hz\":740,\"heading\":2.3,\"emergence\":0.55,\"hidePlayer\":true,\"pose\":\"cruise\",\"speed\":32,\"fx\":\"cruise\",\"prewarm\":14,\"relEye\":[0,-100,60,70],\"relLook\":[170,0,0],\"fov\":62,\"travel\":450}))"
+  },
+  {
+    "name": "vw-top-noon",
+    "x": -2100,
+    "z": 750,
+    "time": 0.5,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"hx\":-2080,\"hz\":740,\"heading\":2.3,\"emergence\":0.55,\"hidePlayer\":true,\"pose\":\"scurve\",\"speed\":20,\"fx\":\"cruise\",\"prewarm\":8,\"travel\":160,\"relEye\":[150,-120,90],\"relLook\":[120,0,0],\"fov\":55}))"
+  },
+  {
+    "name": "vw-300",
+    "x": 3100,
+    "z": -2300,
+    "time": 0.7,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"hx\":3100,\"hz\":-2300,\"heading\":0.8,\"emergence\":0.55,\"hidePlayer\":true,\"speed\":32,\"fx\":\"cruise\",\"prewarm\":8,\"travel\":250,\"pose\":\"cruise\",\"relEye\":[40,-300,20],\"relLook\":[90,0,6],\"fov\":38}))"
+  },
+  {
+    "name": "vw-1km",
+    "x": 3100,
+    "z": -2300,
+    "time": 0.7,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"hx\":3100,\"hz\":-2300,\"heading\":0.8,\"emergence\":0.2,\"hidePlayer\":true,\"speed\":32,\"fx\":\"approach\",\"prewarm\":14,\"travel\":450,\"pose\":\"cruise\",\"relEye\":[0,-420,30,900],\"relLook\":[20,0,14],\"fov\":26}))"
+  },
+  {
+    "name": "vw-dusk-outline",
+    "x": 3100,
+    "z": -2300,
+    "time": 0.75,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"hx\":3100,\"hz\":-2300,\"heading\":0.8,\"emergence\":0.85,\"hidePlayer\":true,\"pose\":\"cruise\",\"fx\":\"none\",\"silhouette\":true,\"relEye\":[110,-270,4],\"relLook\":[110,0,8],\"fov\":32}))"
+  },
+  {
+    "name": "vw-low",
+    "x": 3100,
+    "z": -2300,
+    "time": 0.6,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"low\",\"hx\":3100,\"hz\":-2300,\"heading\":0.8,\"emergence\":0.55,\"hidePlayer\":true,\"speed\":32,\"fx\":\"cruise\",\"prewarm\":8,\"travel\":250,\"pose\":\"scurve\",\"amp\":0.2,\"relEye\":[92,2.5,25],\"relLook\":[52,-1,15],\"fov\":62}))"
+  },
+  {
+    "name": "vw-medium",
+    "x": 3100,
+    "z": -2300,
+    "time": 0.6,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"medium\",\"hx\":3100,\"hz\":-2300,\"heading\":0.8,\"emergence\":0.55,\"hidePlayer\":true,\"speed\":32,\"fx\":\"cruise\",\"prewarm\":8,\"travel\":250,\"pose\":\"scurve\",\"amp\":0.2,\"relEye\":[92,2.5,25],\"relLook\":[52,-1,15],\"fov\":62}))"
+  }
+]

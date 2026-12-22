@@ -4,12 +4,13 @@
  *
  *   - git tracks an audio or video file, a font, a 3D model or an image (the project makes
  *     all of its art and sound in code); the only images allowed are docs/screenshots/*.png
- *     and public/social-card.png; or anything in public/music other than its README;
- *   - dist/ holds anything but html, js, css, svg and md files (plus social-card.png at its
- *     root), or anything in dist/music other than README.md;
+ *     and the PNGs rendered from the brand SVGs (public/brand/*.png, tools/brand/build.mjs);
+ *     or anything in public/music other than its README;
+ *   - dist/ holds anything but html, js, css, svg and md files (plus brand/*.png and
+ *     brand/site.webmanifest), or anything in dist/music other than README.md;
  *   - a built file references a remote URL (http, https, ws, protocol-relative) that the
- *     game could fetch at runtime; XML namespace URIs and the page's <meta> link-preview
- *     tags are the only allowed exceptions;
+ *     game could fetch at runtime; XML namespace URIs, the page's <meta> link-preview tags
+ *     and its <link rel="canonical"> are the only allowed exceptions;
  *   - a built file inlines audio or a font (data:audio/, data:font/);
  *   - a built file loads something from an absolute root path (src/href in HTML, url() in
  *     CSS, import/fetch/Worker/URL in JS): that breaks the /<repo>/ sub-path on GitHub Pages;
@@ -17,9 +18,12 @@
  *
  *   node tools/check-release.mjs [--strict] [--dist <dir>] [--readme <file>] [--no-git]
  *
+ *   - the og:image / twitter:image tags point at the live Pages URL, but the file under it is
+ *     missing from dist/ or is not a 1280x640 PNG.
+ *
  * Release items still to fill in are warnings, and failures with --strict (CI deploys with
- * --strict): a social card image the page points at but dist/ lacks, or that is not an
- * absolute https URL (link previews ignore relative paths); a README image that does not
+ * --strict): no social card tags, or a card URL that is not an absolute https URL (link
+ * previews ignore relative paths) or is not on the Pages base; a README image that does not
  * exist; the README live-link placeholder.
  */
 import { execFileSync } from 'node:child_process';
@@ -49,10 +53,15 @@ const ASSET_EXT =
   /\.(woff2?|ttf|otf|eot|glb|gltf|fbx|obj|dae|3ds|blend|stl|ply|usdz|png|jpe?g|gif|webp|avif|bmp|tga|tiff?|hdr|exr|ktx2?|dds|basis|ico|psd|mov|avi|mkv)$/i;
 
 /** Tracked images that are allowed: README screenshots and the social card. */
-const ALLOWED_TRACKED = [/^docs\/screenshots\/[^/]+\.png$/i, /^public\/social-card\.png$/];
+const ALLOWED_TRACKED = [/^docs\/screenshots\/[^/]+\.png$/i, /^public\/social-card\.png$/, /^public\/brand\/[^/]+\.png$/];
 
 /** Everything dist/ may hold. */
-const DIST_ALLOWED = [/\.(html|js|css|svg|md)$/i, /^social-card\.png$/];
+const DIST_ALLOWED = [/\.(html|js|css|svg|md)$/i, /^social-card\.png$/, /^brand\/[^/]+\.(png|webmanifest)$/];
+
+/** The live site: link-preview image URLs start with it and map to a file in dist/. */
+const PAGES_BASE = 'https://micolekurt.github.io/sandwake/';
+/** Link previews (Open Graph, Twitter) want a 2:1 card of this size. */
+const CARD_SIZE = { width: 1280, height: 640 };
 
 /** URIs that appear in built code as identifiers, never fetched. */
 const INERT_URLS = [
@@ -126,6 +135,12 @@ function metaTags(html) {
   return out;
 }
 
+/** Width and height from a PNG header (IHDR), or null when the bytes are not a PNG. */
+function pngSize(buf) {
+  if (buf.length < 24 || buf.readUInt32BE(0) !== 0x89504e47 || buf.toString('ascii', 12, 16) !== 'IHDR') return null;
+  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+}
+
 /** Does the text contain the credit line (allowing JS string escapes of the apostrophe)? */
 function hasCredit(text) {
   const norm = text.replace(/\\'/g, "'").replace(/\\u0027/gi, "'").replace(/&#39;|&apos;/g, "'");
@@ -172,7 +187,7 @@ for (const f of distFiles) {
   const text = readFileSync(path.join(DIST, f), 'utf8');
   const html = /\.html?$/i.test(f);
   // <meta> link-preview tags hold the page's own public URLs; the game never fetches them.
-  const scanned = html ? text.replace(/<meta\b[^>]*>/gi, '') : text;
+  const scanned = html ? text.replace(/<meta\b[^>]*>/gi, '').replace(/<link\b[^>]*\brel\s*=\s*["']canonical["'][^>]*>/gi, '') : text;
   for (const u of remoteUrls(scanned)) fail(`dist/${f} references a remote URL: ${u}`);
   for (const m of text.matchAll(/data:(audio|font)\/[\w.+-]*/gi)) fail(`dist/${f} inlines ${m[1].toLowerCase()} (${m[0]})`);
   const kind = html ? 'html' : /\.css$/i.test(f) ? 'css' : /\.m?js$/i.test(f) ? 'js' : null;
@@ -190,9 +205,21 @@ if (distFiles.includes('index.html')) {
   const images = metaTags(readFileSync(path.join(DIST, 'index.html'), 'utf8')).filter((t) => /^(og|twitter):image$/i.test(t.key));
   if (!images.length) warnings.push('no social card: add public/social-card.png and the og:image / twitter:image tags with the live link (docs/RELEASE.md)');
   for (const { key, content } of images) {
-    if (!/^https:\/\//i.test(content)) todo(`${key} is not an absolute https URL (link previews ignore relative paths): ${content}`);
-    const name = content.split(/[?#]/)[0].split('/').pop();
-    if (name && !distFiles.includes(name)) todo(`${key} points at ${name}, which dist/ does not contain (add public/${name})`);
+    const url = content.split(/[?#]/)[0];
+    if (!/^https:\/\//i.test(url)) todo(`${key} is not an absolute https URL (link previews ignore relative paths): ${content}`);
+    else if (!url.startsWith(PAGES_BASE)) todo(`${key} is not on the live site ${PAGES_BASE}: ${content}`);
+    else {
+      // The image is served from the build: the rest of the URL is its path in dist/.
+      const rel = decodeURIComponent(url.slice(PAGES_BASE.length));
+      if (!distFiles.includes(rel)) fail(`${key} points at ${rel}, which dist/ does not contain (add public/${rel})`);
+      else {
+        const size = pngSize(readFileSync(path.join(DIST, rel)));
+        if (!size) fail(`${key}: dist/${rel} is not a PNG`);
+        else if (size.width !== CARD_SIZE.width || size.height !== CARD_SIZE.height) {
+          fail(`${key}: dist/${rel} is ${size.width}x${size.height}, link previews want ${CARD_SIZE.width}x${CARD_SIZE.height}`);
+        }
+      }
+    }
   }
 }
 if (existsSync(README)) {

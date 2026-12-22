@@ -121,7 +121,7 @@ describe('formation geometry', () => {
     // Silhouettes agree between LODs: same height span within a few metres.
     for (const q of geos) q.computeBoundingBox();
     expect(Math.abs(geos[0].boundingBox.max.y - geos[2].boundingBox.max.y)).toBeLessThan(0.12 * shape.height);
-  });
+  }, 30000); // v2-props: ~3 s alone; the default 5 s fails when other tracks load the CPU
 
   it('walkable ground on the apron is at or above the apron mesh (the Caller does not wade in it)', () => {
     // Walkable band: from the collider outline (block) out to the apron's outer edge.

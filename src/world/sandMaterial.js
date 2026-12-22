@@ -64,6 +64,8 @@ const RIPPLE_LAMBDA = RIPPLE_TILE_M / RIPPLE_CRESTS;
 const RIPPLE_HMAX = (RIPPLE_LAMBDA / 14) * 1.3;
 /** Second ripple layer: scale (46 cm), slope / height gain relative to the 11 cm layer. */
 const R2_SCALE = 4.108;
+/** Ripple coordinate gain per metre of height: crests turn by about this x the cross slope. */
+export const RIPPLE_WARP = 0.35;
 const R2_GAIN = 0.4;
 /** Dune-skin slope gain (baked slopes peak near 0.13, so ~0.15 at the steepest). */
 const SKIN_GAIN = 1.15;
@@ -73,12 +75,15 @@ const VERT_PARS = /* glsl */ `
 uniform vec4 uPropSurf;
 uniform vec4 uPropLook;
 uniform vec2 uPropNoise;
+uniform vec4 uPropLook2;
 #else
 attribute vec4 aSurf;
 attribute vec4 aMisc;
 attribute vec4 aLook;
+attribute vec4 aLook2;
 #endif
 varying vec4 vSwLook;
+varying vec4 vSwLook2;
 varying vec3 vSwNW;
 uniform vec4 uWakePoints[${WAKE_POINT_COUNT}];
 uniform vec4 uTileRect;
@@ -154,10 +159,12 @@ vSwWorld = swWorld0 + vec3( 0.0, swWake, 0.0 );
 vSwSurf = uPropSurf;
 vSwMisc = vec4( 0.0, 0.0, uPropNoise );
 vSwLook = uPropLook;
+vSwLook2 = uPropLook2;
 #else
 vSwSurf = aSurf;
 vSwMisc = aMisc;
 vSwLook = aLook;
+vSwLook2 = aLook2;
 #endif
 vSwWake = clamp( abs( swWake ) * 0.5, 0.0, 1.0 );
 vSwWakeGrad = swWakeGrad;
@@ -185,6 +192,15 @@ uniform vec3 uSunDirW;
 uniform float uRippleAmount;
 uniform float uSwDebug;
 uniform float uSandComp;
+// v2-terrain S2: ground bounce irradiance (world.atmo uBounceCol); S1: dawn moisture 0..1.
+uniform vec3 uBounceCol;
+uniform float uDew;
+uniform float uSwExposure;
+// v2-terrain K4: cloud tile (sky/cloudBake.js), its drift (zw) and x cover, y strength.
+uniform sampler2D uSwCloud;
+uniform vec4 uSwCloudOff;
+uniform vec2 uSwCloudK;
+varying vec4 vSwLook2;
 varying vec3 vSwWorld;
 varying vec4 vSwSurf;
 varying vec4 vSwMisc;
@@ -243,7 +259,8 @@ float swGlitter( vec3 wp, vec3 N, vec3 H, float cell, float fp, float density ) 
 	vec3 swHq = floor( H * 28.0 );
 	lobe *= step( 0.6, swHash13( vec3( id * 0.731, 3.7 ) + swHq * 0.1373 ) );
 	// Size in pixels, not metres: about one footprint across, capped at 0.3 cell.
-	float rad = min( fp, 0.3 * cell );
+	// v2-terrain S3: a third of a footprint across (1 px), not a bloom-sized blob.
+	float rad = min( 0.35 * fp, 0.3 * cell );
 	float dm = length( fr + ( r.xy - 0.5 ) * 0.4 ) * cell;
 	float grain = 1.0 - smoothstep( 0.4 * rad, 0.8 * rad, dm );
 	return lobe * grain * ( 1.0 - smoothstep( 0.4, 0.8, fp / cell ) );
@@ -322,7 +339,9 @@ if ( swDet.b > 0.06 || swN0.y < 0.8 ) {
 #endif
 swNyM += 0.05 * swN40;
 // Slip faces sit at N.y ~0.84; only faces clearly steeper than repose are rock regardless.
-float swRockSteep = smoothstep( 0.74, 0.6, swNyM );
+// v2-join: only where the rock is near the surface (rock mask above 0: under 0.6 m of sand).
+// Star dunes stand steeper than 0.8 in places and showed striped dark rock patches in the sand.
+float swRockSteep = smoothstep( 0.74, 0.6, swNyM ) * smoothstep( 0.0, 0.12, swDet.b );
 float swRockRaw = mix( clamp( swDet.b, 0.0, 1.0 ), swRockSteep, 1.0 - smoothstep( 0.62, 0.74, swNyM ) );
 float swRock = smoothstep( 0.32, 0.62, swRockRaw + 0.06 * swN40 );
 #ifdef SW_PROP
@@ -359,8 +378,24 @@ bool swLit = swTs * swSunUp > 0.01 && swNdl0 > -0.05;
 
 // Slip faces: lee slopes near the angle of repose carry no ripples.
 float swLee = smoothstep( -0.1, 0.4, dot( normalize( swN0.xz + 1e-5 ), swW ) );
-float swSlip = ( 1.0 - smoothstep( 0.87, 0.93, swN0.y ) ) * swLee * ( 1.0 - swRock ) * ( 1.0 - swSteep ) * smoothstep( 0.25, 0.7, swGate );
-float swRip = ( 1.0 - swSlip ) * ( 1.0 - swRock ) * ( 1.0 - swSalt ) * ( 1.0 - max( swWet, swDamp * 0.7 ) ) * ( 1.0 - 0.5 * swCrestP ) * uRippleAmount;
+// v2-terrain S1: the real slip face from the heightfield profile (aLook2.x), not guessed
+// from normals; every slip face belongs to a dune over 1.8 m, so no gate.
+// The vertex weight is blurred over one vertex spacing and reaches over the brink onto the
+// round crest: cut it where the face is flatter than a slip face (review 1: rings at the brink).
+// Review 2: the vertex weight only gates (low thresholds, so its iso-line, which zig-zags
+// across the triangles, sits out on the crest or apron); the edge itself is drawn by the
+// per-pixel slope, which is smooth, so the brink has no comb of teeth.
+float swSlip = smoothstep( 0.04, 0.35, vSwLook2.x ) * ( 1.0 - smoothstep( 0.86, 0.93, swN0.y + 0.012 * swN40 ) ) * ( 1.0 - swRock ) * ( 1.0 - swSteep );
+// S5: the disturbed band at the foot of a slip face: where the face eases onto the apron low
+// on the dune (by slope, not by the vertex weight's iso-lines, which beaded into ticks).
+float swFootK = smoothstep( 0.04, 0.3, vSwLook2.x ) * smoothstep( 0.86, 0.9, swN0.y ) * ( 1.0 - smoothstep( 0.95, 0.985, swN0.y ) ) * ( 1.0 - smoothstep( 0.2, 0.45, swLook.z ) ) * ( 1.0 - swRock );
+// Dawn moisture on floors and dune feet (never on the oasis shore terms).
+float swDewK = uDew * max( swLook.y, clamp( 1.0 - 2.0 * swLook.z, 0.0, 1.0 ) ) * ( 1.0 - swRock ) * ( 1.0 - swSalt );
+// Review 2: ripples thin out over the last metre or two before the brink (the blurred vertex
+// slip weight ramps up there) instead of stopping at the slip edge in a comb of troughs.
+float swRip = ( 1.0 - swSlip ) * ( 1.0 - 0.75 * smoothstep( 0.0, 0.55, vSwLook2.x ) ) * ( 1.0 - swRock ) * ( 1.0 - swSalt ) * ( 1.0 - max( swWet, swDamp * 0.7 ) ) * ( 1.0 - 0.2 * swDewK ) * uRippleAmount;
+// Ripples soften on slopes steeper than 0.35 that are not slip faces.
+swRip *= mix( 1.0, 0.6, smoothstep( 0.94, 0.9, swN0.y ) );
 // T6: smooth patches without ripples, fewer on coarse floors, none on the damp shore band.
 swRip *= mix( 0.45, 1.0, smoothstep( 0.25, 0.65, 0.5 + 0.5 * swN40 + 0.4 * swN170 - 0.25 * swLook.y ) );
 // Only the damp band right at the water is smooth (the wet zone attribute spans the whole
@@ -376,8 +411,10 @@ float swF1 = swLayerFade( swFp, ${f(RIPPLE_LAMBDA)} );
 float swF2 = 1.0 - smoothstep( 0.25, 0.9, swFp / ${f(RIPPLE_LAMBDA * R2_SCALE)} );
 // T6: ripple crests bend around the dune flanks: the along-wind ripple coordinate gains
 // 0.35 x height, which turns the crests by ~0.35 x the slope across the wind.
-vec2 swRdxB = swRdx + vec2( 0.35 * swDPx.y, 0.0 );
-vec2 swRdyB = swRdy + vec2( 0.35 * swDPy.y, 0.0 );
+// Review 1: at 1.0 x height the crests became height contours (closed rings and chevrons at
+// every brink). Back to 0.35 x height: crests bend over the dune without closing.
+vec2 swRdxB = swRdx + vec2( ${f(RIPPLE_WARP)} * swDPx.y, 0.0 );
+vec2 swRdyB = swRdy + vec2( ${f(RIPPLE_WARP)} * swDPy.y, 0.0 );
 vec2 swR1dx = swRdxB / ${f(RIPPLE_TILE_M)};
 vec2 swR1dy = swRdyB / ${f(RIPPLE_TILE_M)};
 vec2 swR2dx = swRot( swRdxB, 0.16 ) / ${f(RIPPLE_TILE_M * R2_SCALE)};
@@ -387,11 +424,14 @@ vec4 swR1 = vec4( 0.5 ), swR2 = vec4( 0.5 );
 // Dune-skin slope in the wind frame (3-6 m undulations, Medium and up).
 vec2 swSkin = ( swMac.rg - 0.5 ) * ${f(2 * MACRO_SLOPE_MAX)};
 float swGrainF = 0.0;
+float swGrainC = 0.0;
+float swGrainM = 0.0;
+float swMot = 0.0;
 vec2 swGrSl = vec2( 0.0 );
 float swSpk = 0.0;
 // Bare rock never reads the sand maps.
 if ( swRock < 0.995 ) {
-	vec2 swRuv = swWc + ( swMac.rg - 0.5 ) * 0.6 + vec2( 0.35 * swP.y, 0.0 );
+	vec2 swRuv = swWc + ( swMac.rg - 0.5 ) * 0.6 + vec2( ${f(RIPPLE_WARP)} * swP.y, 0.0 );
 #if SW_Q >= 2
 	// Parallax (High+): 3-step linear search through the 46 cm layer's height along the
 	// view ray, then both layers are read at the hit (offsets up to ~15 cm at grazing view).
@@ -431,7 +471,21 @@ if ( swRock < 0.995 ) {
 	}
 #endif
 	swR1uv = swRuv / ${f(RIPPLE_TILE_M)};
-	if ( swF1 > 0.01 ) swR1 = textureGrad( uRipple, swR1uv, swR1dx, swR1dy );
+	if ( swF1 > 0.01 ) {
+		swR1 = textureGrad( uRipple, swR1uv, swR1dx, swR1dy );
+#if SW_Q >= 2
+		// S4 no tiling (High+): a second read turned 0.12 rad and offset, blended in 3-6 m
+		// patches by the dune skin, contrast restored, so crests change direction and end at
+		// patch edges instead of running parallel for metres (review 1: corduroy).
+		float swAw = smoothstep( -0.035, 0.035, swSkin.x - 0.6 * swSkin.y + 0.02 * swN40 );
+		if ( swAw < 0.99 ) {
+			vec4 swR1b = textureGrad( uRipple, swRot( swR1uv, 0.12 ) + vec2( 0.37, 0.61 ), swRot( swR1dx, 0.12 ), swRot( swR1dy, 0.12 ) );
+			swR1b.xy = swRot( swR1b.xy - 0.5, -0.12 ) + 0.5;
+			float swAk = 1.0 / sqrt( swAw * swAw + ( 1.0 - swAw ) * ( 1.0 - swAw ) );
+			swR1 = ( swR1 * swAw + swR1b * ( 1.0 - swAw ) - 0.5 ) * swAk + 0.5;
+		}
+#endif
+	}
 	// Grain layer near the camera: micro normal and speckle (bible 2.5).
 	swGrainF = swLayerFade( swFp, 0.012 );
 	if ( swGrainF > 0.01 ) {
@@ -447,6 +501,23 @@ if ( swRock < 0.995 ) {
 		}
 #endif
 	}
+	// S4 no detail horizon (review 2): a second read of the grain map at 4x its tile
+	// (3.2 m: 2.5 cm grains) takes the micro normal and speckle over where the 0.8 m read has
+	// faded (from ~3 m), and its broad noise (0.3-3 m mottle) carries to ~40 m, so lit slip
+	// faces and floors never turn into a smooth smear between the feet and the ripples' end.
+	swGrainC = swLayerFade( swFp, 0.07 ) * ( 1.0 - swGrainF );
+#if SW_Q >= 1
+	swGrainM = 1.0 - smoothstep( 0.1, 0.3, swFp );
+#else
+	// Low: the coarse read only where its grain shows (the bottom of the frame), no mottle.
+	swGrainM = 0.0;
+#endif
+	if ( swGrainC + swGrainM > 0.01 ) {
+		vec4 swGc = textureGrad( uGrain, swP.xz / 3.2 + 0.23, swDPx.xz / 3.2, swDPy.xz / 3.2 );
+		swGrSl += ( swGc.gr - 0.5 ) * 0.9 * swGrainC;
+		swSpk += ( swGc.a - 0.5 ) * 1.4 * swGrainC;
+		swMot = ( swGc.b - 0.5 ) * swGrainM;
+	}
 }
 vec2 swSl = ( swR1.xy - 0.5 ) * ${f(2 * RIPPLE_SLOPE_MAX)} * swF1 * ( 1.1 - 0.5 * swLook.y );
 float swLost = ( 1.0 - swF1 );
@@ -456,7 +527,7 @@ swLost += ${f(R2_GAIN)} * ( 1.0 - swF2 );
 swSl += swSkin * ${f(SKIN_GAIN)} * ( 1.0 - 0.7 * swSlip ) * ( 1.0 - swSalt );
 #endif
 swSl *= swRip;
-vec2 swSlope = swMs + swSl.x * swW + swSl.y * swWp + swGrSl * ( 1.0 - swRock );
+vec2 swSlope = swMs + swSl.x * swW + swSl.y * swWp + swGrSl * ( 1.0 + 0.5 * swSlip + swFootK ) * ( 1.0 - swRock );
 
 // Ripple self-shadow: march the ripple height toward the sun (normal maps cannot cast).
 // Where the ripples have faded, their mean trough shadow stays, so there is no detail line.
@@ -575,39 +646,72 @@ swA = mix( swA, ${lin('#B79A78')}, swDark );
 swB = mix( swB, ${lin('#8C7460')}, swDark );
 // Tone: B (coarser, darker) in interdune lows and on the lee of the dune skin, A on crests.
 float swSkinLee = clamp( dot( swSkin, vec2( 1.0, 0.0 ) ) / 0.13, -1.0, 1.0 ) * ( 1.0 - swSlip );
-float swTone = clamp( 0.55 + 0.5 * ( swR1.b - 0.5 ) * swF1 * swRip + 0.32 * swN170 + 0.22 * swN40 + 0.08 * swSlip + 0.17 * swSlip * swBig + 0.08 * swCrestP + 0.30 * ( swLook.z - 0.5 ) - 0.35 * swLook.y + 0.12 * swSkinLee, 0.0, 1.0 );
+// v2-terrain S1: no outline paint. Tone and value come from continuous physical fields only:
+// height on the dune (grains sort by height), the interdune floor, aspect to the wind, the
+// real slip face and broad noise. Nothing keyed on crest or concavity lines.
+float swTone = clamp( 0.9 + 0.5 * ( swR1.b - 0.5 ) * swF1 * swRip + 0.22 * swN170 + 0.15 * swN40 + 0.20 * ( swLook.z - 0.5 ) - 0.25 * swLook.y + 0.12 * swSkinLee, 0.0, 1.0 );
 vec3 swSand = mix( swB, swA, swTone );
-// T3: coarse, darker sand on the interdune floors.
-swSand = mix( swSand, swB * vec3( 0.90, 0.89, 0.88 ), 0.5 * swLook.y );
+{
+	// Height on the dune: crest +9% toward yellow, foot -7% toward red.
+	float swHz = ( swLook.z - 0.5 ) * 2.0;
+	// Review 2: crest +12% (was +9%) so crest : floor reaches 1.12 at noon.
+	swSand *= mix( vec3( 1.0 ), vec3( 1.12, 1.135, 1.07 ), max( swHz, 0.0 ) );
+	swSand *= mix( vec3( 1.0 ), vec3( 0.93, 0.9021, 0.8742 ), max( -swHz, 0.0 ) );
+	// Interdune floor: -12%, coarse lag.
+	// Review 2: -12% (was -8%), so crest and floor zones read from the air at noon.
+	swSand *= mix( vec3( 1.0 ), vec3( 0.88, 0.865, 0.85 ), swLook.y );
+	// Aspect to the wind: stoss faces +3%, lee faces that are not slip faces -3%.
+	float swAsp = clamp( dot( swN0.xz, swW ) * 5.0, -1.0, 1.0 );
+	swSand *= 1.0 - 0.03 * swAsp * ( 1.0 - swSlip );
+	// Fresh avalanche sand on the slip face: +6%.
+	swSand *= 1.0 + 0.06 * swSlip;
+	// Dawn moisture: -10% on floors and feet.
+	swSand *= 1.0 - 0.10 * swDewK;
+}
 // T3: heavy-mineral streaks (dark, slightly violet) on lower windward slopes: in patches
 // (about a third of the area), bent by the macro lookup warp, gone by ~300 m. ALU only.
 float swPatch = smoothstep( 0.15, 0.55, swN170 ) * smoothstep( -0.2, 0.4, swN900 );
 float swStrFade = 1.0 - smoothstep( 0.15, 0.6, swFp );
 swSand *= mix( vec3( 1.0 ), vec3( 0.94, 0.93, 0.95 ), smoothstep( 0.55, 0.95, swMac.a ) * swPatch * swStrFade * ( 1.0 - swSlip ) * ( 1.0 - swLook.z ) );
-swSand *= 1.0 + 0.1 * swN40 + 0.1 * swN170 + 0.05 * swN900;
+swSand *= 1.0 + 0.06 * swN40 + 0.06 * swN170 + 0.03 * swN900;
 swSand *= vec3( 1.0 + 0.03 * swN900 + 0.02 * swN170, 1.0, 1.0 - 0.03 * swN900 - 0.02 * swN170 );
 // Fresh avalanche on slip faces: paler band under the brink, downslope tongues 2-4 m wide.
 if ( swSlip > 0.02 ) {
 	float swLum = dot( swSand, vec3( 0.2126, 0.7152, 0.0722 ) );
-	vec3 swSlipCol = mix( swSand, vec3( swLum ), 0.12 * swBig ) * ( 1.0 + 0.04 * swBig );
-	vec2 swDown = normalize( swN0.xz + 1e-5 );
-	vec2 swAcr = vec2( -swDown.y, swDown.x );
+	vec3 swSlipCol = mix( swSand, vec3( swLum ), 0.08 + 0.04 * swBig );
+	// Review 1: tongues are read in the FIXED wind frame (lee faces run downwind) and only on
+	// faces that do face downwind (weight from the smooth vertex normal). A frame turned per
+	// pixel, times a world position thousands of metres out, drew rings and chevrons; an
+	// across-wind frame on linear-dune flanks drew bands along the crest.
+	float swWA = smoothstep( 0.45, 0.8, dot( normalize( swVN.xz + 1e-5 ), swW ) );
 	const float swTs0 = ${f(MACRO_TILE_M * 1.3)};
-	vec2 swTq = vec2( dot( swP.xz, swDown ), dot( swP.xz, swAcr ) ) / swTs0;
-	vec2 swTqx = vec2( dot( swDPx.xz, swDown ), dot( swDPx.xz, swAcr ) ) / swTs0;
-	vec2 swTqy = vec2( dot( swDPy.xz, swDown ), dot( swDPy.xz, swAcr ) ) / swTs0;
-	float swTongue = textureGrad( uMacro, swTq + 0.41, swTqx, swTqy ).a;
-	swSlipCol *= 1.0 + 0.36 * ( swTongue - 0.5 ) * swBig * ( 1.0 - smoothstep( 80.0, 260.0, swDist ) );
-	swSlipCol *= 1.0 + 0.09 * smoothstep( 0.02, 0.3, swDet.a ) * swBig;
+	// The lobe is a ~200 m-tile feature: magnified within ~12 m it is a blur, so it fades
+	// there and the narrow near tongues below carry the face.
+	// Review 2: half the contrast past ~30 m (it read as brush strokes in the middle distance).
+	float swTgK = 0.36 * swWA * mix( 0.6, 1.0, swBig ) * smoothstep( 4.0, 14.0, swDist ) * ( 1.0 - smoothstep( 80.0, 260.0, swDist ) ) * mix( 1.0, 0.5, smoothstep( 20.0, 40.0, swDist ) );
+	if ( swTgK > 0.002 ) {
+		float swTongue = textureGrad( uMacro, swWc / swTs0 + 0.41, swRdx / swTs0, swRdy / swTs0 ).a;
+		swSlipCol *= 1.0 + swTgK * ( swTongue - 0.5 );
+	}
+	// S5 near the camera: narrow grainflow tongues, 1-2 m across and ~8 m down the face, from
+	// the grain map's broad noise stretched down the face (slip pixels within 40 m only; every
+	// tier since review 2: they are what reads on a slip face at the feet, at grazing view).
+	if ( swDist < 40.0 && swWA > 0.01 ) {
+		const vec2 swKt = vec2( 1.0 / 40.0, 1.0 / 8.0 );
+		float swTn = textureGrad( uGrain, swWc * swKt + vec2( 0.31, 0.17 ), swRdx * swKt, swRdy * swKt ).b;
+		swSlipCol *= 1.0 + 0.26 * swWA * ( swTn - 0.5 ) * ( 1.0 - smoothstep( 25.0, 40.0, swDist ) );
+	}
 	swSand = mix( swSand, swSlipCol, swSlip );
 }
 // Grain sorting on ripples: crests paler and finer, troughs darker and coarser.
 swSand *= 1.0 + ( 0.22 * ( swR1.b - 0.5 ) * swF1 + 0.12 * ( swR2.b - 0.5 ) * swF2 ) * swRip;
 // Wind streaks / drift lines of sorted grains (carry to ~200 m), grain speckle near.
-swSand *= 1.0 + 0.06 * swStreakA * swStrFade * ( 0.35 + 0.65 * swPatch ) * ( 1.0 - swSlip ) * ( 1.0 - swRock ) + 0.12 * swSpk * ( 1.0 - swRock );
-// Lit crest rim (low sun only: at noon it is paint, not light) and soft concave foot
-// darkening keep mid-distance forms edged.
-swSand *= 1.0 + 0.08 * swCrestP * smoothstep( 0.0, 0.3, swNdl0 ) * swTs * ( 1.0 - smoothstep( 0.5, 0.85, swL.y ) ) - 0.05 * swConcave * mix( 0.3, 1.0, swBig );
+swSand *= 1.0 + 0.06 * swStreakA * swStrFade * ( 0.35 + 0.65 * swPatch ) * ( 1.0 - swSlip ) * ( 1.0 - swRock ) + 0.12 * swSpk * ( 1.0 + 0.6 * swSlip + 1.2 * swFootK ) * ( 1.0 - swRock );
+// S4: grain-size mottle from the coarse grain read (0.3-3 m patches), stronger on slip faces
+// where no ripples carry the surface.
+swSand *= 1.0 + swMot * ( 0.06 + 0.14 * swSlip ) * ( 1.0 - swRock );
+// (v2-terrain S1: the crest rim and concave foot darkening are gone: they outlined every
+// small dune with a painted band.)
 // T3: lag gravel. Near the camera hashed 6 cm stones (15% varnished red-brown); farther the
 // mean colour. Kessamir / Narrows grey-brown, Ashen basalt, elsewhere warm brown.
 vec3 swGravCol = mix( ${lin('#8A735C')}, ${lin('#7E6A58')}, smoothstep( 0.3, 0.6, swLook.w ) );
@@ -652,7 +756,10 @@ if ( swBrink > 0.04 && uWind.z > 0.01 && swDist < 500.0 && swRock < 0.998 ) {
 // Streamers: paler, finer sand; brighter still against a low sun behind them.
 float swBack = smoothstep( 0.0, 0.6, -dot( normalize( swV.xz + 1e-5 ), normalize( swL.xz + 1e-5 ) ) ) * smoothstep( 0.35, 0.0, swL.y );
 // T5: at most +8%, only on big crests in real wind, and only where the key light falls.
-swStreak *= smoothstep( 0.4, 0.6, swGate ) * smoothstep( 0.45, 0.6, uWind.z ) * swTs * swSunUp * smoothstep( 0.0, 0.3, swNdl0 );
+swStreak *= swBig * smoothstep( 0.45, 0.6, uWind.z ) * swTs * swSunUp * smoothstep( 0.0, 0.3, swNdl0 );
+// Review 1: within ~15 m the streamer bands are magnified into pale stains on the ground (the
+// moving grains near the feet are the saltation sheet's job).
+swStreak *= smoothstep( 8.0, 22.0, swDist );
 swSand = mix( swSand, swSand * ( 1.08 + 0.04 * swBack ), swStreak );
 
 // Wet and damp sand at the oasis shore, disturbed sand in the wake.
@@ -857,6 +964,9 @@ if ( swRock > 0.002 ) {
 	float swHollow = ( 0.6 - swTy2.b ) * 0.5 + swTy2.a * 0.5 + swTy.a * 0.45 * swFd1 + ( 1.0 - swRock ) * 0.9 + swN40 * 0.15;
 	swAccum = smoothstep( 0.72, 0.9, swNyM ) * smoothstep( 0.42, 0.6, swHollow );
 	swAccum = max( swAccum, smoothstep( 0.82, 0.97, swNyM ) * 0.25 * ( 0.5 + 0.5 * swN40 ) );
+	// v2-join: beyond the pavement mesh the joints are too fine to hold sand, so a bare sloping
+	// slab read as one smooth striped sheet: drift lies on it in patches tens of metres wide.
+	swAccum = max( swAccum, 0.92 * smoothstep( 0.72, 0.88, swNyM ) * smoothstep( 0.02, 0.3, 0.75 * swN40 + 0.35 * swN170 ) * smoothstep( 90.0, 220.0, swDist ) );
 	swNRock = normalize( mix( swNRock, swNSand, swAccum ) );
 	swNRock = normalize( swNRock + vec3( -swPebSlope.x, 0.0, -swPebSlope.y ) * smoothstep( 0.5, 0.8, swN0.y ) );
 }
@@ -893,17 +1003,33 @@ swRough = mix( swRough, mix( 0.6, 0.38, smoothstep( 0.3, 0.7, swSaltBl ) ), swSa
 swRough = mix( swRough, 0.85, swRock * ( 1.0 - swAccum ) );
 swRough = mix( swRough, 0.95, swGrav );
 swRough = mix( swRough, 0.6, swDamp );
+swRough = mix( swRough, 0.65, swDewK );
+swRough = mix( swRough, 0.9, swSlip );
 swRough = mix( swRough, 0.3, swWet );
 // Cavity on the ambient: ripple troughs, rock joints.
 float swCav = mix( 1.0, 0.85 + 0.3 * swR1.b, swF1 * swRip * 0.8 ) * mix( 1.0, 0.9 + 0.2 * swR2.b, swF2 * swRip * 0.6 ) * mix( 1.0, 1.0 - 0.6 * swRockCav, swRock * ( 1.0 - swAccum ) );
 
 // Sun factor: far terrain self-shadow, ripple trough and rock self-shadow, pebble shadows.
-float swSunFactor = swTs * mix( 1.0, swTrough, swSunUp ) * ( 1.0 - 0.85 * swPebShadow ) * mix( 1.0, swRockSun, swRock * ( 1.0 - swAccum ) );
+// v2-terrain K4: cumulus shadows. The point is projected along the sun onto the cloud plane
+// (2 km) and the dome's cumulus density is read there (High+, lit pixels only; Medium's
+// budget went to the grain and the cumulus themselves).
+float swCloudSh = 1.0;
+#if SW_Q >= 2
+if ( uSwCloudK.y > 0.01 && swLit ) {
+	vec2 swCx = swP.xz + swL.xz / max( swL.y, 0.12 ) * ( 2000.0 - swP.y );
+	vec2 swCuv = swCx * ( 0.16 / 2000.0 ) + uSwCloudOff.zw * 0.8 + vec2( 0.31, 0.47 );
+	float swCw = texture2D( uSwCloud, swCuv ).g;
+	float swCc = texture2D( uSwCloud, swCuv * 0.29 + vec2( 0.61, 0.13 ) ).a;
+	float swThr = 0.97 - 0.9 * uSwCloudK.x;
+	swCloudSh = 1.0 - 0.6 * uSwCloudK.y * smoothstep( swThr - 0.03, swThr + 0.09, swCw * ( 0.35 + 0.9 * swCc ) );
+}
+#endif
+float swSunFactor = swCloudSh * swTs * mix( 1.0, swTrough, swSunUp ) * ( 1.0 - 0.85 * swPebShadow ) * mix( 1.0, swRockSun, swRock * ( 1.0 - swAccum ) );
 // Debug views (uSwDebug, see docs/notes/sand.md): 1 wet, 2 rock, 3 slip, 4 far shadow,
 // 5 crest, 6 concave, 7 steep blend.
 if ( uSwDebug > 0.5 ) {
 	int swDm = int( uSwDebug + 0.5 );
-	float swDv = swDm == 1 ? max( swWet, swDamp * 0.5 ) : swDm == 2 ? swRock : swDm == 3 ? swSlip : swDm == 4 ? swTs : swDm == 5 ? swCrest : swDm == 6 ? swConcave : swDm == 8 ? swGate : swDm == 9 ? swLook.y : swDm == 10 ? swLook.z : swDm == 11 ? swGrav : swSteep;
+	float swDv = swDm == 1 ? max( swWet, swDamp * 0.5 ) : swDm == 2 ? swRock : swDm == 3 ? swSlip : swDm == 4 ? swTs : swDm == 5 ? swCrest : swDm == 6 ? swConcave : swDm == 8 ? swGate : swDm == 9 ? swLook.y : swDm == 10 ? swLook.z : swDm == 11 ? swGrav : swDm == 14 ? vSwLook2.x : swDm == 15 ? vSwLook2.y : swDm == 16 ? clamp( ( swN0.y - 0.75 ) * 4.0, 0.0, 1.0 ) : swDm == 17 ? swFootK : swSteep;
 	diffuseColor.rgb = vec3( 0.0 );
 	totalEmissiveRadiance = vec3( swDv );
 }
@@ -927,9 +1053,13 @@ const FRAG_LIGHTS = /* glsl */ `
 	float swOn = 0.784 + 0.331 * swS / swT;
 	reflectedLight.directDiffuse += directLight.color * max( swNdl, 0.0 ) * BRDF_Lambert( diffuseColor.rgb ) * ( swOn - 1.0 ) * swSandW;
 	reflectedLight.directSpecular *= mix( 1.0, 0.5, swSandW * ( 1.0 - swSalt ) * ( 1.0 - swWet ) );
-	// Narrow warm terminator wrap (wider than 0.15 flattens the dunes).
-	float swWrap = clamp( ( swNdl + 0.12 ) / 1.12, 0.0, 1.0 ) - clamp( swNdl, 0.0, 1.0 );
-	reflectedLight.directDiffuse += directLight.color * swWrap * BRDF_Lambert( diffuseColor.rgb ) * vec3( 1.0, 0.72, 0.54 ) * 0.6 * swSandW;
+	// v2-terrain S2: soft terminator. Wrapped diffuse (w = 0.10, normalised) and the band
+	// N.L -0.10..0.20 tinted warm at strength 0.5: the edge of every self-shaded slope gets a
+	// narrow warm fringe instead of a cut. Cast shadow still multiplies in full (swSunFactor).
+	float swWrap = clamp( ( swNdl + 0.10 ) / 1.10, 0.0, 1.0 ) - clamp( swNdl, 0.0, 1.0 );
+	float swBand = smoothstep( -0.10, 0.0, swNdl ) * ( 1.0 - smoothstep( 0.05, 0.20, swNdl ) );
+	vec3 swTint = mix( vec3( 1.0 ), vec3( 1.0, 0.84, 0.66 ), 0.5 * swBand );
+	reflectedLight.directDiffuse += directLight.color * ( swWrap * swTint + max( swNdl, 0.0 ) * ( swTint - 1.0 ) ) * BRDF_Lambert( diffuseColor.rgb ) * swSandW;
 #if SW_Q >= 1
 	// Glitter: grain facets catching the sun, near the camera only, lit pixels only.
 	if ( swLit && swNdl > 0.0 && swFp < 0.03 && swDist < 25.0 ) {
@@ -940,11 +1070,24 @@ const FRAG_LIGHTS = /* glsl */ `
 		swGl += 1.5 * swGlitter( swP + 0.37, swNW, swHW, 0.03, swFp, 0.2 );
 #endif
 		swGl *= ( 1.0 - swRock ) * ( 1.0 - swWet ) * ( 1.0 - swPeb ) * ( 1.0 - swGrav ) * ( 1.0 - smoothstep( 15.0, 25.0, swDist ) );
-		reflectedLight.directSpecular += directLight.color * vec3( 1.0, 0.97, 0.90 ) * swGl * mix( 1.0, 0.5, swSalt );
+		// v2-terrain S3: warm white, never tinted by the key (no red or orange dots), and clamped
+		// under the bloom threshold (1.5 / exposure in post.js).
+		float swKeyL = dot( directLight.color, vec3( 0.2126, 0.7152, 0.0722 ) );
+		swGl = min( swGl * mix( 1.0, 0.5, swSalt ), 1.4 / max( uSwExposure * swKeyL, 1e-3 ) );
+		reflectedLight.directSpecular += swKeyL * vec3( 1.0, 0.97, 0.90 ) * swGl;
 	}
 #endif
 }
 #endif
+// v2-terrain S2: bounce from sunlit sand. Faces turned away from the sky and faces low in a
+// corridor see lit slopes; shadows beside a lit face go warm and lighter toward the foot,
+// shadows open to the sky stay blue. At most +4% on a fully lit pixel.
+{
+	float swBn = 0.5 * ( 1.0 - clamp( swN0.y, 0.0, 1.0 ) ) + 0.35 * swLook.y;
+	float swBs = 0.4 + 0.6 * ( 1.0 - swTs * swSunUp );
+	vec3 swEb = uBounceCol * swBn * swBs * ( 1.0 - swRock * ( 1.0 - swAccum ) ) * ( 1.0 - swSalt );
+	reflectedLight.indirectDiffuse += swEb * BRDF_Lambert( diffuseColor.rgb ) * mix( 1.0, 0.1, swTs * swSunUp * clamp( swNdl0 * 3.0, 0.0, 1.0 ) );
+}
 #if ( NUM_HEMI_LIGHTS > 0 )
 // Wet and damp sand reflect the sky (no environment map on the terrain).
 if ( swWet + swDamp > 0.001 ) {
@@ -975,6 +1118,16 @@ function patch(src, include, code, mode) {
     return src;
   }
   return src.replace(include, mode === 'after' ? `${include}\n${code}` : code);
+}
+
+let flatCloudTex = null;
+/** 1x1 empty cloud texture until the sky's tile is baked. */
+function flatCloud() {
+  if (!flatCloudTex) {
+    flatCloudTex = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat);
+    flatCloudTex.needsUpdate = true;
+  }
+  return flatCloudTex;
 }
 
 /** 1x1 flat tile-detail texture for materials not bound to a tile. */
@@ -1011,6 +1164,12 @@ export function createSandMaterial(tex, opts = {}) {
     uRippleAmount: { value: 1 },
     uSwDebug: { value: 0 },
     uSandComp: { value: opts.sandComp ?? 0 },
+    uBounceCol: { value: new THREE.Color(0, 0, 0) },
+    uDew: { value: 0 },
+    uSwExposure: { value: 1.2 },
+    uSwCloud: { value: flatCloud() },
+    uSwCloudOff: { value: new THREE.Vector4() },
+    uSwCloudK: { value: new THREE.Vector2(0.3, 0) },
     ...(opts.shadowUniforms || terrainShadowStubUniforms()),
   };
   let tier = QUALITY_TIER[opts.quality] ?? 1;
@@ -1057,7 +1216,7 @@ export function createSandMaterial(tex, opts = {}) {
       onBeforeCompile(shader, tileUniforms);
       m.userData.shader = shader;
     };
-    m.customProgramCacheKey = () => `sandwake-terrain-5-q${tier}`;
+    m.customProgramCacheKey = () => `sandwake-terrain-6-q${tier}`;
     materials.add(m);
     return m;
   }
@@ -1082,6 +1241,7 @@ export function createSandMaterial(tex, opts = {}) {
       uPropSurf: { value: new THREE.Vector4(0, o.salt ?? 0, o.red ?? 0, o.dark ?? 0) },
       uPropLook: { value: new THREE.Vector4(0, 0, 0.5, 0) },
       uPropNoise: { value: new THREE.Vector2(0.5, 0.5) },
+      uPropLook2: { value: new THREE.Vector4(0, 0.5, 0, 0) },
     };
     const pl = createPropLook();
     /** Take the ground look at world (x, z). */
@@ -1089,6 +1249,7 @@ export function createSandMaterial(tex, opts = {}) {
       sampleLook(x, z, pl);
       tileUniforms.uPropLook.value.fromArray(pl.look);
       tileUniforms.uPropNoise.value.fromArray(pl.noise);
+      tileUniforms.uPropLook2.value.fromArray(pl.look2);
       tileUniforms.uPropSurf.value.set(0, o.salt ?? pl.surf[1], o.red ?? pl.surf[2], o.dark ?? pl.surf[3]);
     };
     if (Number.isFinite(o.x) && Number.isFinite(o.z)) m.userData.placeAt(o.x, o.z);
@@ -1097,7 +1258,7 @@ export function createSandMaterial(tex, opts = {}) {
       onBeforeCompile(shader, tileUniforms);
       m.userData.shader = shader;
     };
-    m.customProgramCacheKey = () => `sandwake-terrain-prop-5-q${tier}`;
+    m.customProgramCacheKey = () => `sandwake-terrain-prop-6-q${tier}`;
     materials.add(m);
     return m;
   }

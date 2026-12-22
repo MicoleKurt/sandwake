@@ -61,9 +61,19 @@ describe('look-terrain sky layers', () => {
     expect(o.z).toBeGreaterThan(o.x);
   });
 
-  it('adds the noon S-curve only by day', () => {
+  it('grades each hour as its own (v2-terrain section 8): hard noon, soft golden, dawn not a mirrored dusk', () => {
     const g = { sat: 1, shadowTint: [1, 1, 1], highTint: [1, 1, 1], bloom: 0 };
-    expect(gradeFor(68, 0, 0, g).contrast).toBeCloseTo(0.12, 5);
-    expect(gradeFor(5, 0, 0, g).contrast).toBe(0);
+    // Review 1: noon softened from 1.04 / 0.20 (the S-curve and saturation pushed the lit erg to
+    // one dark orange, 17% under #C2A075); still the hardest hour.
+    expect(gradeFor(68, 0, 0, g).contrast).toBeCloseTo(0.1, 5);
+    expect(gradeFor(68, 0, 0, g).sat).toBeCloseTo(1.0, 5);
+    expect(gradeFor(68, 0, 0, g).contrast).toBeGreaterThan(gradeFor(7, 0, 0, g).contrast);
+    expect(gradeFor(7, 0, 0, g).contrast).toBeCloseTo(0.08, 5);
+    expect(gradeFor(7, 0, 0, g).sat).toBeCloseTo(0.97, 5);
+    const warmPm = gradeFor(4, 0, 0, g).highTint[0];
+    const warmAm = gradeFor(4, 0, 0, g, false).highTint[0];
+    expect(warmAm).toBeLessThan(warmPm);
+    expect(gradeFor(-20, 1, 0, g).sat).toBeCloseTo(0.86, 5);
+    expect(gradeFor(68, 0, 1, g).contrast).toBe(0);
   });
 });

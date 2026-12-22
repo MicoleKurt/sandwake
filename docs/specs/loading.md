@@ -1,865 +1,543 @@
-# Loading: a real 0 to 100 percent, then play without hitches
+# Loading and brand, v2: a premium 0 to 100 percent screen, and the Sandwake logo
 
-Track: device/load. Status: specification, no game code yet. Written from the code at commit
-052cbab and from reading the sibling worktrees `scale-perf` and `look-ui`. No browser was run
-for this document, so every duration below is either quoted from `docs/notes/release-prep.md`
-(one machine, GPU shared with other work) or marked as an estimate. Step 1 of the build order
-measures before anything is changed.
+Track: v2/loading. Status: built. Written from the code at commit 720669f; where the build
+differs from this plan (measured weights, no Waker rehearsal needed, menus not held, texture
+uploads, Low-preset shadow rule, mark size) see `docs/notes/v2-loading.md`, "LOADING log";
+for the review-2 fix round (recorded rock bakes, HUD rehearsal, silent workers, held user
+track, measure checks) see "LOADING fix round (review 2)" there.
+This replaces the earlier device/load plan (in git history at 720669f). Its findings about
+shader keys are kept (section L4); its larger items (load-test tool, bake cache, quality-tier
+calibration, start-spot pin, arrival fade) are out of this round and listed in L10.
 
-Owner's words this answers: "add a loading starting page so everything loads before starting
-like upto 100 percent", "smooth on both pc and mobile while maintaining realistic graphics".
+Direction: a premium loading page with a real percentage, everything loaded before the game
+starts, plus a logo and a thumbnail for the game.
 
-Files this track may write: `src/ui/loading.js`, `src/ui/loading.css`, `index.html` (the
-`#boot` block, its inline style and script only), `src/main.js` (boot sequence and steps
-only), new `src/core/preload.js`, new `tools/loadtest.mjs`, the `loadtest` script line in
-`package.json`, tests `tests/device-load-*.test.js`, `docs/notes/device-load.md`.
-Everything else is in section 10, "For integration".
+Files this track writes: `index.html`, `src/main.js` (boot sequence only), `src/ui/loading.js`,
+`src/ui/loading.css`, new `src/ui/loading/*`, new `src/core/preload*.js`, `public/brand/*`,
+`public/favicon.svg`, `tools/brand/*`, `tools/check-release.mjs` (social card and brand file
+allow-lists only), `tests/loading*.test.js`, `tests/brand*.test.js`,
+`tools/views/v2-loading.json`, `docs/brand.md`, `docs/notes/v2-loading.md`, this file.
+For L10 also: new `src/world/terrainTiles.js`, `pin` and `retireSilent` in `src/world/terrain.js`, `spot`
+in `src/core/save.js`, `groundAt` on the player system, `tests/loading-saved.test.js`.
+For L11 also: new `src/core/arrival.js`, the `held` lines of the main loop in `src/main.js`, and
+`fadeThrough` with its listeners in `src/ui/menus.js` (UI track's file, listed in the notes), and the
+cover wait in `tools/playtest.mjs`.
+No other file is edited. `README.md` and `package.json` are not edited.
 
----
-
-## 0. What the code does today (read, not measured)
-
-### 0.1 Boot order (`src/main.js`, `boot()`)
-
-`installAtmosphere()` → events, settings, quality, engine → `step('world')` → input, terrain,
-sky (sun, cascade lights, hemisphere light, fog), weather, dressing layout, bloom fields →
-`step('scatter')` → `createScatterSystem` → `step('beacons')` → beacons → `step('glassbloom')`
-→ glassbloom → `step('dressing')` → dressing → `step('ambient')` → ambient →
-`step('creatures')` → worm, ride, player, camera, footprints, particles, objectives, tutorial,
-save, audio, hud, menus, map, post (fourteen systems in one task) → `step('shaders', ctx)` →
-`renderer.setAnimationLoop(...)`. The loader then polls: first frame, `terrain.stats`,
-`terrain.farShadow.state`, `#title.ready`, and hands over at 60 s whatever the state
-(`GIVE_UP` in `src/ui/loading.js`).
-
-### 0.2 What is not built when boot returns
-
-| Thing | Where | When it is really built |
-|---|---|---|
-| Ruins, skeletons, cairns, wrecks, the oasis (meshes, five textures, water, reflection target) | `dressing.js`, `jobs` run by `runJobs()` inside `update()` | Over many frames after boot (8 ms per frame on the title). `S.dressing.ready` says when. |
-| Rock archetypes, camp dressing, brine pools, landmark plans, formation shapes and geometry, pavement tiles, small-rock chunks | `scatter.js`, `jobs` run inside `update()` | Over many frames after boot (`TITLE_SLICE_MS` 6 ms), streamed around First Camp while the title shows. |
-| Chart survey (heights 1025², classes 513², sheet, hachures, labels) | `map.js` workers, `pump()` inside `update()` | After boot. `S.map.progress` 0..1. |
-| Terrain tiles | `terrain.js` workers | After boot, around `camera.position` only. `terrain.stats.ready`. |
-| Sand, rock and salt textures | `textures.js` worker | After boot. `getTerrainTextures().ready`. |
-| Far dune shadow maps | `terrainShadow.js` workers | After boot. `farShadow.state.near.valid`, `.far.valid`. |
-| The Waker's mesh group (seven materials, seven depth materials, two shadow proxies) | `wormMesh.js`: "Not added to the scene until `writeSpine` has run once" | At the first summon. It is not in `ctx.scene` before that. |
-| The whole audio graph (noise buffers, a 12 s slow-noise buffer, two impulse responses, every synth, the score) | `audio.js` `unlock()` | Synchronously inside the first `pointerdown` or `keydown`, which is the click on Begin. |
-| Chart view (view canvas, fog canvas, hatch pattern, first layout of `#map-root`) | `map.js` | At the first map open. |
-
-### 0.3 Where shader programs first compile today
-
-1. `getRockResources()` (`rockMaterial.js`), reached from the first `createRockMaterial(ctx)`
-   in `createScatterSystem`: three `bakeTarget()` calls, each a real `renderer.render` of
-   `BAKE_FRAG` (fbm and cellular noise). The first one compiles that shader synchronously.
-   This is the likely bulk of the "scatter is one 14 to 21 s task" in release-prep.md: the
-   rest of `createScatterSystem` only queues generator jobs. To confirm in step 1.
-2. `bakeHideTextures()` (`wormMaterial.js`) in `createWormSystem`: the same pattern, part of
-   the 2.5 s "creatures" task.
-3. `step('shaders')` in `loading.js`: `renderer.compileAsync(scene, camera)`. It compiles the
-   **wrong variants**. `WebGLPrograms.getParameters()` (three r187, lines 120, 179 to 189,
-   217) reads `renderer.getRenderTarget()`: with no target bound the key gets
-   `toneMapping = ACESFilmic` and `outputColorSpace = srgb`. The game draws the scene inside
-   `EffectComposer`, into a half-float target, where the key is `NoToneMapping` and
-   `srgb-linear`. So the 43 programs it built are never used, and the first frame builds the
-   right ones synchronously. This, not only the post passes, is why release-prep.md saw 43
-   programs after the pre-compile, 89 after the first frame and an 11 to 28 s freeze.
-   `menus.js` (line 846) repeats the same call with the same wrong state before it enables
-   Begin.
-4. The first frame: every scene material in its real variant, every post pass
-   (`sandwake-tone`, `sandwake-finish`, FXAA, bloom, `AOPass`, `ShaftsPass`), every shadow
-   depth program (`sandwake-terrain-depth-2`, `sandwake-rock-depth-1`,
-   `sandwake-glassbloom-depth-2`, three's shared `MeshDepthMaterial` in each object variant).
-5. Later, in the title or in play: each dressing mesh as its job finishes; the oasis
-   reflection pass (`createReflection` in `dressing.js` draws layer 1 with its own two lights
-   and no shadows, so palms and reeds need a second program each, compiled when the water
-   first enters the view); the Waker at the first summon; everything again when the quality
-   preset changes (`SW_Q` in `sandMaterial.js`, `WK_POM` in `wormMaterial.js`, stone detail in
-   `beacons.js`, and the number of cascade lights, which changes `NUM_DIR_LIGHT_SHADOWS` and
-   so the key of every lit material).
-
-### 0.4 Two facts about the title that matter at Begin
-
-- The title camera orbits a point near (180, -260) at 140 m (`vistaPose` in `menus.js`).
-  First Camp is at (0, 0). The terrain streams around `camera.position` only, so at Begin the
-  camera jumps about 300 m and the finest terrain rings around the camp are not built. The
-  refill runs after `game:start` at 24 tile uploads per frame (`APPLY_PER_FRAME_BOOST`).
-  `scatter.js` already streams around First Camp while the title shows; the terrain does not.
-- Continue starts at the saved spot, which can be kilometres away, at the saved time of day
-  (`save.apply`), so the sun, the cascades and the far-shadow bake all change at that moment.
+Hard limits: nothing from any existing film, book or game (names, lettering, symbols,
+imagery). No downloaded assets or fonts, no audio files. The only mention of another work is
+the existing credit line in Credits and README.
 
 ---
 
-## 1. What "loaded" means
+# PART 1: LOADING
 
-100% is shown when, and only when, every row below is true. `window.__sandwakeLoad.checks`
-holds one boolean per row id, so a tool can see which one is missing.
+## L1. Rules
 
-| id | Ready means | How it is known |
-|---|---|---|
-| `systems` | All 22 systems of `SYSTEM_ORDER` exist | boot reached the end of creation |
-| `textures` | Sand, rock, salt textures baked and uploaded; rock detail, macro and noise bakes done; the Waker's hide textures baked; dressing's five textures generated and uploaded; footprint mask, ambient 3D noise uploaded | `getTerrainTextures(renderer).ready`; `renderer.initTexture()` called for each (section 2.5) |
-| `rocks` | Rock archetypes, camp dressing, brine pools, the landmark plan, every landmark's shape and coarse level, full detail for landmarks within `lod0` of the start spot, pavement rings and small-rock chunks around the start spot | `S.scatter.loadState` (section 10, hook S1) |
-| `dressing` | Every dressing mesh built | `S.dressing.ready` |
-| `chart` | Chart survey complete, minimap detail tile ready, chart view rehearsed once | `S.map.progress >= 1`; `S.map.warm()` done (hook M1) |
-| `audio` | AudioContext created (suspended), buffers, bus graph, synths and score built | `S.audio.prepared` (hook A1). Only `resume()` is left for the first gesture. |
-| `programs.main` | Every material of every object, in the scene or not (the Waker group, storm meshes, beacon beams, particles), has its program for the main pass in the key the game draws with (section 2.3), and the program reports ready | program list, `isReady()` |
-| `programs.depth` | Every `customDepthMaterial` in use has its shadow program | same |
-| `programs.reflect` | Oasis reflection variants of every object on the reflection layer | same |
-| `programs.post` | Tone, finish, FXAA, bloom, AO and shafts programs for the starting tier; and, when Quality is Auto, the post programs of every preset on Auto's ladder (they are small) | same |
-| `drawn` | Every object group has been drawn once through the real pass chain, with its real geometry and into the real target formats, and the shadow pass has drawn every caster type (section 2.4) | warm-up frames done, and two more frames created no program and uploaded no texture |
-| `terrain` | Every terrain tile wanted for the title view and for the start spot is built, applied and drawn once | `terrain.stats.ready` with the start spot pinned (hook T1) |
-| `shadow` | First near and far dune-shadow bakes valid, cascades rendered | `farShadow.state.near.valid && .far.valid` (far only on Low) |
-| `character` | The Caller's mesh, cloak and materials built, compiled and drawn (part of `programs.*` and `drawn`, listed because the owner will look at it first) | as above |
-| `tier` | The quality tier is settled: fixed by the setting, or Auto has taken its first decision behind the loading screen (section 2.8) | `ctx.quality.autoInfo?.state`, or not Auto |
-| `title` | The title is ready and Begin and Continue are enabled | `#title.ready` |
+1. First paint is the loading screen: markup and critical CSS are inline in `index.html`, so
+   it shows before any script runs. No WebGL, no canvas, no web font, no image request.
+2. The percentage is real. It is the weighted sum of stages (L2), each stage reports units of
+   finished work, and the number never goes down. The shown number may lag the real one (it
+   rises at most 40 points per second so jumps read as motion) but is never ahead of it.
+   100 is set only when every check in L5 is true.
+3. The title is not shown and Begin cannot be pressed before 100: `#app` and `#ui` are
+   `inert` under an opaque `#boot` until `reveal()`, and `reveal()` has one caller.
+4. Never stuck: each stage has a stall timeout (L6) with a plain message, Retry and Keep
+   waiting.
+5. No edits to other tracks' files. Progress comes from wrapping their existing calls in
+   `main.js` and `preload.js` and from reading their existing public state (L3).
 
-"Start spot" is First Camp, and also the saved spot when a save exists (`S.save.load()`),
-set by `main.js` as `ctx.world.startSpots = [{x, z, yaw}, ...]`.
+## L2. Stages, weights, and the exact calls each one wraps
 
-Things first seen later and where they sit in the table: worm mesh, materials and effects
-(`programs.main`, `programs.depth`, `drawn`); storm wall, streaks, air and puffs
-(`weather.js`, in the scene but hidden: `programs.main`, `drawn`); beacon wake beam, crown,
-shaft glow, decals and the one `beacon-light` (in the scene from creation: `programs.main`,
-`drawn`); the finale (uniform changes only in `beacons.js`, `glassbloom.js`, DOM in `hud.js`:
-nothing extra); the map (`chart`); the tether (`ride.js`, in the scene, hidden).
+Weights sum to 100. `sync` units finish inside `boot()` in order; `async` units finish later
+(workers, sliced jobs) and are polled by the pump (L3). A stage's fraction is its sync share
+times sync units done plus its async share times async units done, with the split below.
 
-What 100% does not cover, stated on purpose:
+| # | id | Label shown | Weight | Sync units (file: call) | Async units (how it is known) | Stall timeout |
+|---|---|---|---|---|---|---|
+| 1 | `module` | Loading the game | 3 (plan 4) | bundle downloaded, parsed and `startWithLoader()` entered (`src/ui/loading.js`) | none | 30 s (inline script) |
+| 2 | `engine` | Starting the renderer | 2 | `src/main.js`: `installAtmosphere()`, `createEvents()`, `createSettingsSystem()`, `createQuality()`, `createEngine()` (`src/core/engine.js`, makes the WebGL2 context), `createDebug()`, `engine.resize()` | none | 15 s |
+| 3 | `terrain` | Shaping the dunes | 12 (plan 14) | 30%: `createInputSystem`, `createTerrainSystem` (`src/world/terrain.js`), `createSkySystem`, `createWeatherSystem`, `computeDressingLayout`, `bloomFieldsFor` + `setLandmarkExclusions` (6 units) | 70%: `terrain.stats`: 60% of it the title view, `(tiles - pending) / tiles`, done at `stats.ready`; 40% the ground at a saved spot, `pinnedReady / pinned` (L10; without a save it follows the title's tiles) | 60 s |
+| 4 | `textures` | Baking sand and stone | 6 (plan 10) | 30%: `getRockResources(ctx.renderer)` (`src/world/rockMaterial.js`, exported and cached per renderer; called from `main.js` just before `createScatterSystem` so its three bakes are a task of their own) | 70%: `getTerrainTextures(renderer).ready` (worker, 40%); `terrain.farShadow.state.near.valid` and `.far.valid` (15% each; soft cap 8 s after the terrain is ready, as today, because the bake can be off) | 60 s |
+| 5 | `scenery` | Raising rock, ruins and beacons | 22 (plan 14) | 40%: `createScatterSystem`, `createBeaconSystem`, `createGlassbloomSystem`, `createDressingSystem`, `createAmbientSystem` (5 units) | 60%: `S.dressing.ready` (30%); scatter settled (30%): `renderer.info.memory.geometries` unchanged over 45 pump passes while `S.scatter.update` runs | 90 s |
+| 6 | `waker` | Waking the Waker | 5 (plan 6) | 70%: `createWormSystem` (`src/worm/wormSystem.js`; runs `bakeHideTextures` inside `createWormMaterial`), `createRideSystem` | 30%: the Waker's mesh group captured and drawn once (L4.3) | 45 s |
+| 7 | `caller` | Dressing the Caller | 12 (plan 8) | 50%: `createPlayerSystem` (`src/player/player.js` → `createRiderMesh` → `createCallerHead`, which starts `headBake.worker.js`), `createCameraSystem`, `createFootprintSystem`, `createParticleSystem` | 50%: head bake messages seen on the worker tap (L3.2), one unit per message, done when the message with `final: true` has arrived and the loop has then run (messages + 2) frames, since `head.update()` applies one per frame. Soft cap 20 s after the loop starts (the main-thread fallback bake cannot be seen). | 60 s |
+| 8 | `interface` | Drawing the chart | 12 (plan 6) | 50%: `createObjectiveSystem`, `createTutorialSystem`, `createSaveSystem`, `createAudioSystem`, `createHudSystem`, `createMenuSystem`, `createMapSystem`, `createPostSystem` (8 units, one task each) | 50%: `S.map.progress` (0..1, public getter in `src/ui/map.js`) | 60 s |
+| 9 | `audio` | Tuning the wind | 2 (plan 4) | the audio graph built before the first click (L4.4) | none | 20 s |
+| 10 | `shaders` | Preparing light and shadow | 12 (plan 18) | none | programs ready of programs created (L4.1) | 90 s |
+| 11 | `frames` | Rehearsing the first moments | 12 (plan 14) | none | 70%: warm groups drawn of total; 15%: three quiet frames; 15%: `#title.ready` and terrain ready at the title view (L4.2) | 60 s |
 
-- **A quality preset change in play.** Lit materials for another preset are a full second
-  set of programs. Section 2.8 makes a change unlikely after 100% and says how it is shown
-  when it does happen.
-- **Continue to a spot far from the title view.** The ground within `PIN_RADIUS` of the saved
-  spot is ready at 100%. The distant rings and the saved time of day's far-shadow bake load
-  behind the arrival fade, which holds until they are in (hook U2, section 4.2).
+The system creation order in `main.js` does not change (PLAN 6.1). Only the yields between
+calls and the `step(id)` names change. Label rule: while `boot()` is inside a step the label
+is that step's; during the pump it is the earliest unfinished stage; at 100 it is "Ready".
 
----
+Weights are the first estimate from the timings in `docs/notes/release-prep.md`. Step 1 of
+the build (L9) measures three loads and corrects the table in `src/ui/loading/stages.js`.
 
-## 2. How each item is prepared without freezing the page
+## L3. How progress is reported without touching other tracks
 
-All of this lives in new `src/core/preload.js`, driven by `src/main.js`. `src/ui/loading.js`
-only shows progress; it no longer calls `compileAsync` itself.
+### L3.1 Files
 
-### 2.1 Rules
+- `src/ui/loading/stages.js`: the table above as data (`STAGES`: id, label, weight, sync
+  share, timeout). Pure.
+- `src/ui/loading/progress.js`: `createProgress(STAGES)` → `{ sync(id, done, total),
+  async(id, key, done, total), finish(id), complete(), value(), percent(), stageId(),
+  label(), stalledFor(now, hidden) }`. Pure, tested. `value()` is a running maximum; a
+  growing total holds the fraction instead of lowering it; `percent()` is
+  `floor(value * 100)` capped at 99 until `complete()` is called.
+- `src/ui/loading/view.js`: the DOM (`#boot`): sets `aria-valuenow`, the fill transform, the
+  number, the label, failure and timeout panels; the display easing; the fade.
+- `src/ui/loading/flags.js`: parses `?loadhold=`, `?loadfail=`, `?loadstep=` (L8). Pure.
+- `src/ui/loading.js`: `startWithLoader(boot)`, wiring only. Keeps `window.__sandwakeLoad`
+  with `state`, `stage`, `progress`, `fractions`, `times`, `failure`, and adds `percent`,
+  `stageId`, `soft` (soft caps taken), `timeouts`.
+- `src/core/preload.js`: `createPreloader(ctx, report)` → `{ pump(), compile(), warm(),
+  state, dispose() }`. `src/core/preload-workers.js`: the worker tap.
+  `src/core/preload-warm.js`: pure helpers (group list, override and restore, quiet detector).
 
-- No planned main-thread task over 50 ms while loading. A call that cannot be split (one
-  `renderer.compile()` over one batch, one warm-up frame, one system's `create`) is its own
-  task with a yield before and after.
-- The measured target on the development PC, alone on the machine: no long task over 250 ms
-  from first paint to 100%. Hard requirement everywhere: no long task over 2 s.
-- Every stage reports real units (jobs done of total, programs ready of total, tiles ready of
-  total). Nothing is "eased" towards a number.
+### L3.2 The three ways a system reports, none of which edits it
 
-### 2.2 The pieces of `src/core/preload.js`
+1. **Wrapped calls in `main.js`.** `boot(container, report)` calls each `createXSystem(ctx)`
+   as today, then `report.sync(stageId, ++n, total)` and `await report.tick()` (a yield that
+   paints at most every 100 ms). Fourteen systems that ran in one task become one task each.
+2. **Public state polled by the pump.** `terrain.stats`, `getTerrainTextures().ready`,
+   `terrain.farShadow.state`, `S.dressing.ready`, `S.map.progress`, `S.audio.ready`,
+   `renderer.info.memory`, `renderer.info.programs`, `#title.ready`. All exist today.
+3. **The worker tap.** Before any system is created, `main.js` calls `tapWorkers()`, which
+   replaces `window.Worker` with a subclass that records, per script URL, the number of
+   messages received (`addEventListener('message')` on each new worker, read only). The head
+   bake (`headBake.worker.js`) is followed this way; the other five workers already have
+   public state. The original `Worker` is restored at `reveal()`. A worker that never sends
+   a message (or fails to load) ends the load with the download panel (L6).
+4. **Recorded GPU bakes** (fix round). `getRockResources(renderer)` bakes four textures inside
+   one synchronous call, and on a cold start the first draw of each bake program blocked the
+   main thread until the driver had compiled it (30 to 55 s for the micro-detail program on
+   Windows, D3D11). `core/preload-bakes.js` runs that call with `renderer.render` recorded
+   instead of executed, compiles the recorded programs with `compileAsync` while boot goes
+   on, and the preloader replays the draws one per frame once they are ready (part `rock` of
+   the textures stage); the warm phase waits for them before the title. A recorded shader that
+   calls its height function five times for the slope is rewritten to one call in a loop
+   (`singleCallSite`), which cuts that compile to 2 to 4 s.
 
-```js
-/** Yield to the event loop; paints at most every `paintEveryMs` (default 100). */
-export function createYielder({ paintEveryMs = 100, now = performance.now.bind(performance) } = {}): { yield(): Promise<void>, paint(): Promise<void> }
+### L3.3 The pump (building without drawing)
 
-/** Run a generator in slices of `sliceMs`, yielding between slices. Resolves with its return value. */
-export async function runSliced(gen, yielder, sliceMs = 12)
+Dressing, scatter, the chart and terrain build only inside `update()`, and the frame loop
+would draw, which compiles every shader in one frozen task. So after the last system is
+created `preload.pump()` loops `S.world.update`, `S.scatter.update`, `S.dressing.update`,
+`S.map.update` with a real clamped `dt`, reports the async units of stages 3, 4, 5 and 8,
+and yields each pass. It ends when those four stages are finished or soft-capped.
 
-/** Pure: batch plan for a list of materials (section 2.3). Tested. */
-export function planBatches(count, batchSize)
+## L4. Warm-up method
 
-/** Pure: the cache key for a bake (section 5.3). Tested. */
-export function bakeKey(name, size, sourceText)
+### L4.1 Shaders: asynchronous, in the key the game draws with
 
-export function createPreloader(ctx, { report, order }) → {
-  state,                 // { done, partial, checks, programs: {total, ready, forced, leaked: []}, tasks: {...}, shaderErrors: [] }
-  build(): Promise<void>,      // 2.6 pump: builders run without rendering until built
-  compileNow(object): void,    // 2.3 queue an object's materials for the main set (non-blocking)
-  compile(): Promise<void>,    // 2.3 every set, every program ready
-  warm(): Promise<void>,       // 2.4 hidden warm-up frames (needs the animation loop running)
-  settle(): Promise<void>,     // 2.8 tier decision, final checks
-  afterFrame(dt, t): void,     // called by the loop while !state.done
-  dispose(): void,
-}
-```
+The game draws the scene inside `EffectComposer` into a half-float target, so the program
+key has no tone mapping and a linear output; `compileAsync` with no target bound (what
+`loading.js` and `menus.js` do today) builds a set that is never used. `preload.compile()`:
 
-`report` is given by the loader: `{ begin(id), unit(id, done, total, detail?), end(id), note(text), fail(kind, err) }`.
-`ctx.systems.preload` is set by `main.js` but is not in `SYSTEM_ORDER` (no per-frame update
-after 100%).
+- makes a private 4×4 half-float `WebGLRenderTarget`, binds it, and for each top-level child
+  of `ctx.scene` calls `renderer.compileAsync(child, ctx.camera, ctx.scene)` (the third
+  argument gives the scene's lights and fog to the key), restoring the target after each call
+  returns its promise. Hidden objects are walked too (storm meshes, tether, particle pools).
+- progress: after each call, `renderer.info.programs` is read; units are programs whose
+  `isReady()` is true of programs created. With `KHR_parallel_shader_compile` nothing blocks;
+  without it each call blocks for one child only.
+- while `preload` lives, `ctx.renderer.compileAsync` is shadowed on the instance by a function
+  that resolves at once after this stage (and restored at `reveal()`), so the second, wrong
+  compile that `menus.js` starts before it sets `#title.ready` costs nothing.
 
-### 2.3 Programs: compiled asynchronously, in the key the game uses
+Shadow depth programs, post passes and the oasis reflection variants cannot be reached from
+outside their modules; they compile in the warm frames below, one small task each.
 
-**The key must match play exactly.** `WebGLPrograms.getProgramCacheKey` depends on state that
-is easy to get wrong. `preload.compile()` sets all of it before each `renderer.compile()`:
+### L4.2 First frames, drawn under the cover
 
-| Key input | In play | What `compile()` does |
-|---|---|---|
-| render target → `toneMapping`, `outputColorSpace` | scene, shadow and reflection passes draw into render targets: `NoToneMapping`, linear | Binds a private 4×4 half-float `WebGLRenderTarget` (`renderer.setRenderTarget(warmTarget)`) around the call, then restores. Never the default framebuffer. |
-| lights (count of each kind, count of shadow-casting directional lights) | main pass: sun + cascade helpers + `sky-ambient` + `beacon-light`. Reflection pass: `rSun` + `rHemi`, no shadows. Post and bake quads: none (three draws them with a `Mesh` as the scene). | Per set, below. The main set runs only after `createBeaconSystem` (the last creator of a layer-0 light). |
-| object kind (instanced, instance colour, skinned, morph), geometry (`color` with 4 items, `tangent`) | the real object | Compiles real objects with their real geometry, never a stand-in of another class. |
-| fog (`fogExp2` is in every key, also for materials that ignore fog), environment | main and reflection: `FogExp2` from `sky.js`. Shadow pass, post and bake quads: no fog (three uses an empty scene there). No environment anywhere. | Per set, below. |
-| material defines (`SW_Q`, `WK_POM`, `RK_HOLE`, `RK_PAVE`, `SW_FACE`, `SW_SWAY`...) | the tier in use | Compile only after `tier` cannot change any more for the stage (2.8 handles a change). |
-| transparent + double sided | two programs (back, front) | `renderer.compile()` does both already. |
-| last post pass draws to the screen | key has the renderer's tone mapping and sRGB | Post materials are compiled twice, once with the target bound and once with `null`. They are small. |
+`#boot` is opaque, so frames drawn to the real canvas are not seen. After `compile()`,
+`main.js` installs the animation loop with one change: `menus` is not updated until
+`preload.state.warmed`, so the camera stays at the boot pose beside First Camp (where Begin
+puts the player) and `#title.ready` cannot be set early. Then `preload.warm()`:
 
-**The sets.** Each set is one or more `renderer.compile(object, camera, targetScene)` calls.
-The third argument decides which lights and which fog go into the key, so it differs per set:
+1. One normal frame (all systems but `menus`). The post chain, shadow maps and targets are
+   created here.
+2. One frame per **warm group**: every object in the scene that has a material and is not
+   visible, grouped by top-level ancestor, plus the Waker group (L4.3). For that frame the
+   group is forced visible up its parent chain, `frustumCulled = false`, instance counts at
+   least 1; then `S.post.update(0, t)` draws through the real chain; every value is restored
+   in a `finally`. Lights are never hidden or shown (that would change every lit key). No
+   event is emitted and no clock advances in these draws.
+3. Quiet detector: three frames in a row that create no program, no texture and no geometry
+   (`renderer.info`).
+4. `state.warmed = true`: `menus` starts updating, the title camera takes its vista, terrain
+   streams there. Wait for `#title.ready`, `terrain.stats.ready`, and three more quiet
+   frames; set `shadow.needsUpdate` on every shadow light; then 100 and `reveal()`.
 
-1. `main`: `renderer.compile(ctx.scene, ctx.camera)`, and
-   `renderer.compile(S.worm.object3d, ctx.camera, ctx.scene)` (hook W1; the group is not in
-   the scene). `compile()` walks hidden objects too, so storm meshes, the tether and empty
-   particle pools are included.
-2. `depth`: a throwaway group holding, for every distinct (depth material, object class,
-   geometry attribute set) among the meshes of set 1 with `castShadow` and a
-   `customDepthMaterial`, one stand-in of the same class (`Mesh`, `InstancedMesh` with the
-   same `instanceColor` presence) sharing the **same geometry object and the same depth
-   material instance**. Before compiling, each depth material gets the fields
-   `WebGLShadowMap.getDepthMaterial()` will give it at the first shadow pass, from its
-   caster's material: `side` (`shadowSide ?? {Front: Back, Back: Front, Double: Double}`),
-   `alphaMap`, `alphaTest`, `map`, `displacementMap`, `displacementScale`,
-   `displacementBias`. The call is `renderer.compile(group, sun.shadow.camera, ctx.scene)`
-   with `ctx.scene.fog` set to `null` for the duration of the call and restored in a
-   `finally` (the shadow pass draws with an empty scene: same lights, no fog). The stand-ins
-   are dropped afterwards; the materials are never cloned and never disposed (a disposed
-   clone would free the program it compiled). three's own shared `MeshDepthMaterial` cannot
-   be reached from outside; its few small programs are left to the warm-up shadow pass (2.4),
-   which is also the safety net for anything this set misses.
-3. `reflect`: the objects of set 1 that have layer `REFLECT_LAYER` enabled, with
-   `renderer.compile(obj, reflectCamera, ctx.scene)` where `reflectCamera.layers.set(REFLECT_LAYER)`
-   (hook D1 exports the constant), so the light set is the reflection pass's own (`rSun`,
-   `rHemi`, no shadows) and the fog is the scene's.
-4. `post`: for each material found by walking `S.post.passes` (hook P1: each pass's own
-   properties that are a `Material`, an array of them, or a `FullScreenQuad` with one), a
-   `Mesh` on a full-screen triangle compiled as three draws it: `renderer.compile(mesh,
-   orthoCamera)` with **no** target scene (no lights, no fog), once with the warm target
-   bound and once with `null`. Plus "keeper" passes for the other presets on Auto's ladder:
-   `new AOPass(camera, {samples})`, `new ShaftsPass(camera, samples)`,
-   `new UnrealBloomPass(new Vector2(16, 16), ...)`, `new ShaderPass(FXAAShader)`, built at
-   16×16 and kept alive in `preload` so their programs survive a composer rebuild.
-5. `bake`: the bake quads of 2.5, compiled inside their own modules with their own scene.
+`window.__sandwake` (debug) is withheld until the loop is installed, so
+`tools/playtest.mjs`, which waits for it and then for `#title.ready`, keeps working. Under
+`?debug=1`, a tool that has already started play completes the loader at once (as today).
 
-After any `compile()` call the scene's light state belongs to that call's camera; the next
-real frame rebuilds it, so nothing needs restoring, but no draw may happen in between.
+### L4.3 The Waker, without a hook
 
-**Batches and progress.** `renderer.compile()` builds shader source on the main thread
-(`onBeforeCompile` string work, a few ms per material), so the sets are fed in batches:
-`batchSize` 12 on desktop, 6 when `navigator.deviceMemory <= 4` or the device is touch-only.
-After each batch `preload` reads the new entries of `renderer.info.programs` (three's
-`WebGLProgram` objects: `name`, `cacheKey`, `isReady()`, `getUniforms()`, `getAttributes()`):
+Its mesh group joins the scene only at the first summon. `preload.warm()` rehearses one:
+`ctx.events.emit` is shadowed with a no-op, `ctx.state.worm` and `ctx.state.mode` are
+copied, the scene's children are listed, `S.worm.spawnNear(FIRST_CAMP, dist)` and one
+`S.worm.update(1/60, t)` run, the new child is the Waker group, `S.worm.remove()` runs, the
+state copy and `emit` are put back. The group is then a warm group like any other (added to
+the scene for its frame only). If no new child appears, `soft.waker = 'not captured'` is
+recorded and loading goes on.
 
-- With `KHR_parallel_shader_compile` (`renderer.extensions.has(...)`): poll `isReady()`
-  every 16 ms, never blocking. `report.unit('shaders', ready, total, name)` gives true
-  per-program progress. The next batch is submitted when at most `batchSize / 2` programs are
-  still compiling, which bounds the driver's memory (phones).
-- Without it: each new program is forced one per task with `program.getUniforms()` (this
-  blocks until that one program has linked), with a yield between programs. The page is
-  blocked for one program at a time, never the whole set.
-- When a program is ready, `program.getUniforms()` and `program.getAttributes()` are called
-  in slices, so the uniform and attribute lookups (a few ms each, about a hundred programs)
-  do not land in the first frame.
-- A program not ready after 60 s is recorded as failed (section 7) and skipped.
+### L4.4 Audio, without a hook
 
-**Compile early, in parallel with building.** The driver compiles on its own threads. So
-`main.js` calls `preload.compileNow(S.x)` right after each system from beacons onward is
-created, and again for dressing and scatter meshes as their jobs finish (2.6); `compile()` at
-the end only sweeps what is left. Expected effect: shader wall time overlaps the 10 to 20 s
-of building instead of following it.
+`audio.js` builds its whole graph in `unlock()` on the first `pointerdown` or `keydown` on
+`window`, which is the click on Begin. In the `audio` stage `preload` dispatches one plain
+`new Event('pointerdown')` on `window` (the only other window listener for it is
+`userTrack.js`, checked), so `unlock()` runs now: the context is created suspended, buffers,
+buses, synths and score are built, and the real first click only resumes it. Done when
+`S.audio.ready` is true. Browsers log one autoplay warning; that is expected. Fix round:
+during that synthetic gesture `audio.userTrack.onUnlock` is held and called on the first
+trusted `pointerdown` or `keydown` (the Begin click), so the player's own music file is
+neither requested nor played under the cover and its gesture retry is kept.
 
-### 2.4 Warm-up frames behind the loading screen
+### L4.5 Fallback hooks (only if a no-edit route fails in practice)
 
-A ready program is not the end. The first draw of each program with a given vertex layout
-and target format can still cost (ANGLE on Direct3D builds its final shader variants at that
-point; to confirm in step 1 with the per-frame program and long-task log), textures upload at
-first use, shadow maps and the composer's targets are allocated at first use, and three's
-shared depth material compiles in the first shadow pass.
+Each under 15 lines, marked `// v2/loading hook`, listed in `docs/notes/v2-loading.md` when
+made: `wormSystem.js` `get object3d()`; `audio.js` `prepare()` split from `unlock()`;
+`riderMesh.js` `get headReady()`.
 
-`preload.warm()` runs after `compile()`, with the animation loop running under `#boot`
-(opaque, so nothing is seen). Each animation frame is a normal title frame followed by one
-warm-up draw from `afterFrame()`:
+## L5. What 100 means
 
-1. Take the next **group**: one top-level child of `ctx.scene` (`terrain`, `rocks`, the
-   dressing root, each beacon group, weather meshes, effects...), or `S.worm.object3d`.
-2. Save and override, for that group only: `visible = true` up the parent chain,
-   `frustumCulled = false`, `InstancedMesh.count = max(1, count)`,
-   `geometry.instanceCount` likewise, `castShadow` as it is; every other top-level child
-   that is not a light, does not contain a light and is not the camera gets
-   `visible = false`. **Lights are never hidden**: a hidden light changes the key of every
-   lit material and the frame would compile a second, useless set. The Waker group is added
-   to the scene for its frame and removed after.
-3. Set `ctx.camera` to the warm pose for the group (start spot for most; a pose over the
-   oasis for the water, so `water.onBeforeRender` runs the real reflection pass with
-   `cam === camera`), mark every shadow-casting light `shadow.needsUpdate = true`, and draw
-   through the real chain: `S.post.update(0, t)`.
-4. Restore every saved value, the camera and the Waker's parent.
+All true: stages 1 to 11 finished (or soft-capped, recorded in `__sandwakeLoad.soft`);
+no new program, texture or geometry for three frames at the title view; `#title.ready`.
+With a valid save, also the near ground at the saved spot, or its time is up (L10; recorded in
+`__sandwakeLoad.soft.terrain`). Not covered, on purpose: a quality preset change in play, and the
+far ground at the saved spot (it streams in after the cover lifts).
 
-Then: the uploads still pending are flushed with `renderer.initTexture(tex)` one per task
-(largest first: sand ripple 2048², rock detail 1024², hide maps), and the stage ends when two
-consecutive normal frames create no program (`renderer.info.programs.length` unchanged),
-upload no texture (`renderer.info.memory.textures` unchanged) and take under 50 ms.
+## L6. Failure handling
 
-After the last warm-up draw: every shadow-casting light gets `shadow.needsUpdate = true`
-once more (a warm frame may have left the Waker in a cascade map), and one normal frame is
-drawn before the cover lifts. This is the answer to the trap "warm-up changes what the first
-real frame looks like": warm frames call no system `update`, advance no clock, emit no
-event, and every overridden value is restored in a `finally`.
-
-**Leak detector.** From 100% on, `preload` keeps `state.programs.leaked`: the `name` and
-`cacheKey` of any program that appears in `renderer.info.programs` later, with the time and
-`ctx.state.mode`. In debug builds it also logs `[preload] program compiled after load: ...`.
-`tools/loadtest.mjs` fails on any leak in its windows. This is how a material added by
-another track without a warm path is caught.
-
-### 2.5 Bakes that compile a shader at creation
-
-`bakeTarget()` (`rockMaterial.js`) and `bakeHideTextures()` (`wormMaterial.js`) render with a
-shader nobody compiled, inside a system's `create`. Fix, by hooks R1 and W2: each module
-exports `prepare…(renderer): Promise<void>` that (a) creates the bake material, (b) compiles
-it with `renderer.compileAsync(quadScene, cam)` while its real bake target is bound, (c)
-renders the bakes one per task. `main.js` awaits `prepareRockResources(renderer)` in the
-`scatter` step and `prepareWakerBakes(renderer, quality)` in the `creatures` step, before the
-systems are created; `getRockResources()` then finds its resources already made. With the
-bake cache (5.3) a repeat visit skips both.
-
-CPU work in `create` calls that stays synchronous (measure in step 1, split only if over
-250 ms): `buildLUTTextures`, `buildSandMap` (64²), `bakeNoise3D(64)` in `ambient.js`,
-`bakeMask()` in `footprints.js`, the Caller's mesh in `riderMesh.js`, plate and membrane
-geometry in `wormMesh.js`. `main.js` puts a yield between every `createXSystem` call (today
-fourteen run in one task), so each is its own task and the bar moves between them.
-
-### 2.6 Building without rendering: the pump
-
-Dressing, scatter, the chart and the terrain only build inside `update()`, and today the
-only thing that calls `update()` is the frame loop, whose last system draws. `preload.build()`
-runs the builders with no draw:
-
-```
-loop until built:
-  S.world.update(dt, t)        // terrain dispatch and apply, far shadow, sky (sun direction)
-  S.scatter.update(dt, t)      // one job slice, streamed around the start spot
-  S.dressing.update(dt, t)     // one job slice
-  S.map.update(dt, t)          // chart pump
-  compileNow(new meshes since the last pass)
-  report.unit(...) for rocks, dressing, chart, terrain
-  await yielder.yield()        // paints every 100 ms
-```
-
-`dt` is the real time since the last pass, clamped to `MAX_DT` like the frame loop. The
-camera sits at the first start spot for the whole pump (boot leaves it at (0, 60, 20), next
-to First Camp, and `menus.js` has not run yet). The other eighteen systems are not updated
-here: they have nothing to build. Each pass is about 25 ms of slices, so about three times
-the build rate of a 60 fps title, with no draw cost. "Built" is: `S.dressing.ready`,
-`S.scatter.loadState.ready`, `S.map.progress >= 1`, `terrain.stats.ready`,
-`textures.ready`, far shadow valid. Workers (terrain, textures, far shadow, chart) keep
-running through every other stage; nothing here adds a worker.
-
-### 2.7 Audio, chart view, terrain at the start spot
-
-- **Audio** (hook A1): `S.audio.prepare()` does what `unlock()` does today except `resume()`,
-  the master fade-in and `music.start()`: `new AudioContext({latencyHint: 'interactive'})`
-  (allowed without a gesture, it stays suspended), `createKit`, `buildGraph`, `createSynths`,
-  `createMusic`. `prepare()` is called from `preload.build()`; `createKit` is the heavy part
-  and gets a task of its own. `unlock()` then only resumes and starts.
-- **Chart view** (hook M1): `S.map.warm()` lays out `#map-root` once with
-  `visibility: hidden`, sizes the view canvas, builds the fog canvas and hatch pattern and
-  draws the sheet once, so the first M press reuses all of it.
-- **Terrain at the start spot** (hook T1): `terrain.setFocus(ctx.world.startSpots, radius)`.
-  Tiles within `radius` of a pinned spot are wanted and split as if the camera stood there.
-  `radius` is `quality.viewDistance` on Medium and above, `PIN_RADIUS` 1200 m on Low and on
-  touch-only devices (memory). The pin is cleared 5 s after `game:start`.
-
-### 2.8 Quality tier: decided before 100%
-
-`scale-perf` replaces the Auto preset with a ladder (`AUTO_LADDER`, `createAutoTuner`): the
-start rung is guessed from the GPU name (integrated GPUs start on Low), remembered in
-`localStorage` (`sandwake.auto.v1`), and moved by measured frame time: render scale often,
-preset "rarely". A preset move emits `quality:change`, which rebuilds the composer, changes
-`SW_Q`, `WK_POM`, the cascade count and so every lit program: a multi-second freeze if it
-happens in play.
-
-- `preload.settle()` runs only when `ctx.quality.auto` and no rung is remembered: about 3 s
-  of normal frames from the start-spot pose behind `#boot`, fed to the tuner (hook Q1:
-  `qualityCtl.calibrate(frameMs)` returns the rung it would choose). If the preset changes,
-  `compile()` and `warm()` run again for the new preset (first visit only; the stage label
-  says so), and the result is remembered.
-- After 100%, hook Q2: a preset step waits for `ctx.systems.preload.state.done` and is not
-  taken in the first 60 s of play unless the frame time is over twice the target.
-- When a preset step does happen in play, it is a declared event, not a hidden hitch:
-  `scale-perf` already toasts "Graphics adjusted: ..."; `preload` listens to
-  `quality:change`, runs `compile()` for whatever is new and reports the freeze in
-  `state.tierSwitches`. `loadtest` reports these on their own line, outside the 100 ms budget.
-- Recommendation to `scale-perf` (hook Q3, larger than a hook): keep the number of
-  shadow-casting cascade lights constant across presets (unused cascades with `autoUpdate`
-  off and a 16×16 map; the shader already selects live cascades by the `swShadowInfo.x`
-  uniform). Then `NUM_DIR_LIGHT_SHADOWS` never changes and a preset step recompiles three
-  material families, not everything.
-
----
-
-## 3. Progress model
-
-### 3.1 Stages
-
-In order. The label is what the player reads; ids are what `step(id)` and the tests use.
-Existing `await step('world' | 'scatter' | 'beacons' | 'glassbloom' | 'dressing' | 'ambient'
-| 'creatures' | 'shaders')` lines in `main.js` keep their names and positions, so branches
-that move system lines still merge.
-
-| id | Label | Work | Units |
+| Case | Detected by | Shown | `__sandwakeLoad` |
 |---|---|---|---|
-| `start` | Starting | bundle, renderer, settings, quality | 1 |
-| `world` | Shaping the dunes | input, terrain, sky, weather, layout | systems created |
-| `scatter` | Raising rock and stone | rock bakes (2.5), `createScatterSystem` | bake steps |
-| `beacons` | Raising the beacons | beacons | 1 |
-| `glassbloom` | Growing glassbloom | glassbloom | 1 |
-| `dressing` | Setting ruins and bones | dressing system | 1 |
-| `ambient` | Stirring the air | ambient | 1 |
-| `creatures` | Waking the Waker | hide bakes, worm, ride, player, camera, footprints, particles, objectives, tutorial, save, audio, hud, menus, map, post, one task each | systems created of 14 |
-| `build` | Building the world | the pump (2.6): rocks, dressing, chart, terrain, audio | sum of job, tile and survey units |
-| `shaders` | Preparing light and shadow | `compile()` | programs ready of total |
-| `warm` | Rehearsing the first moments | `warm()` | groups drawn of total, then textures |
-| `settle` | Checking the ground at camp | start-spot terrain, shadows, tier (`Measuring this device` while calibrating) | checks true of total |
-| `ready` | Ready | `#title.ready` | 1 |
+| No WebGL2 | inline head script (kept) | "Sandwake needs WebGL2" with the four steps, Reload | `failed`, `nogl` |
+| A file did not download | inline head script (kept) | existing panel, Reload | `failed`, `fetch` |
+| Script never starts | inline script: no loader 30 s after `load` (was 5 s; phones on slow links) | "Sandwake could not start", Reload | `failed`, `error` |
+| Exception in boot or preload | `try` in `startWithLoader`, `window` error listener | same panel, stage id and stack in Details | `failed`, `error` |
+| Context lost | capture listener on `#app` (kept) | existing panel, Reload | `failed`, `lost` |
+| A worker script never answers | the worker tap: an `error` event that is not a script error, or a worker created but silent for 90 s (terrain) or 60 s (head bake) | the download panel, Reload (instead of a soft cap that would hand over a world without terrain) | `failed`, `fetch`, reason in `soft.failure` |
+| A stage stalls | `stalledFor()`: no unit finished in that stage's timeout; time with the tab hidden is not counted | Under the line: "Still working on: <label>. This is taking longer than expected." Buttons **Retry** (reload) and **Keep waiting** (restarts that stage's clock). The number stays where it is. | `state: 'slow'`, `timeouts: [id]` |
 
-### 3.2 The number
+Buttons are at least 44 px high, full width under 480 px. Panels are `role="alert"`; focus
+moves to the first button. Nothing ever jumps the number to 100.
 
-```js
-// src/ui/loading.js, pure and tested
-export function createProgress(weights)  // weights: Record<stageId, ms>
-  .begin(id, now) .unit(id, done, total, now) .end(id, now)
-  .value(now) → 0..1     .label() → string     .stalledFor(now) → ms
-```
+## L7. Screen layout and motion
 
-- **Weights are times.** A stage's share is its measured duration divided by the total.
-  Defaults ship in `loading.js` as two tables, `WEIGHTS.cold` and `WEIGHTS.warm`, pasted from
-  `npm run loadtest -- --emit-weights` (medians over the runs on the development PC). After
-  each successful load the measured durations are stored (`localStorage`
-  `sandwake.load.v1`: `{ v, tier, gpu, stages: {id: ms}, warm: true }`) and used as the
-  weights of the next visit on that device, so the bar runs at an even pace there.
-  Provisional defaults until step 1 measures the new pipeline (percent, cold): start 1,
-  world 3, scatter 12, beacons 1, glassbloom 1, dressing 1, ambient 1, creatures 6, build 22,
-  shaders 30, warm 12, settle 9, ready 1.
-- **Inside a stage** the value is `done / total` of its units. When a stage's next unit is
-  slow, a bounded time estimate fills in: at most 85% of the weight of the unit in progress,
-  following elapsed time over that unit's expected time. It can never finish a unit.
-- **Monotonic**: `value()` is the running maximum. If a total grows (more programs found),
-  the fraction is held, not lowered.
-- **Honest**: `value()` is capped at 0.99 until every check in section 1 is true. 100% is set
-  by completion only, never by a timer. `GIVE_UP`, `SHADER_CAP` and `SHADOW_CAP` are removed.
-  The debug shortcut "a tool started play, so complete" stays, only under `?debug=1`.
-- **Never frozen for 2 s**: three layers. (1) No task over 2 s exists by design (2.1).
-  (2) The fill is a compositor transition (`transform: scaleX`), set before any long call,
-  and the track carries a compositor-only glint, so there is movement even while the main
-  thread is busy. (3) `stalledFor()`: if no unit finished for 8 s the detail line appears
-  with the running task in plain words ("Preparing light and shadow: 41 of 96"); at 20 s the
-  slow-device choice appears (section 7). Time while `document.hidden` does not count.
-- **Label**: the stage label; `aria-valuetext` is "42 percent. Preparing light and shadow."
+### L7.1 Composition (all sizes, centred)
 
-### 3.3 Begin and Continue before 100%
+Back to front: ground `#0e0a07`; a low ember glow on the horizon (radial gradient,
+`#7a3d16` at 38% to transparent, centred at 50% 64%); three dune ridges (inline SVG paths,
+each 2400 units wide and periodic at 1200, fills `#1a120b`, `#22170d`, `#2c1d10`, front
+ridge with a 1 px crest line `#b8842f` at 35%); a vignette. Then one centred column:
 
-Five locks, each tested:
+1. The mark (B2), then the wordmark, both inline SVG.
+2. The percentage: sans, weight 200, tabular figures, colour `#f3ead8`, with a smaller `%`
+   in gold `#e8b860`.
+3. The progress line: a 1 px track `#f3ead8` at 16%, a 2 px fill with gradient `#b8842f` →
+   `#f6dc9a`, scaled from the left with `transform: scaleX`, a soft 6 px gold glow at its tip.
+4. The step name: sans 600, upper case, tracking 0.18em, colour `#c9bda6`.
+5. Hidden until needed: the stall message and its two buttons.
 
-1. `#app` and `#ui` are `inert` until `reveal()` (already so).
-2. `#boot` is opaque and above them, and takes focus (`tabindex="-1"`) while loading.
-3. `reveal()` is called from one place only, when every check is true (or the player chose
-   "Start anyway", section 7, which sets `state.partial`).
-4. `menus.js` enables its buttons only when `ctx.systems.preload.state.done` (hook U1); its
-   own `compileAsync` and its 10 s timer are skipped when `preload` exists.
-5. `loadtest` presses Enter and clicks where Begin will be, ten times during loading, and
-   fails if `game:start` fires or `ctx.state.mode` leaves `'title'`.
-
----
-
-## 4. Hitch budget after Begin
-
-### 4.1 The budget
-
-At a fixed quality tier, on the tier Auto chose for the device:
-
-- First 60 s of play (from the first frame after the Begin or Continue fade lifts): no frame
-  interval over 100 ms. Over 50 ms is a warning.
-- The same in a window from 0.5 s before to 5 s after each of: first worm call
-  (`horn:sound` → `worm:summoned`), first sight of the Waker (it enters the frustum), first
-  mount (`ride:mount:start` → `ride:mount:done`), first storm (`storm:start`), first map
-  open (`map:open`), first beacon wake (`beacon:wake:progress` → `beacon:lit`).
-- No program compiled and no long task over 100 ms in any of these windows.
-
-### 4.2 The arrival fade
-
-`menus.js` fades to black for 0.6 s, then calls `startGame` (hook U2): the fade stays up
-until `terrain.stats.ready` and one frame under 50 ms, at most 4 s, with the title's hairline
-shown after 1 s. For Begin with the start spot pinned this adds nothing. For Continue to a
-far spot it is where the distant rings and the saved hour's shadow bake finish. The 60 s
-window starts when the fade lifts; frames under the fade are reported separately
-("arrival: 0.8 s, longest frame 140 ms").
-
-### 4.3 `tools/loadtest.mjs` (`npm run loadtest`)
-
-```
-npm run loadtest                         5 cold + 5 warm runs, desktop profile, full scenario
-npm run loadtest -- --runs 3 --profile phone-portrait
-npm run loadtest -- --load-only          stops at 100% (no play)
-npm run loadtest -- --dev                dev server instead of the production build
-npm run loadtest -- --headed --trace     one headed run, saves a Chrome trace of the worst hitch
-npm run loadtest -- --emit-weights       prints WEIGHTS tables for loading.js
-```
-
-- **Serving**: `vite build`, then `dist/` served by a small static server inside the tool on
-  127.0.0.1 under `/sandwake/`, so workers are bundled and the page runs at a sub-path, as
-  on GitHub Pages.
-- **Browser**: as `tools/shots.mjs` (installed Chrome, then Edge; `--use-angle=d3d11
-  --enable-gpu --ignore-gpu-blocklist --mute-audio`) plus
-  `--disable-renderer-backgrounding --disable-background-timer-throttling
-  --disable-backgrounding-occluded-windows`. One browser at a time. Timeouts: 240 s to 100%.
-- **Cold and warm**: each run uses `chromium.launchPersistentContext(dir)`. Cold = a new
-  empty `dir`. Warm = the same `dir` relaunched, so the HTTP cache, the browser's shader
-  cache and the bake cache are all present.
-- **Profiles**: `desktop` 1600×900; `laptop` 1366×768; `phone-portrait` 390×844, device
-  scale 3, touch, mobile user agent, CPU throttled 4× over CDP
-  (`Emulation.setCPUThrottlingRate`); `phone-landscape` 844×390; `small-phone` 320×568 and
-  568×320 (layout check only, `--load-only`).
-- **In-page recorder** (`addInitScript`, before any game code):
-  `PerformanceObserver({type: 'longtask', buffered: true})`; a `requestAnimationFrame` chain
-  recording every interval; `performance.mark` entries written by the loader at each stage
-  start and end (`sw:<id>:start`, `sw:<id>:end`); and, once `window.__sandwake` exists
-  (`?debug=1`), a wrapper on `ctx.events.emit` that timestamps every event, plus a per-frame
-  sample of `renderer.info.programs.length`, `renderer.info.memory.textures`,
-  `.geometries`, `terrain.stats`, `S.scatter.loadState.jobs`, `ctx.quality.preset`,
-  `performance.memory.usedJSHeapSize`.
-- **Scenario** after 100% (real input where possible, `ctx.debug` where travel would take
-  minutes): click Begin; walk and turn for 8 s; `debug.summon({distance: 230})`; when the
-  Waker arrives `debug.mount()`; ride 15 s with a surge; `debug.storm(20, 0)`; press M, wait
-  2 s, press M; dismount; then `debug.teleport` to 60 m from the nearest spire, wait until
-  `terrain.stats.ready` plus 2 s (the teleport is excluded from the budget and reported on
-  its own), hold the wake key until `beacon:lit`, wait 10 s. A second scenario, `--continue`,
-  seeds a save 4 km from camp at a different hour and uses Continue.
-- **Cause of each hitch**: for every frame over the budget the report gives the time, the
-  window it fell in, the last event before it, and what changed in that frame: programs
-  created (their names), textures or geometries created, terrain tiles applied, scatter or
-  dressing jobs run, a quality change, a heap drop (garbage collection), an overlapping long
-  task. Example line: `12.43 s  184 ms  worm:summoned +0.21 s  cause: 3 programs
-  [waker-plate, waker-plate-depth, waker-membrane]`.
-- **Several runs, spread reported**: per metric the median, minimum and maximum over the
-  runs (time to first paint, to each stage, to 100%, longest task while loading, longest
-  bar stall, programs at 100%, programs leaked after, hitches per window). A hitch seen in
-  at least two runs at the same event is "reproducible"; seen once is "noise candidate" and
-  listed, not failed. Exit code 1 when a reproducible hitch, a leaked program, a failed lock
-  (3.3) or a stall over 2 s exists. Output: `shots/loadtest/<stamp>/report.md` and
-  `report.json` (git-ignored).
-- **What emulation proves and does not**: layout at phone sizes, touch-only code paths, the
-  order and honesty of progress, relative cost between builds. It does not prove phone GPU
-  speed or shader compile time (the PC's driver compiles), iOS Safari behaviour (no
-  `KHR_parallel_shader_compile` guarantees, different audio unlock, tab memory limits), or
-  thermal throttling. Those need a real phone; the notes file must say so next to every
-  phone number.
-
----
-
-## 5. Load time
-
-### 5.1 Where the time goes now
-
-From release-prep.md, one machine with a shared GPU, total 34 to 61 s:
-
-| Part | Seconds | Kind |
-|---|---|---|
-| `createScatterSystem` | 13.9 (14 to 21) | one task; suspected: the rock bake shader compile (0.3 item 1) |
-| beacons to ambient | 0.2 | |
-| creatures block | 2.5 | one task; includes the hide bake compile |
-| shader pre-compile | 5.1 | async, but the wrong variants (0.3 item 3): wasted |
-| first frame | 28 (11 to 28) | one task; every real program, sync |
-| terrain and shadows | 9.3 | workers |
-| not counted before the bar ends | | dressing, scatter and chart jobs still running in the title and in play |
-
-### 5.2 What gets faster, with expected gains (estimates until measured)
-
-| Change | Expected gain | Why |
-|---|---|---|
-| Compile the right variants once | minus the 5 s wasted set; the 11 to 28 s freeze becomes parallel work with a moving bar | 0.3 item 3 |
-| Start compiling while building (2.3) | shader wall time overlaps 10 to 20 s of building; on a machine with free cores the shaders stage shrinks to what building does not cover | driver threads |
-| Pump without drawing (2.6) | building about 3× faster than at title frame rate, and finished before 100% instead of in play | no draw cost between slices |
-| Async bake shader (2.5) | removes a 14 to 21 s freeze; total time about the same on first visit | same compile, off the main thread |
-| Order: workers first | terrain textures, chart survey and far-shadow workers start in `world`, before anything else, and run under every later stage | already mostly so; `createMapSystem` moves up if scale-play agrees (hook M2) |
-| Remove `menus.js` second pre-compile | minus up to 4 s on the title | wrong variants again |
-
-### 5.3 Repeat visits
-
-1. **The browser's shader cache.** Chrome keeps compiled programs on disk keyed by source.
-   It only helps if the source text is identical each visit. Rule for every shader in the
-   game (a test in `tools/loadtest.mjs` checks it): no time, random number or session value
-   inside GLSL text or `defines`; the list of program keys at 100% must be equal on two
-   runs. Expected: the shaders stage drops to a small part of its cold time. This is the
-   largest repeat-visit gain and costs nothing; measure it (cold against warm) before
-   building the next item.
-2. **Bake cache** (`preload.bakeCache`, Cache Storage `sandwake-bake-v1`, raw RGBA as
-   `Response(ArrayBuffer)`): rock detail, macro and noise; the Waker's hide maps; dressing's
-   five generated textures; the chart sheet and its grids; the far-shadow maps for the title
-   hour. Key = `bakeKey(name, size, sourceText)`, a hash of the bake's own shader or function
-   text, so a code change invalidates it without a version number. Read at boot into memory
-   (`peek(key)` is synchronous for the bake sites, hooks R2, W3, D2, M3); written after 100%
-   in idle time (`requestIdleCallback`), never while loading; skipped when
-   `navigator.deviceMemory <= 4` for the large ones. About 15 to 25 MB in all. A miss, a
-   quota error or blocked storage is silent: the bake runs as on a first visit.
-3. **Weights memory** (3.2) so the bar is even on this device.
-4. **Tier memory** (`sandwake.auto.v1`, scale-perf) so `settle` does not calibrate again.
-
-### 5.4 Targets
-
-Provisional, to be confirmed or changed in the notes after step 1, never silently:
-
-| Case | First visit to 100% | Repeat visit to 100% |
-|---|---|---|
-| Development PC (Intel UHD, Low tier), nothing else running | 40 s | 15 s |
-| Desktop with a discrete GPU | 12 s | 6 s |
-| Phone (cannot be measured here) | state the emulated number and that it is not a phone number | same |
-
-In every case: first paint of the loading screen under 1 s after the HTML arrives, longest
-bar stall under 2 s, no task over 250 ms on the development PC alone.
-
----
-
-## 6. The look
-
-The loading screen is the title's lockup on a dark ground: the same wordmark in the same
-place, so at hand-over the dark ground fades to the vista and nothing else moves.
-
-### 6.1 Layout (desktop and landscape tablets)
-
-Values are look-ui's (`polish/tokens.css`, `title.css`, `fit.js`), repeated here because
-`#boot` paints before the bundle:
-
-- One design pixel `--b-u = 1px × clamp(0.85, min(w/1600, h/900), 1.4)`, set on `<html>` by
-  the inline head script before first paint and on resize (same formula as `fitScale`).
-  Compact when `h < 620 || w < 1100` (same as `isCompact`).
-- Grid line `--b-gx: max(72u, 6vw)` (32u when compact). Column starts at `24vh` (12vh
-  compact).
-- Wordmark: the SVG of `polish/wordmark.js` `wordmarkSvg()` inlined in `#boot` (its header
-  says it is built as a string so the static HTML can carry it), width
-  `min(46vw, 760u)` (compact `min(52vw, 620u)`), `margin-left: -5.4%`. Ids are prefixed
-  `b-wm-` so they do not collide with the title's copy. Until look-ui merges, the current
-  `#title .logo` markup is used the same way.
-- Under it, where the title has its menu (`9vh` below the lockup, on the grid line): the
-  stage label, 12u, weight 600, tracking 0.18em, upper case, colour `--ink-2`; under the
-  label a hairline track 240u wide, 1 px, `--hair`; the fill is `--ink`, `scaleX` from the
-  left; the percent sits at the right end of the track in tabular figures. A second line
-  (detail, `--ink-3`, same size) appears only when stalled (3.2).
-- **The wake line is the second progress mark**: the teal `.wake` path under the dune crest
-  (`pathLength="100"`, `stroke-dasharray="100"`) gets `stroke-dashoffset = 100 − percent`,
-  so the wake draws across the wordmark as the world loads and is complete at 100%.
-- Ground: `#0e0a07` with the existing low warm glow; no picture, no tips, no spinner.
-- Colours and type: `--ink #f3ead8`, `--ink-2` 82%, `--ink-3` 66%, `--hair` 22%, teal
-  `#58d6c4`, serif and sans stacks copied from `styles.css` (`--serif`, `--sans`). Web-safe
-  stacks only; no font files.
-- Hand-over: at 100% the label reads "Ready" for 300 ms, then `#boot` fades (0.6 s) while
-  the title underneath already shows its lockup at the same coordinates and its menu fades
-  in. Focus goes to Continue or Begin.
-
-### 6.2 Phones
-
-- Portrait (`w < 600`): column at `max(7vw, env(safe-area-inset-left))`, top `22dvh`;
-  wordmark `min(86vw, 420px)`; label 12 px minimum; track `min(86vw, 420px)`; percent on
-  the label line, right aligned.
-- Landscape and short (`h < 480`): top `12dvh`; wordmark `min(44vw, 360px)`; label and track
-  beside nothing else; the whole column fits 568×320 without scrolling.
-- `dvh` with a `vh` fallback, so the address bar does not move the lockup. Safe-area insets
-  on all four sides (`viewport-fit=cover` is the mobile engineer's head tag; the CSS is
-  correct with or without it).
-- Buttons in failure panels are at least 44 px high, full width under 480 px.
-- The title's own phone layout is not settled in look-ui. Until it is, the hand-over on
-  phones cross-fades the lockup (200 ms) instead of holding it; "For integration" item U3
-  asks look-ui to adopt the same phone metrics.
-- The touch note ("you cannot play") and the "Continue anyway" gate (`confirmTouch()`,
-  `.b-touch`) stay only until the mobile engineer's touch controls land; then both are
-  deleted and a phone goes straight to loading. This decision is theirs; the notes record
-  which state shipped.
-
-### 6.3 Accessibility
-
-- `role="progressbar"`, `aria-valuemin="0"`, `aria-valuemax="100"`, `aria-valuenow`,
-  `aria-valuetext` (percent and stage), `aria-label="Loading Sandwake"`.
-- The stage label is the only `aria-live="polite"` text (thirteen changes at most); the
-  percent is not announced. "Ready" is announced once.
-- `prefers-reduced-motion: reduce`: no glint, no breathing glow, no wake drawing (the wake
-  is shown complete and static), fill changes without transition, fade 0.2 s. The percent
-  text is then the movement.
-- `prefers-contrast: more`: track 2 px, `--ink` for all text. `forced-colors: active`:
-  `CanvasText` for text and fill, `Canvas` ground.
-- Contrast: ink on ground about 15:1, `--ink-3` about 7:1. No text under 11 px.
-- Failure panels: `role="alert"`, focus moves to the first button, Details stays a
-  `<details>`.
-
----
-
-## 7. Failure and slow cases
-
-| Case | Detected by | What the player sees | State for tools |
+| | Desktop (1600×900 reference) | Phone portrait (390×844, and 360 wide) | Short landscape (h < 480) |
 |---|---|---|---|
-| No WebGL2 | inline head script (kept) | existing `nogl` panel | `failed`, `nogl` |
-| A file failed to download | inline head script (kept) | existing `fetch` panel | `failed`, `fetch` |
-| Context lost, also while compiling | capture listener on `#app` (kept) | existing `lost` panel, plus "Start with lower quality" when not on Low | `failed`, `lost` |
-| Exception in boot or in `preload` | `try` in `startWithLoader`, `report.fail` | existing `error` panel with the stage id in Details | `failed`, `error` |
-| A shader fails to compile or link | `renderer.debug.onShaderError` set by `preload` (needs `checkShaderErrors` true while loading); a program not ready after 60 s | If the material is critical (name starts `sandwake-terrain`, `sandwake-tone`, the sky dome): new `shader` panel, "Sandwake could not prepare its graphics", with GPU name, program name and the first lines of the log in Details, buttons Reload and "Start with lower quality". Otherwise loading continues, the object will be missing, and the error is logged. | `shaderErrors: [{name, log}]`; `failed`, `shader` when critical |
-| No `KHR_parallel_shader_compile` | `renderer.extensions.has` | nothing different; programs are forced one per task (2.3), the bar still moves per program | `programs.forced` count |
-| Workers unavailable | each system already falls back to the main thread | slower `build` stage, still sliced by the pump | `note` |
-| Storage blocked (`localStorage`, Cache Storage throw or reject) | `try` around every access | nothing; default weights, no bake cache, no tier memory | `storage: 'blocked'` |
-| Tab hidden while loading | `document.visibilityState` | nothing; timers pause the stall clock, work resumes on return (warm-up frames need animation frames) | |
-| Very slow device | `stalledFor()` | 8 s without a finished unit: the detail line names the task. 20 s on one task: a quiet row under the bar: "This is taking longer than usual." with "Keep waiting" (focused), and "Start with lower quality" (sets the `quality` setting to `low` and reloads; hidden on Low), and on Low "Start anyway" (reveals the title with the percent as it is and the line "Some scenes will finish loading as you play"; sets `state.partial`). The bar never jumps to 100% by itself. | `state: 'slow'`, `partial` |
-| Loading finished but a check is false after 120 s with no unit moving | watchdog over `checks` | the same slow row, naming the missing check | `checks` |
+| Column width | `min(560px, 72vw)` | `min(84vw, 420px)` | `min(52vw, 420px)` |
+| Column centre | 46% of height | 44% of `dvh` | 50% |
+| Mark height | 96 px | 72 px | 44 px |
+| Wordmark width | 420 px | 76% of column | 240 px |
+| Percentage size | 96 px | 72 px | 44 px |
+| Step name size | 12 px | 12 px | 11 px |
+| Gaps (mark, word, number, line, name) | 20, 44, 18, 16 px | 16, 36, 16, 14 px | 8, 14, 10, 8 px |
 
-"Start with lower quality" uses `settings.set('quality', 'low')` then `location.reload()`;
-it never edits the URL.
+Safe-area insets on all sides; `viewport-fit=cover` is added to the viewport tag. No
+scrolling at 320×568 or 568×320. The touch gate ("Continue anyway" before loading) is
+removed: a phone loads straight away.
+
+### L7.2 Motion
+
+- Ridges drift left by one period: 160 s, 110 s, 70 s, linear, infinite (`translateX`,
+  compositor only, so they keep moving while the main thread is busy).
+- Glow breathes: opacity 0.85 to 1, 9 s.
+- A glint crosses the filled part of the line every 2.4 s.
+- The mark's arc segments light one by one with progress (segment k of 7 at k/7).
+- Hand-over: at 100 the name reads "Ready" for 400 ms, then `#boot` fades over 900 ms
+  (opacity, plus the column rising 8 px) onto the live title. Focus goes to Continue or Begin.
+- `prefers-reduced-motion: reduce`: no drift, no breathing, no glint, no rise; the fill
+  changes without a transition; fade 200 ms. The number is then the only movement.
+
+### L7.3 Accessibility
+
+`.b-track` is `role="progressbar"` with `aria-label="Loading Sandwake"`, `aria-valuemin="0"`,
+`aria-valuemax="100"`, `aria-valuenow`, and `aria-valuetext` "42 percent. Preparing light and
+shadow." The step name is the only `aria-live="polite"` text. Text contrast on `#0e0a07`:
+all text colours at least 7:1 (a test computes it). No text under 11 px. The secondary line
+(`.b-hint`: first visit, or a long stall) is not a live region; `aria-valuetext` carries it.
+`prefers-contrast: more`: 2 px track, all text `#f3ead8`. `forced-colors`: system colours.
+
+## L8. Debug flags, tests, captures
+
+Flags (any build, they only affect the loading screen):
+`?loadhold=N` shows the screen held at N percent with the label of the stage N falls in and
+does not boot the game (`state: 'held'`); `?loadstep=<id>` overrides that label;
+`?loadfail=nogl|fetch|lost|error|timeout` shows that panel; `?loadhold=N&loadwait=1` shows the
+shader-compile wait with the first-visit line.
+
+Tests (Vitest, node, `--testTimeout=60000`):
+- `tests/loading-progress.test.js`: weights sum to 100; monotonic under any call order;
+  never 100 before `complete()`; growing totals do not lower the value; label rule; stall
+  clock ignores hidden time; display easing never exceeds the real value.
+- `tests/loading-stages.test.js`: ids unique, every stage has a label, a weight and a
+  timeout; `flags.js` parsing; `loadhold` maps N to the right stage.
+- `tests/loading-preload.test.js`: worker tap with a fake `Worker`; warm override and
+  restore on a mock tree, also when the draw throws; quiet detector; the `compileAsync`
+  shadow is put back.
+- `tests/loading-html.test.js`: `index.html` as text: `#boot` comes before the module
+  script; inline style present and under 8 kB; progressbar attributes; a reduced-motion
+  rule; no `http` font or image URL inside `#boot`; the meta tags of B5.
+
+Captures: `node tools/brand/shoot-loading.mjs` starts Vite, opens each entry of
+`tools/brand/loading-views.json` in the installed Chrome or Edge (as `tools/shots.mjs`) and
+writes `shots/loading/<name>.png`:
+
+| Name | Size | Query |
+|---|---|---|
+| `load-desktop-000`, `-037`, `-072`, `-100` | 1600×900 | `?loadhold=0`, `37`, `72`, `100` |
+| `load-phone-000`, `-037`, `-072`, `-100` | 390×844, scale 2, touch | same |
+| `load-small-037` | 360×640, scale 2, touch | `?loadhold=37` |
+| `load-landscape-037` | 844×390, touch | `?loadhold=37` |
+| `load-desktop-timeout`, `load-phone-timeout` | both | `?loadhold=61&loadfail=timeout` |
+| `load-desktop-nogl`, `load-phone-nogl` | both | `?loadfail=nogl` |
+| `load-desktop-reduced` | 1600×900, reduced motion | `?loadhold=37` |
+| `load-real-desktop`, `load-real-phone` | both | no flag: a real load, captured at the first paint, at 50 and just before the fade |
+
+`tools/views/v2-loading.json` holds ordinary game views for `npm run shots` (same shape as
+the other view files, because `tools/shots.mjs` loads every file in that folder):
+`v2l-title-after-load` and `v2l-camp-first-frame`. Every capture is opened and looked at
+before it is called done.
+
+## L9. Build order
+
+1. Measure: three loads of today's build with stage times; correct the weights.
+2. `stages.js`, `progress.js`, `flags.js` and their tests.
+3. `index.html` markup and critical CSS, `view.js`, `loading.css`; captures with `loadhold`.
+4. `main.js` boot sequence with wrapped calls and yields; the pump.
+5. `preload.compile()` and the `compileAsync` shadow.
+6. Warm frames, the Waker rehearsal, the audio stage, the worker tap.
+7. Timeouts and failure panels; captures of each.
+8. `npm run build`, `npm run check-release`, the loading tests, `npm run playtest` once.
+
+## L10. Not in this round
+
+The load-test tool with hitch budgets, the bake cache for repeat visits, quality-tier
+calibration behind the cover.
+
+**Added later: the ground at a saved spot is built during loading.** Without it, Continue stayed
+black until about 200 tiles had been built (L11).
+
+- **Where.** `save.spot()` is the place `save.apply()` puts the player; the terrain picks tiles by the
+  camera, 5.4 m behind him (`arrivalEye`). The preloader calls `terrain.pin(eye)` in its first frame.
+- **Which tiles** (`src/world/terrainTiles.js`, pure). All that the view at the spot wants within
+  1500 m, the widest ring L11 checks, and all that lies on a wide tile of the title view covering that
+  ground: the terrain keeps such a tile on screen, over finished ones, until every replacement on it
+  is ready. Nearest first, at most 180, 220, 280 and 340 tiles (Low to Ultra), 38 to 72 MB of arrays.
+- **Memory.** The limits are below the size of the full view at the new place, which Continue holds
+  beside the old one in any case, so the peak of the tile pool does not rise. Pinned tiles are hidden
+  and are not uploaded to the graphics card before they are shown. A new game frees them at once
+  (they are not pooled).
+- **The title's tiles come first.** Pinned tiles have their own queue, used only when the present
+  view needs nothing; they neither evict its tiles nor are evicted by it. `terrain.stats` (`ready`,
+  `pending`, `tiles`) still speaks for the present view only.
+- **Time.** The pump, the compile and the warm frames do not wait for them. When everything else is
+  ready the loading screen waits up to 20 s more ("Shaping the dunes"), or until no tile has come for
+  8 s. What is missing goes on building behind the title.
+- **No save:** nothing is pinned, no phase changes, and the bar runs as before. If the workers cannot
+  run, nothing is pinned either (the main thread would pay for it).
+
+## L11. Begin and Continue: black until the ground is drawn
+
+Order: 600 ms fade to black (as before); the player and the camera move; the black stays until the
+ground there is right; one full frame of every system under the cover; 1.2 s fade in.
+Code: `src/core/arrival.js`, called by `fadeThrough()` in `src/ui/menus.js` and by the main loop.
+
+**What "right" means.** `terrain.stats.ready` is not used for the normal case: it still speaks for
+the title view during the first frames after the move, and it waits for tiles 8 km away. The wait
+reads the terrain meshes that are drawn (`groundFault`): there is a tile under the camera and it
+is below the camera; on rings of 0, 8, 20, 60, 150, 350, 800 and 1500 m around the player there is
+a tile, and it is either at its final detail or within 0.35 m (feet) to 15 m (1500 m) of the true
+height. After 5 s the allowance from 60 m out is four times wider, and a tile may be missing from
+800 m out, if all the ground inside is right. Within 40 m of rock the wait also gives the pavement
+up to 2 s more. With a save, most of this ground was built behind the loading screen (L10).
+
+**The feet.** The rock colliders can push the held player sideways. When the hold ends, before the
+last covered frame, his height is set to the ground he can stand on at that place
+(`player.groundAt`: sand, pavement or wading floor) and his speed to zero.
+
+**Silent workers.** At the first stall, terrain workers that have owed an answer for 5 s are retired
+the way a worker error retires them (`terrain.retireSilent`): their tiles go to the other workers, or
+to the main thread, one per frame. The wait then goes on once more, inside the same 40 s.
+
+**It always ends.** `window.__sandwakeArrival = { why, ms, frames, pending, waited, retired }`:
+
+| `why` | When | Console warning |
+|---|---|---|
+| `ground` | the ground is right (normal case) | no |
+| `settled` | the terrain has nothing left to build | no |
+| `stall` | no tile arrived for 8 s and no silent worker could be retired, or again after that | yes |
+| `cap` | 40 s, tiles still arriving | yes |
+| `timer` | the frame loop itself stopped, 50 s (not while the tab is hidden) | yes |
+
+**While it is black.** Only the systems that build and draw the place run. The Waker, the ride, the
+player, footprints, particles, objectives, tutorial, save, HUD and chart stand still (`FROZEN`),
+their clock and the time of day too, so the opening lines and the region card start after the lift.
+Repeated clicks do nothing. Escape, P or a lost pointer lock: the player arrives with the pause
+dialog open. Movement keys pass (a held W walks on arrival), other keys are dropped, mouse
+movement is discarded. A click asks for the pointer lock again if it is missing.
+
+**The line.** After 0.7 s: "Shaping the dunes", `#arrival`, 12 px, the colour and tracking of the
+loading step name, a thin gold line above it, `role="status"`. It fades with the cover. Reduced
+motion uses the game's own rule for all UI transitions.
+
+Tests: `tests/loading-arrival.test.js`, `tests/loading-saved.test.js` (L10). Captures and frame records:
+`node tools/brand/shoot-arrival.mjs` (options in its header).
 
 ---
 
-## 8. `src/main.js`: the new boot sequence
+# PART 2: BRAND
 
-Only the boot sequence changes. Existing `step` lines stay where they are.
+## B1. Concept
 
-```js
-export async function boot(container, step = async () => {}, report = NO_REPORT) {
-  ...                                        // unchanged up to engine.resize()
-  await step('world');
-  ...                                        // input, terrain, sky, weather, layout
-  ctx.world.startSpots = [{ x: FIRST_CAMP.x, z: FIRST_CAMP.z, yaw: FIRST_CAMP.yaw }];
-  await step('scatter');
-  await prepareRockResources?.(ctx.renderer);          // hook R1; absent → today's sync path
-  S.scatter = createScatterSystem(ctx);
-  await step('beacons');   S.beacons = createBeaconSystem(ctx);
-  const preload = (S.preload = createPreloader(ctx, { report, order: SYSTEM_ORDER }));
-  preload.compileNow(ctx.scene);                       // lights are final from here
-  await step('glassbloom'); ...                        // each followed by preload.compileNow(new objects)
-  await step('creatures');
-  await prepareWakerBakes?.(ctx.renderer, ctx.quality); // hook W2
-  for (const [name, create] of CREATURES) {            // worm ... post, one task each
-    S[name] = create(ctx);
-    report.unit('creatures', ++n, CREATURES.length, name);
-    await step.tick();                                 // yield, paint at most every 100 ms
-  }
-  const saved = S.save.load?.();
-  if (saved?.player) ctx.world.startSpots.push({ x: saved.player.x, z: saved.player.z, yaw: saved.player.yaw });
-  await step('build');    await preload.build();
-  await step('shaders');  await preload.compile();
-  engine.renderer.setAnimationLoop(loop);              // loop body unchanged, plus:
-                                                       //   if (!preload.state.done) preload.afterFrame(dt, elapsed);
-  await step('warm');     await preload.warm();
-  await step('settle');   await preload.settle();
-  return ctx;
-}
+**The wake in the sand.** The mark is the Waker's back rising out of a dune and going under
+again: a gold arc of seven ring segments over one long sand line, with a short second line
+behind it, the wake. The wordmark is a light, wide-spaced monoline SANDWAKE drawn as paths.
+Warm sand and gold on near-black. No teeth, no eye, no figure, no planet, no emblem frame.
+
+## B2. The mark: exact geometry (`logo-mark.svg`, viewBox `0 0 96 96`)
+
+- Dune line: `M6 70 C26 70 40 60 54 58 C64 57 70 66 90 68`, no fill, stroke `#f3ead8`,
+  width 3, round caps. Long windward slope from the left, crest near x 55, short lee side.
+- Arc: circle centre (48, 64), radius 28, from 188° to 352° going over the top, that is
+  `M20.27 67.9 A28 28 0 0 1 75.73 67.9`. Stroke width 9, butt caps, no fill. Length 80.1;
+  `stroke-dasharray="9.56 2.2"` gives seven segments and six gaps. Stroke is a linear
+  gradient along x from `#b8842f` (x 20) through `#e8b860` (x 48) to `#f6dc9a` (x 76): the
+  leading end is the brightest. The arc is clipped to the region above the dune line
+  (`clipPath`: the dune path closed with `V0 H6 Z`), so it reads as coming out of the sand.
+- Wake: `M58 78 C68 77 76 80 88 80`, stroke `#e8b860`, width 2, round caps, opacity 0.55.
+- Clear space: 12 units on every side (already inside the viewBox). Minimum size 20 px.
+
+## B3. The wordmark: exact geometry (`wordmark.svg`, viewBox `0 0 830 124`)
+
+Strokes only, `fill="none"`, stroke `#f3ead8`, width 8, butt caps, miter joins (limit 6).
+Cap height 100, drawn in a group translated by (12, 12). Gap between letters 34.
+
+| Letter | x offset | Width | Path (local, y 0 top, 100 baseline) |
+|---|---|---|---|
+| S | 0 | 56 | `M52 14 C44 4 32 0 26 0 C10 0 2 12 2 24 C2 40 14 46 28 50 C42 54 54 60 54 76 C54 90 42 100 28 100 C16 100 6 94 0 84` |
+| A | 90 | 76 | `M0 100 L38 0 L76 100 M14 68 H62` |
+| N | 200 | 70 | `M0 100 V0 L70 100 V0` |
+| D | 304 | 68 | `M0 0 H26 C54 0 68 22 68 50 C68 78 54 100 26 100 H0 Z` |
+| W | 406 | 104 | `M0 0 L26 100 L52 22 L78 100 L104 0` |
+| A | 544 | 76 | as the first A |
+| K | 654 | 64 | `M0 0 V100 M62 0 L2 58 M22 40 L64 100` |
+| E | 752 | 54 | `M54 0 H0 V100 H54 M0 50 H44` |
+
+Total drawn width 806. The art director's pass after the first render may move single
+points by up to 3 units for optical spacing (A–N and W–A pairs first) and must record the
+final numbers in `docs/brand.md`.
+
+`logo.svg` (viewBox `0 0 880 330`): the mark scaled 1.75 at (356, 0), the wordmark at
+(25, 194). On dark only; a version for light grounds is not made in this round.
+
+## B4. Palette and type
+
+| Name | Hex | Use |
+|---|---|---|
+| Night | `#0e0a07` | ground, theme colour, icon ground |
+| Umber 1, 2, 3 | `#1a120b`, `#22170d`, `#2c1d10` | dune ridges, far to near |
+| Ember | `#7a3d16` | horizon glow, low alpha only |
+| Bone | `#f3ead8` | wordmark, dune line, main text |
+| Dust | `#c9bda6` | secondary text |
+| Dune | `#d9b77e` | sand fills in the social card |
+| Gold deep, gold, gold light | `#b8842f`, `#e8b860`, `#f6dc9a` | the arc, the progress line, accents |
+| Wake teal | `#58d6c4` | in-game accent only; never in the logo |
+
+Type: no font files. Display and wordmark: drawn paths. Headings in pages:
+`'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', 'URW Palladio L', P052, Georgia, serif`.
+Interface and numbers:
+`'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif`
+(both copied from `src/ui/styles.css`).
+
+## B5. Files, sizes, meta tags
+
+All in `public/brand/`. SVGs are hand-written; PNGs are rendered from them by
+`node tools/brand/build.mjs` with `playwright-core` and the installed Chrome or Edge (the
+same launch code as `tools/shots.mjs`; no new dependency) and committed.
+
+| File | Size | Notes |
+|---|---|---|
+| `logo.svg` | 880×330 | mark over wordmark, transparent |
+| `logo-mark.svg` | 96×96 | transparent |
+| `wordmark.svg` | 830×124 | transparent |
+| `favicon.svg` (also copied to `public/favicon.svg`) | 64×64 | Night ground, corner radius 14; the mark simplified: arc width 8 with five segments, dune line width 4, no wake |
+| `icon.svg` | 512×512 | full-bleed Night ground, mark at 62% (maskable safe zone) |
+| `favicon-32.png` | 32×32 | from `favicon.svg` |
+| `apple-touch-icon.png` | 180×180 | from `icon.svg`, opaque, square corners |
+| `icon-192.png`, `icon-512.png` | 192, 512 | from `favicon.svg` scaled (rounded, transparent corners) |
+| `icon-maskable-512.png` | 512×512 | from `icon.svg` |
+| `social-card.svg` | 1280×640 | source of the card |
+| `social-card.png` | 1280×640 | Night to Umber sky, ember glow at (800, 400), four dune ridges, one small segmented arc on a far ridge at the right third, `logo.svg` 560 wide centred at (640, 270), under it "Call the Waker. Ride the Vael Erg." in the sans stack, 26 px, Dust, tracking 0.12em. 80 px safe margin. A real screenshot replaces the dune scene later. |
+| `site.webmanifest` | | `name` "Sandwake", `short_name` "Sandwake", `start_url` "../", `scope` "../", `display` "fullscreen", `orientation` "landscape", `background_color` and `theme_color` `#0e0a07`, icons 192, 512, maskable 512 (relative paths) |
+
+`index.html` head (replacing the current title, description, icon and social tags):
+
+```html
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0e0a07" />
+<meta name="color-scheme" content="dark" />
+<title>Sandwake: call the Waker, ride the open desert</title>
+<meta name="description" content="Sandwake is an original open-world desert game that runs in the browser. Sound the horn, ride a colossal burrowing Waker across the Vael Erg and wake seven beacon spires. Free, no install; needs WebGL2." />
+<link rel="canonical" href="https://micolekurt.github.io/sandwake/" />
+<link rel="icon" type="image/svg+xml" href="./brand/favicon.svg" />
+<link rel="icon" type="image/png" sizes="32x32" href="./brand/favicon-32.png" />
+<link rel="apple-touch-icon" href="./brand/apple-touch-icon.png" />
+<link rel="manifest" href="./brand/site.webmanifest" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Sandwake" />
+<meta property="og:url" content="https://micolekurt.github.io/sandwake/" />
+<meta property="og:title" content="Sandwake" />
+<meta property="og:description" content="An original open-world desert game in the browser: call a colossal Waker, ride it across the dunes and wake seven beacon spires." />
+<meta property="og:image" content="https://micolekurt.github.io/sandwake/brand/social-card.png" />
+<meta property="og:image:width" content="1280" />
+<meta property="og:image:height" content="640" />
+<meta property="og:image:alt" content="The Sandwake logo, a gold segmented arc rising from a dune line, over dark dunes." />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Sandwake" />
+<meta name="twitter:description" content="An original open-world desert game in the browser: call a colossal Waker, ride it across the dunes and wake seven beacon spires." />
+<meta name="twitter:image" content="https://micolekurt.github.io/sandwake/brand/social-card.png" />
 ```
 
-`step(id)` in `loading.js` becomes: end the previous stage, begin `id`, paint. `step.tick()`
-is the shared yielder. `startWithLoader((step, report) => boot(container, step, report))`.
-`window.__sandwake` is still withheld until `settle` ends, so tools that wait for it get a
-finished game; `__sandwakeLoad` gains `checks`, `programs`, `tasks`, `partial`, `storage`,
-`shaderErrors`, and keeps `state`, `stage`, `progress`, `fractions`, `times`, `failure`.
+## B6. `tools/check-release.mjs`
 
-The mobile engineer's one import and one registration line go where they like among the
-system lines; if their system builds anything, it reports through `step`.
+Today it warns "no social card" and would also reject the new PNGs (tracked images and
+`dist/` contents are allow-listed). Changes, all about the card and brand files:
+`ALLOWED_TRACKED` gains `^public/brand/[^/]+\.png$`; `DIST_ALLOWED` gains
+`^brand/[^/]+\.(png|webmanifest)$`; the image check strips the Pages base
+`https://micolekurt.github.io/sandwake/` from `og:image` and `twitter:image` and looks for
+the remaining path in `dist/`; it also reads the PNG header and fails unless the card is
+1280×640. Result: no warning, and a real failure if the card goes missing.
 
----
+## B7. Tests and documents
 
-## 9. Build order, ranked
-
-1. **`tools/loadtest.mjs` first, then a baseline**: 5 cold and 5 warm runs of today's build,
-   with the program log. Confirms or corrects 0.3 (wrong variants, bake compile) and 5.1.
-   Nothing else starts before this is in the notes.
-2. **Right-variant compile** (`preload.compile()` with the target bound, post in both
-   states, depth stand-ins, the Waker group through hook W1, per-program progress, no
-   `compileAsync` in `loading.js`). Removes the first-frame freeze. Smallest change, largest
-   effect.
-3. **The pump and the honest bar** (`preload.build()`, `createProgress`, stages and weights,
-   yields between creates, `GIVE_UP` removed, the five locks).
-4. **Warm-up frames and the leak detector** (`preload.warm()`, shadow refresh, texture
-   flush, reflection pose).
-5. **Bake compiles off the main thread** (hooks R1, W2). Removes the scatter freeze.
-6. **Audio prepared, chart view rehearsed, start spot pinned, arrival fade** (hooks A1, M1,
-   T1, U2).
-7. **The look** (6.1 to 6.3) with captures at 1600×900, 1366×768, 390×844, 844×390, 320×568,
-   568×320, at 0%, mid, stalled, 100%, and each failure panel.
-8. **Failure and slow cases** (section 7), each forced once in a test page.
-9. **Repeat visits**: shader-source determinism check, weights memory, then the bake cache.
-10. **Tier settled before 100%** (hooks Q1, Q2, with scale-perf).
-
-Each step ends with `npm test`, `npm run build`, a loadtest of at least 3 runs, and a line in
-`docs/notes/device-load.md` with the spread.
-
-### 9.1 Traps
-
-- **Wrong key, compiled twice.** Any difference in the table of 2.3 gives a second program at
-  first draw: a target not bound, the scene's fog on a depth or post material, lights passed
-  to a post quad, a light hidden during a warm frame. Guard: `preload` counts the programs
-  each warm frame creates (expected: only three's shared depth material variants) and
-  records the rest by name in `state.programs.missed`; after `warm()`, the number of
-  programs must not grow in two normal frames; the leak detector names any that do later.
-- **Disposing what you compiled.** A program is freed when the last material using it is
-  disposed. Never compile a clone and dispose it. Keeper passes stay alive in `preload`.
-- **Warm-up that changes the first real frame.** Overrides restored in `finally`; no system
-  `update`, no events, no clock; shadows forced to re-render after; one normal frame before
-  the cover lifts. Check: a capture of the first frame after Begin with and without
-  `?nowarm=1` must match.
-- **Warm-up inside a render.** `renderer.compile()` resets the scene's render state; call it
-  only between frames, never from `onBeforeRender`.
-- **Instanced meshes with count 0, hidden parents, culled objects** draw nothing, so nothing
-  is warmed. The override in 2.4 covers all three; a group whose draw-call count is 0 in its
-  warm frame is reported.
-- **Memory spikes on phones.** Batches of 6 with at most 3 compiling; one group per warm
-  frame; one large texture upload per task; keeper passes at 16×16; start-spot pin limited
-  to 1200 m; no bake-cache writes while loading and none of the large ones on low-memory
-  devices; every throwaway scene, stand-in and bake material dropped at once. A lost
-  context during loading goes to the `lost` panel with the lower-quality button.
-- **The quality tier changing under the compile.** `scale-perf` corrects its GPU guess on
-  `render:gpu`, and Auto can move. `preload` listens to `quality:change` from its creation;
-  a change before 100% restarts `compile()` and `warm()` for what changed (programs already
-  ready are kept by the cache).
-- **`menus.js` enabling Begin by its own timer** (10 s of title updates). Harmless under
-  `#boot` (inert), removed by hook U1.
-- **Light visibility.** Hiding or showing a light, or adding a shadow-casting light, changes
-  the key of every lit material. `beacons.js` already keeps `beacon-light` always present
-  for this reason. Rule for all tracks: lights are created at boot and never toggled with
-  `visible`.
-- **Hidden tab.** No animation frames: `warm()` waits; the stall clock stops.
-- **Measuring on this machine.** CPU at 100%, GPU at 97%: a single run proves nothing. Every
-  number in the notes is a median with its minimum and maximum over at least 3 runs.
-
----
-
-## 10. For integration (other engineers' files)
-
-Each is small, additive and marked `// device: <why>`. `preload` works without any of them
-(the item it serves then stays unprepared and `loadtest` reports it), except W1.
-
-| id | File (owner) | Patch | Serves |
-|---|---|---|---|
-| W1 | `src/worm/wormSystem.js` (scale-play) | In the returned `system`: `get object3d() { return mesh?.object3d ?? group; }, // device: preload compiles and warms the Waker before the first summon` | first worm call |
-| W2 | `src/worm/wormMaterial.js` | `export async function prepareWakerBakes(renderer, quality)`: build the bake material, `await renderer.compileAsync(scene, cam)` with the bake target bound, store the result where `bakeHideTextures` finds it. About 12 lines. | creatures freeze |
-| W3 | same | In `bakeHideTextures`: `const hit = peekBake(key); if (hit) return fromPixels(hit);` and `offerBake(key, target)` after the bake. 4 lines. | repeat visit |
-| R1 | `src/world/rockMaterial.js` | `export async function prepareRockResources(renderer)`: create the `BAKE_FRAG` material once, compile it asynchronously with a bake target bound, then run the three `bakeTarget` renders one per task and fill `resources`. `getRockResources` unchanged (it returns the prepared entry). About 14 lines. | scatter freeze |
-| R2 | same | Bake cache peek and offer in `bakeTarget`, 4 lines. | repeat visit |
-| S1 | `src/world/scatter.js` (look-props, scale-play) | In the returned object: `get loadState() { return { jobs: jobs.length, ready: archReady && !!camp && forms.length > 0 && forms.every((f) => f.mesh) && nearDone() }; }, // device: loading progress` with `nearDone()` true when no tile or chunk request for the current focus is pending. And in `update`: `const spot = ctx.world.startSpots?.[0] ?? FIRST_CAMP;` used for `sx`, `sz` on the title. About 10 lines. No time-slicing change is needed in `scatter.js` itself: its work is already in generator jobs; the freeze is in R1. If step 1 shows another synchronous block (suspect: `buildCampDressing` in the archetype job's callback), it becomes a generator job the same way. | rocks at the start spot, honest bar |
-| D1 | `src/world/dressing.js` | `export const REFLECT_LAYER = CONV.REFLECT_LAYER; // device: preload compiles the reflection variants` | oasis first view |
-| D2 | same | Bake cache peek and offer around `genBone`, `genStone`, `genWood`, `genBark`, `genRipple`. | repeat visit |
-| T1 | `src/world/terrain.js` (look-terrain) | A `focus` array; in `visit()`, after `d` is computed: for each pinned spot within its radius, `d = Math.min(d, distance to that spot)`; the root loop bounds include the pinned spots; returned API gains `setFocus(spots, radius)` which sets `dirty = true`. About 12 lines. | terrain at the start spot |
-| P1 | `src/fx/post.js` (scale-perf) | In the returned object: `get passes() { return composer ? composer.passes : []; }, // device: preload compiles the post programs`. And `export { TonePass }` so a keeper can be built for the no-FXAA variant. 4 lines. | post programs |
-| P2 | `src/world/shadows.js` (scale-perf) | None needed: `preload` sets `shadow.needsUpdate` on the lights it finds by traversal. Note only: with scale-perf's static refresh, `needsUpdate = true` must still force a render (three does this). | shadow programs |
-| Q1 | `src/core/quality.js` (scale-perf) | `calibrate(frameMs)` on the controller: feed frames to the tuner before play, return the rung. Their design; about 10 lines. | tier before 100% |
-| Q2 | same | A preset step is held while `!ctx.systems.preload?.state.done` and for 60 s after `game:start` unless the frame time is over twice the target. | no tier freeze in the first minute |
-| Q3 | `src/world/shadows.js` | Constant number of cascade lights across presets (2.8). Larger than a hook: a proposal, with the reason. | cheap tier change |
-| A1 | `src/audio/audio.js` (scale-play) | Split `unlock()`: `prepare()` (context, kit, graph, synths, music built, `api.prepared = true`) and `unlock()` (`prepare()` if needed, `resume()`, fade-in, `music.start()`, `syncBeacons()`, `userTrack.onUnlock`). Expose `prepare` and `prepared` on the API. About 12 moved or added lines. Risk to check on a real iPhone: a context created outside a gesture. | no freeze on the Begin click |
-| M1 | `src/ui/map.js` (scale-play) | `warm()` on the public API (2.7). About 12 lines. | first map open |
-| M2 | `src/main.js` order | Create `map` earlier so its workers start sooner. Not done by this track: the fixed system order is PLAN 6.1. Proposal only. | load time |
-| M3 | `src/ui/map.js` | Bake cache for the sheet and grids. | repeat visit |
-| U1 | `src/ui/menus.js` (look-ui, scale-perf) | In `update()`, title branch: `if (ctx.systems.preload) { if (ctx.systems.preload.state.done) setReady(); } else { ...existing timer and compileAsync... } // device: Begin only at 100%`. 4 lines. | lock 4 |
-| U2 | same | In `fadeThrough`: after `fn()`, keep `fade.classList` `on` until `ctx.systems.world.terrain.stats.ready` and one frame under 50 ms, at most 4 s. About 10 lines. | arrival |
-| U3 | `src/ui/polish/title.css` (look-ui) | Phone metrics of 6.2 for the title lockup, so it does not move at hand-over. | look |
-| F1 | all tracks | Rule, no patch: a new material is in the scene (or reachable from `preload`) at creation; lights are never toggled; no session value in shader text. `loadtest` enforces it. | everything |
-
-Exact line ranges and the final text of each patch go in `docs/notes/device-load.md` as each
-one is made or handed over.
-
----
-
-## 11. Tests (Vitest, node)
-
-`tests/device-load-progress.test.js`: `createProgress` is monotonic under any order of
-calls; never reaches 1 before every stage ended; in-stage estimate capped at 85% of a unit;
-growing totals do not lower the value; `stalledFor` ignores hidden time; label of the first
-unfinished stage; weights from a stored table and from defaults.
-`tests/device-load-preload.test.js`: `planBatches`; `runSliced` with a fake clock (slice
-length respected, return value passed, exceptions surface); `bakeKey` changes with source
-text and size; the override and restore of 2.4 on a mock object tree, including a throw in
-the draw; depth stand-in class selection.
-`tests/device-load-loader.test.js`: the five locks as far as they are pure (no `reveal`
-before all checks; "Start anyway" only on Low; storage errors swallowed).
-`tests/device-load-report.test.js`: the loadtest's pure parts (median and spread, hitch
-windows, "reproducible" rule, cause attribution from a recorded frame log).
+- `tests/brand-assets.test.js`: every file of B5 exists; each SVG has a `viewBox`, no
+  `<text>` (except `social-card.svg`), no `<image>`, no `href` to another host, and uses only
+  colours of B4; PNG sizes read from the header; the manifest parses and its icon files
+  exist; contrast of Bone, Dust and Gold on Night is at least 7:1.
+- `tests/brand-meta.test.js`: the tags of B5 are in `index.html`; image URLs are absolute
+  and start with the Pages base.
+- `docs/brand.md`: concept, the final geometry, palette, type, clear space and minimum
+  sizes, do and do not (no recolouring, no effects, no stretching, never on a light or busy
+  ground without the Night plate), the file list.
+- `docs/notes/v2-loading.md`: progress log, measured weights, any hook made, the README
+  header draft (README itself is rewritten later).

@@ -27,8 +27,9 @@ import { createNoise } from '../core/noise.js';
 import { mulberry32, hash2 } from '../core/rng.js';
 import { BEACON_SITES, FIRST_CAMP, CHART_HALF, REGION_INDEX, sampleTerrain, heightAt as hfHeightAt } from './heightfield.js';
 import { createRockMaterial, useRockShadows, hardnessAt, paletteForRegion, strataY, jointAt, PALETTE } from './rockMaterial.js';
-import { FORM_LOD, setFormationTier, formationFieldLook, formationTopExtra, cleanFormationNet, formationVertexLook } from './rockLook/formationShape.js';
+import { FORM_LOD, setFormationTier, formationFieldLook, formationTopExtra, cleanFormationNet, formationVertexLook, splitCreasesSliced } from './rockLook/formationShape.js';
 import { paveTuckNoise, setPaveRing } from './rockLook/pavementLook.js';
+import { setPaveVertex, paveMeshY, setStandExclude, standExclude, clearStandCache, setLatticeField, latticeH, STAND_MAX_SLOPE } from './rockLook/standHeight.js';
 import { buildCampLook } from './props/camp.js';
 import { createFormationContact } from './props/contactShadows.js';
 import { placeTalusExtra } from './rockLook/talus.js';
@@ -351,7 +352,9 @@ export function bakeCurvatureAO(geo, sandiness) {
  * high whose risers carry RISE of the rise; along the rock/sand border the surface tucks
  * TUCK under the sand.
  */
-export const PAVE = Object.freeze({ LIFT: 0.06, DOME: 0.13, SHOULDER: 0.32, BED: 0.42, RISE: 0.68, TUCK: 0.45, STEP: 0.36 });
+// v2-props G0 3.3: STEP 0.36 -> 0.22 (exact collision makes a plate step a ramp over one cell);
+// flattened further to CAMP_STEP inside 14 m of First Camp so the shelter stands on a floor.
+export const PAVE = Object.freeze({ LIFT: 0.06, DOME: 0.13, SHOULDER: 0.32, BED: 0.42, RISE: 0.68, TUCK: 0.45, STEP: 0.22, CAMP_STEP: 0.08 });
 
 /** Pavement tile size, vertex spacing and quality per LOD (0 near .. 2 far). */
 const PAVE_TILE = [48, 48, 96];
@@ -373,7 +376,10 @@ const JOINT = { d: 0, master: 0, plate: 0, open: 0 };
 export function paveOffset(x, z, h, slope, cell) {
   jointAt(x, z, JOINT);
   const dome = PAVE.DOME * (0.7 + 0.3 * Math.sin(x * 0.31 + z * 0.17) * Math.sin(z * 0.23 - x * 0.11));
-  const t = clamp01(JOINT.d / (PAVE.SHOULDER * (0.5 + 0.5 * JOINT.open + 0.6 * JOINT.master)));
+  // (v2-props S1 F3: the shoulder of a joint narrows and widens along it, 40-130%, so a
+  // master joint is not a hollow of constant width.)
+  const wAlong = 0.85 + 0.45 * Math.sin(x * 0.83 + z * 1.21 + 1.7 * Math.sin(x * 0.29 - z * 0.37));
+  const t = clamp01(JOINT.d / (PAVE.SHOULDER * (0.5 + 0.5 * JOINT.open + 0.6 * JOINT.master) * wAlong));
   const sh = 1 - (1 - t * t * (3 - 2 * t)) * (0.35 + 0.65 * JOINT.open);
   const sharp = smoothstep(1.6, 0.8, cell);
   let off = PAVE.LIFT + dome * lerp(0.7, sh, sharp);
@@ -386,7 +392,8 @@ export function paveOffset(x, z, h, slope, cell) {
   // joints read as steps, not lines drawn on a smooth sheet. Coarse LODs use the mean (same
   // average height at every LOD).
   const ph = fract01(Math.sin(JOINT.plate * 12.9898 + 0.31) * 43758.5453);
-  off += PAVE.STEP * lerp(0.5, ph, sharp) * (1 - tw) * (1 - smoothstep(0.35, 0.7, slope));
+  const step = lerp(PAVE.CAMP_STEP, PAVE.STEP, smoothstep(14, 22, Math.hypot(x - FIRST_CAMP.x, z - FIRST_CAMP.z)));
+  off += step * lerp(0.5, ph, sharp) * (1 - tw) * (1 - smoothstep(0.35, 0.7, slope));
   if (tw > 0) {
     const s0 = strataY(x, h, z) / PAVE.BED;
     const s = s0 + 0.28 * Math.sin(s0 * 1.3 + 0.7) + 0.1 * Math.sin(s0 * 3.1 + 2.1);
@@ -410,15 +417,132 @@ export function paveOffset(x, z, h, slope, cell) {
 export function pavementTopAt(world, x, z) {
   const s = sampleTerrain(x, z);
   const h = s.h;
-  const e = s.rock - s.sandTop;
-  if (e <= -0.3 || nearExclusion(x, z, 0, 4)) return h;
-  world.normalAt(x, z, NRM);
-  const slope = Math.sqrt(Math.max(0, 1 - NRM.y * NRM.y)) / Math.max(0.2, NRM.y);
-  const k = smoothstep(-0.3, 0.3, e);
-  return Math.max(h, h + paveOffset(x, z, h, slope, PAVE_CELL[0]) * k - (1 - k) * PAVE.TUCK);
+  // v2-props G0: the drawn LOD 0 mesh itself (standHeight.js). A cell is paved when one of
+  // its corners is exposed; exposure changes by well under 0.7 over one 0.6 m cell, so a
+  // point this far under the sand has no paved cell around it.
+  if (s.rock - s.sandTop <= -1) return h;
+  return Math.max(h, paveMeshY(x, z));
 }
 
-const NRM = { x: 0, y: 1, z: 0 };
+/**
+ * v2-props: cheap pavement height for far queries (one terrain sample, no joints, no
+ * lattice): the mean of the LOD 0 surface (lift, mean dome, half a plate step), which is
+ * what the LOD 1 and 2 rings draw. Within 0.2 m of `pavementTopAt`.
+ * @param {number} x
+ * @param {number} z
+ * @returns {number}
+ */
+export function pavementMeanAt(x, z) {
+  const s = sampleTerrain(x, z);
+  const h = s.h;
+  const e = s.rock - s.sandTop;
+  if (e <= -0.3) return h;
+  const k = smoothstep(-0.3, 0.3, e);
+  const dome = PAVE.DOME * (0.7 + 0.3 * Math.sin(x * 0.31 + z * 0.17) * Math.sin(z * 0.23 - x * 0.11));
+  return Math.max(h, h + k * (PAVE.LIFT + 0.7 * dome + 0.5 * PAVE.STEP) - (1 - k) * PAVE.TUCK);
+}
+
+/** Formation shapes bucketed on a 256 m grid (each shape in every cell its apron reaches). */
+const SHAPE_CELL = 256;
+/** @type {FormationShape[]} */
+const NO_SHAPES = [];
+const shapeKey = (ix, iz) => (ix + 32768) * 65536 + (iz + 32768);
+
+/**
+ * Add a finished shape to a shape grid; stores its largest apron radius squared.
+ * @param {Map<number, FormationShape[]>} grid
+ * @param {FormationShape} shape
+ */
+export function shapeGridAdd(grid, shape) {
+  let r = 0;
+  for (const v of shape.rOut) r = Math.max(r, v);
+  /** @type {any} */ (shape).rOutMax2 = r * r;
+  const x0 = Math.floor((shape.spec.x - r) / SHAPE_CELL);
+  const x1 = Math.floor((shape.spec.x + r) / SHAPE_CELL);
+  const z0 = Math.floor((shape.spec.z - r) / SHAPE_CELL);
+  const z1 = Math.floor((shape.spec.z + r) / SHAPE_CELL);
+  for (let iz = z0; iz <= z1; iz++) {
+    for (let ix = x0; ix <= x1; ix++) {
+      const k = shapeKey(ix, iz);
+      let list = grid.get(k);
+      if (!list) grid.set(k, (list = []));
+      list.push(shape);
+    }
+  }
+}
+
+/**
+ * Shapes whose apron may reach (x, z) (no allocation).
+ * @param {Map<number, FormationShape[]>} grid
+ * @param {number} x
+ * @param {number} z
+ * @returns {FormationShape[]}
+ */
+export function shapesAt(grid, x, z) {
+  return grid.get(shapeKey(Math.floor(x / SHAPE_CELL), Math.floor(z / SHAPE_CELL))) ?? NO_SHAPES;
+}
+
+/**
+ * v2-props G0: one LOD 0 pavement vertex at lattice point (ix * 0.6, iz * 0.6). The single
+ * source of the LOD 0 surface: `buildPavementTile` builds its vertices with it and
+ * `paveMeshY` (standHeight.js) interpolates the same values.
+ * @param {number} ix
+ * @param {number} iz
+ * @param {((x: number, z: number) => boolean)|null} exclude landmark footprints (no pavement)
+ * @param {{y: number, e: number}} out height and exposure (rock - sandTop, -1 when excluded)
+ */
+export function paveVertex(ix, iz, exclude, out) {
+  const c = PAVE_CELL[0];
+  const x = ix * c;
+  const z = iz * c;
+  const s = sampleTerrain(x, z);
+  const h = s.h;
+  let e = s.rock - s.sandTop;
+  if (exclude && e > -1 && exclude(x, z)) e = -1;
+  // The slope neighbours are lattice points: cached, the same values for tile and query.
+  const hx = latticeH(ix + 1, iz) - latticeH(ix - 1, iz);
+  const hz = latticeH(ix, iz + 1) - latticeH(ix, iz - 1);
+  const slope = Math.hypot(hx, hz) / (2 * c);
+  const k = nearExclusion(x, z, 0, 4) ? 0 : smoothstep(-0.3, 0.3, e);
+  out.y = h + paveOffset(x, z, h, slope, c) * k - (1 - k) * (PAVE.TUCK + paveTuckNoise(x, z));
+  out.e = e;
+}
+setLatticeField((x, z) => sampleTerrain(x, z).h);
+
+/** v2-props B1.5: steepest heightfield slope a pavement cell is emitted on. */
+const PAVE_MAX_SLOPE = STAND_MAX_SLOPE;
+
+/**
+ * Slope of a pavement cell: at LOD 0 from the bare lattice heights (as `paveMeshY` reads
+ * them), at coarser LODs from the tile's own vertex heights.
+ * @param {number} lod
+ * @param {number} gi global lattice column of the cell's first corner (LOD 0)
+ * @param {number} gj global lattice row
+ * @param {Float64Array|Float32Array} yy tile heights with a one-vertex margin
+ * @param {number} o index of the cell's first corner in yy
+ * @param {number} V row stride of yy
+ * @param {number} cell
+ */
+function paveCellSlope(lod, gi, gj, yy, o, V, cell) {
+  let a;
+  let b;
+  let c;
+  let d;
+  if (lod === 0) {
+    a = latticeH(gi, gj);
+    b = latticeH(gi + 1, gj);
+    c = latticeH(gi, gj + 1);
+    d = latticeH(gi + 1, gj + 1);
+  } else {
+    a = yy[o];
+    b = yy[o + 1];
+    c = yy[o + V];
+    d = yy[o + V + 1];
+  }
+  return Math.hypot((b - a + d - c) * 0.5, (c - a + d - b) * 0.5) / cell;
+}
+setPaveVertex(paveVertex);
+const PV = { y: 0, e: 0 };
 
 /**
  * True when any of a 9 x 9 grid of samples in pavement tile (tx, tz) is rock.
@@ -512,6 +636,13 @@ export function* buildPavementTile(world, tx, tz, lod, exclude) {
       const hx = hh[j * V + Math.min(V - 1, i + 1)] - hh[j * V + Math.max(0, i - 1)];
       const hz = hh[Math.min(V - 1, j + 1) * V + i] - hh[Math.max(0, j - 1) * V + i];
       const slope = Math.hypot(hx, hz) / (2 * cell);
+      if (lod === 0) {
+        // v2-props G0: the shared vertex function (standHeight.js answers from it).
+        paveVertex(tx * n + i - 1, tz * n + j - 1, exclude ?? null, PV);
+        yy[o] = PV.y;
+        ee[o] = PV.e;
+        continue;
+      }
       const k = nearExclusion(x, z, 0, 4) ? 0 : smoothstep(-0.3, 0.3, ee[o]);
       yy[o] = h + bulge[o] + paveOffset(x, z, h, slope, cell) * k - (1 - k) * (PAVE.TUCK + paveTuckNoise(x, z));
     }
@@ -544,7 +675,7 @@ export function* buildPavementTile(world, tx, tz, lod, exclude) {
       const lap = (yy[o + 1] + yy[o - 1] + yy[o + V] + yy[o - V] - 4 * y) / (cell * cell);
       ao[v * 4] = clamp01(lap * 0.8);
       ao[v * 4 + 1] = Math.max(-1, Math.min(1, -lap * 1.5));
-      ao[v * 4 + 2] = 10;
+      ao[v * 4 + 2] = 10 + Math.max(-1, Math.min(2, ee[o])); // v2-props B1.1: exposure for the shader's drift sand
       ao[v * 4 + 3] = 0.8;
       rock[v * 4] = palette;
       rock[v * 4 + 1] = y - 2;
@@ -563,6 +694,9 @@ export function* buildPavementTile(world, tx, tz, lod, exclude) {
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
       if (exposed(i, j) + exposed(i + 1, j) + exposed(i, j + 1) + exposed(i + 1, j + 1) < 1) continue;
+      // v2-props B1.5: no pavement draped over steep ground (heightfield slope over 0.7 at
+      // the cell; LOD 0 reads the same lattice heights as paveMeshY, so stand and mesh agree).
+      if (paveCellSlope(lod, tx * n + i, tz * n + j, yy, (j + 1) * V + i + 1, V, cell) > PAVE_MAX_SLOPE) continue;
       emit[j * n + i] = 1;
       const a = j * W + i;
       const b = a + 1;
@@ -1303,10 +1437,69 @@ export function* shapeFormation(world, spec) {
   return shape;
 }
 
-/** Height and smoothness of the talus apron bump at (phi, t). */
+/** Deepest gully between apron fans (times min(1.5, height / 150)), metres. */
+const APRON_GULLY_MAX = 1.8;
+
+/**
+ * v2-props M1 6.3: debris fans of a formation's apron, cached on the shape: per fan its
+ * apex angle, angular half width at the toe and height. Pure (seeded by the formation).
+ * @param {FormationShape} shape
+ * @returns {Float32Array} [phi, halfWidth, height] per fan
+ */
+export function apronFans(shape) {
+  const s = /** @type {any} */ (shape);
+  if (s.fans) return s.fans;
+  const rand = mulberry32((shape.spec.seed ^ 0x51f0a7) >>> 0);
+  let rm = 0;
+  for (let k = 0; k < shape.rOut.length; k++) rm += shape.rOut[k] / shape.rOut.length;
+  const perim = TAU * Math.max(20, rm);
+  const n = Math.max(5, Math.min(30, Math.round(perim / 48)));
+  const k = Math.min(1.5, shape.height / 150);
+  const fans = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    fans[i * 3] = ((i + 0.2 + 0.6 * rand()) / n) * TAU;
+    // Toe width 15 to 60 m.
+    fans[i * 3 + 1] = (7.5 + 22.5 * rand()) / Math.max(20, rm);
+    fans[i * 3 + 2] = (2 + 4.5 * rand() * rand()) * k;
+  }
+  s.fans = fans;
+  return fans;
+}
+
+/**
+ * Height of the talus apron relief at (phi, t): v2-props M1 6.3, separate debris fans (cones
+ * from the wall, widening to the toe) with gullies between them, over a little noise.
+ */
 function apronBump(shape, phi, t) {
   const n = N2.simplex(Math.cos(phi) * 5 + shape.spec.x * 0.01, Math.sin(phi) * 5 + t * 2.5);
-  return (1 - t) * t * 4 * (0.3 + 0.6 * n) * Math.min(1.5, shape.height / 150);
+  const k = Math.min(1.5, shape.height / 150);
+  const fans = apronFans(shape);
+  const prof = (1 - t) * t * 4;
+  let fan = 0;
+  let cover = 0;
+  // Fan k's apex lies in slot k of n equal slots and no fan reaches past its neighbours'
+  // slots, so only the five slots around phi can touch it.
+  const nF = fans.length / 3;
+  let ph = phi % TAU;
+  if (ph < 0) ph += TAU;
+  const k0 = Math.floor((ph / TAU) * nF);
+  for (let q = -2; q <= 2; q++) {
+    if (nF < 5 && q !== 0 && Math.abs(q) > (nF - 1) / 2) continue;
+    const i = (((k0 + q) % nF) + nF) % nF * 3;
+    let d = phi - fans[i];
+    d -= TAU * Math.round(d / TAU);
+    const hw = fans[i + 1] * (0.25 + 0.75 * t);
+    const a = Math.abs(d);
+    if (a >= hw) continue;
+    const c = 1 - a / hw;
+    // Rounded crest, straight flanks (a cone in section).
+    const sec = c * (2 - c);
+    fan = Math.max(fan, fans[i + 2] * sec * Math.pow(1 - t, 0.6) * smoothstep(0, 0.12, t));
+    cover = Math.max(cover, sec);
+  }
+  // Gullies (0.5 to 2.6 m) where no fan lies, cut along the fall line.
+  const gully = (0.5 + (APRON_GULLY_MAX - 0.5) * (0.5 + 0.5 * n)) * k * prof * (1 - smoothstep(0, 0.35, cover));
+  return prof * (0.15 + 0.25 * n) * k + fan - gully;
 }
 
 /**
@@ -1320,12 +1513,13 @@ function apronBump(shape, phi, t) {
  * @param {number} r
  * @returns {number}
  */
-export function skirtSurfaceY(world, shape, phi, r) {
+export function skirtSurfaceY(world, shape, phi, r, g0) {
   const { spec } = shape;
   const ri = angLerp(shape.rIn, phi);
   const ro = angLerp(shape.rOut, phi);
   const t = clamp01((r - ri) / Math.max(1, ro - ri));
-  const g = world.heightAt(spec.x + Math.cos(phi) * r, spec.z + Math.sin(phi) * r);
+  // (v2-props review 2: g0, the ground height there if the caller has it)
+  const g = g0 ?? world.heightAt(spec.x + Math.cos(phi) * r, spec.z + Math.sin(phi) * r);
   const top = angLerp(shape.gBase, phi) + angLerp(shape.talus, phi);
   if (t >= 1) return g - 1.2;
   return Math.max(skirtY(top, g, t) + apronBump(shape, phi, t), g + 0.15);
@@ -1340,14 +1534,15 @@ export function skirtSurfaceY(world, shape, phi, r) {
  * @param {number} z
  * @returns {number}
  */
-export function walkableGroundAt(world, shapes, x, z) {
-  let g = pavementTopAt(world, x, z);
+export function walkableGroundAt(world, shapes, x, z, mean = false) {
+  let g = mean ? pavementMeanAt(x, z) : pavementTopAt(world, x, z);
   for (const shape of shapes) {
     if (!shape) continue;
     const dx = x - shape.spec.x;
     const dz = z - shape.spec.z;
     const d2 = dx * dx + dz * dz;
-    if (d2 > 1e6) continue;
+    // v2-props: squared reject against the largest apron radius before any sqrt or atan2.
+    if (d2 >= (/** @type {any} */ (shape).rOutMax2 ?? 1e6)) continue;
     const d = Math.sqrt(d2);
     const phi = Math.atan2(dz, dx);
     if (d >= angLerp(shape.rOut, phi)) continue;
@@ -1386,8 +1581,15 @@ function* placeTalus(world, shape, rand) {
   const nb = Math.round(Math.min(340, Math.max(60, perim / 2.2)));
   const big = Math.min(1.4, spec.height / 140);
   const recs = [];
+  // v2-props M1 6.3: three blocks in four lie on a debris fan (graded down the fan).
+  const fans = apronFans(shape);
+  const nF = fans.length / 3;
   for (let b = 0; b < nb; b++) {
-    const ph = rand() * TAU;
+    let ph = rand() * TAU;
+    if (rand() < 0.75) {
+      const f = Math.floor(rand() * nF) * 3;
+      ph = fans[f] + (rand() + rand() - 1) * fans[f + 1] * 0.8;
+    }
     const rw = angLerp(shape.rWall, ph);
     const ro = angLerp(shape.rOut, ph);
     const t = Math.pow(rand(), 0.75);
@@ -1656,8 +1858,8 @@ function jointCarve(shape, J, x, z, hn, rr, R) {
  * detached pillars; ridged 3D relief; crown with pinnacles; wraps never inside their
  * heightfield butte.
  */
-function formationField(shape, noiseBand) {
-  if (FORM_LOD) return formationFieldLook(shape, noiseBand, { angLerp, enclosureR, profileScale, jointCarve, hash32, levels: ENCL_LEVELS }); // look-props P1
+function formationField(shape, noiseBand, world) {
+  if (FORM_LOD) return formationFieldLook(shape, noiseBand, { angLerp, enclosureR, profileScale, jointCarve, hash32, levels: ENCL_LEVELS, apronY: world ? (phi, r, g) => skirtSurfaceY(world, shape, phi, r, g) : null }); // look-props P1
   const { spec } = shape;
   const H = shape.height;
   const nzN = createNoise(spec.seed ^ 0x5151);
@@ -1737,7 +1939,7 @@ export function* buildFormationGeometry(world, shape, lod) {
   const ext = rMax + 6 + 2 * c;
   const grid = { x0: spec.x - ext, y0, z0: spec.z - ext, nx: Math.ceil((2 * ext) / c) + 1, ny: Math.ceil((y1 - y0) / c) + 1, nz: Math.ceil((2 * ext) / c) + 1, c };
   // Per-height radial bounds for the cheap path (margin covers relief, flutes and cells).
-  const fieldFn = formationField(shape, 1.3 + 2 * c);
+  const fieldFn = formationField(shape, 1.3 + 2 * c, world);
   fieldFn.setGrid?.(grid); // look-props: per-column cache
   const band = 2.5 * c + 2.5;
   const bounds = new Float32Array(grid.ny);
@@ -1758,10 +1960,15 @@ export function* buildFormationGeometry(world, shape, lod) {
     const ri = angLerp(shape.rIn, phi);
     const ro = angLerp(shape.rOut, phi);
     const t = clamp01((Math.hypot(dx, dz) - ri) / Math.max(1, ro - ri));
-    // Below the apron (estimated without the terrain) or the ground: hidden.
-    return y > g + angLerp(shape.talus, phi) * Math.pow(1 - t, 1.8) - 2 - c;
+    // Below the apron (estimated without the terrain) or the ground: hidden. (v2-props: less
+    // the deepest gully between the debris fans, so a gully never opens a hole in the wall.)
+    return y > g + angLerp(shape.talus, phi) * Math.pow(1 - t, 1.8) - 2 - c - APRON_GULLY_MAX * Math.min(1.5, H / 150);
   };
-  const net = cleanFormationNet(yield* surfaceNets(grid, field, keep), 40, (x, y, z) => !keep(x, y - 4 - 3 * c, z));
+  // v2-props review 2: crease normals (a face over 35 degrees from its corner, a fold of about 60+).
+  const net0 = cleanFormationNet(yield* surfaceNets(grid, field, keep), 40, (x, y, z) => !keep(x, y - 4 - 3 * c, z));
+  yield;
+  const net = yield* splitCreasesSliced(net0, 35);
+  yield;
   const groundY = (x, z) => angLerp(shape.gBase, Math.atan2(z - spec.z, x - spec.x));
   const aoF = formationVertexLook(shape, net, yield* fieldVertexAO(net, groundY, 1), { world, skirtSurfaceY, angLerp }); // look-props
   yield;
@@ -1785,7 +1992,7 @@ export function* buildFormationGeometry(world, shape, lod) {
       aPos[o * 3 + 2] = z;
       aAO[o * 4] = 0.35 * (1 - t) * (1 - t);
       aAO[o * 4 + 2] = Math.max(0, y - world.heightAt(x, z)) + 1;
-      aAO[o * 4 + 3] = 1.4;
+      aAO[o * 4 + 3] = 0.85; // v2-props review 2: sandiness (1.4 buried the clasts)
     }
     yield;
   }
@@ -2507,8 +2714,14 @@ function buildBrinePools(pools, saltMat) {
 
 /** World building budget behind the title screen and while a debug view is held, ms per frame. */
 const TITLE_SLICE_MS = 6;
-/** One-off slice on the first frame after an arrival (Begin, Continue, teleport). */
+/** Slice of the first frames after an arrival (Begin, Continue, teleport), until the near ring is paved. */
 const ARRIVAL_SLICE_MS = 70;
+/** v2-join: title slice while the First Camp floor is not paved yet (Begin waits for it), ms. */
+const PAVE_SLICE_MS = 24;
+/** v2-join: longest run of arrival slices, ms of wall clock (the arrival fade hides them). */
+const ARRIVAL_MAX_MS = 900;
+/** v2-join: half width of the floor that must be paved on arrival, m (less than one tile). */
+const NEAR_FLOOR = 30;
 
 /** Instance capacity per archetype mesh, by type. */
 const CAPACITY = [3000, 800, 3500, 4500, 600]; // look-props P3: room for the second talus set
@@ -2534,7 +2747,14 @@ export function rockLod(type, scale, d) {
  * @param {import('../main.js').Ctx} ctx
  */
 export function createScatterSystem(ctx) {
-  const { scene, world, events } = ctx;
+  const { scene, events } = ctx;
+  // v2-props G0 3.2: scatter's own generators keep the bare heightfield (pavement, aprons and
+  // chunks are defined relative to it; feeding them the standing height would recurse);
+  // every other reader of ctx.world.heightAt gets the drawn ground (pavement and aprons).
+  // `world` inherits everything else live from ctx.world (wind, farShadow, ...).
+  const terrainHeightAt = ctx.world.heightAt;
+  const world = Object.create(ctx.world);
+  world.heightAt = terrainHeightAt;
   const presetName = () => ctx.quality.preset ?? ctx.quality.level ?? 'medium';
   let B = BUDGET[presetName()] ?? BUDGET.medium;
   setFormationTier(presetName());
@@ -2695,7 +2915,7 @@ export function createScatterSystem(ctx) {
     if (t && t.pending) return;
     if (t && t.lod === lod && !force) return;
     if (!t) {
-      t = { tx, tz, lod, arrays: null, ready: false, pending: false };
+      t = { tx, tz, lod, arrays: null, ready: false, drawn: false, pending: false };
       tiles.set(key, t);
     }
     const entry = t;
@@ -2714,7 +2934,9 @@ export function createScatterSystem(ctx) {
     let nv = 0;
     let ni = 0;
     for (const t of tiles.values()) {
-      if (!t.arrays || (t.lod === 2) !== (ring === 1)) continue;
+      if ((t.lod === 2) !== (ring === 1)) continue;
+      t.drawn = t.ready; // (a tile with no rock on it is done too)
+      if (!t.arrays) continue;
       parts.push(t.arrays);
       nv += t.arrays.position.length / 3;
       ni += t.arrays.index.length;
@@ -2763,6 +2985,20 @@ export function createScatterSystem(ctx) {
     root.add(m);
     ringMesh[ring] = m;
   }
+  /**
+   * v2-join: true once every near tile within NEAR_FLOOR of a spot is built and in the drawn ring.
+   * Begin used to open on a camp paved on one side of a tile line only, its props floating over
+   * the other.
+   */
+  function nearPaved(x, z) {
+    const x1 = Math.floor((x + NEAR_FLOOR) / T0);
+    const z1 = Math.floor((z + NEAR_FLOOR) / T0);
+    for (let tz = Math.floor((z - NEAR_FLOOR) / T0); tz <= z1; tz++) {
+      for (let tx = Math.floor((x - NEAR_FLOOR) / T0); tx <= x1; tx++) if (!tiles.get(`n${tx},${tz}`)?.drawn) return false;
+    }
+    return true;
+  }
+  let paved = false;
   function updateTiles(cx, cz) {
     const ttx = Math.floor(cx / T0);
     const ttz = Math.floor(cz / T0);
@@ -2814,13 +3050,12 @@ export function createScatterSystem(ctx) {
 
   /** True inside a landmark's talus apron (no pavement there; the apron covers the ground). */
   function underLandmark(x, z) {
-    for (const f of forms) {
-      if (!f.shape) continue;
-      const dx = x - f.spec.x;
-      const dz = z - f.spec.z;
+    for (const shape of shapesAt(shapeGrid, x, z)) {
+      const dx = x - shape.spec.x;
+      const dz = z - shape.spec.z;
       const d2 = dx * dx + dz * dz;
-      if (d2 > 1e6) continue;
-      if (Math.sqrt(d2) < angLerp(f.shape.rOut, Math.atan2(dz, dx)) - 2) return true;
+      if (d2 >= /** @type {any} */ (shape).rOutMax2) continue;
+      if (Math.sqrt(d2) < angLerp(shape.rOut, Math.atan2(dz, dx)) - 2) return true;
     }
     return false;
   }
@@ -2833,6 +3068,9 @@ export function createScatterSystem(ctx) {
   /** Shapes of the formations built so far (walkable ground on their aprons). */
   /** @type {FormationShape[]} */
   const formShapes = [];
+  /** v2-props: the same shapes on a 256 m grid (height queries look at one cell). */
+  /** @type {Map<number, FormationShape[]>} */
+  const shapeGrid = new Map();
   const camPos = new THREE.Vector3();
   function formDistance(f) {
     return Math.max(0, Math.hypot(camPos.x - f.spec.x, camPos.z - f.spec.z) - f.spec.r * f.spec.stretch);
@@ -2877,7 +3115,9 @@ export function createScatterSystem(ctx) {
       addJob(formDistance(f) / 500, shapeFormation(world, f.spec), (shape) => {
         f.shape = shape;
         formShapes.push(shape);
-        formContact.add(shape); f.extra = placeTalusExtra(world, shape, { skirtSurfaceY, pavementTopAt, angLerp, archetypeHeight, REC, variants: VARIANTS }); // look-props P3
+        shapeGridAdd(shapeGrid, shape);
+        clearStandCache(); // v2-props G0: the landmark exclusion changed
+        formContact.add(shape); f.extra = placeTalusExtra(world, shape, { skirtSurfaceY, pavementTopAt, angLerp, archetypeHeight, REC, variants: VARIANTS, apronFans }); // look-props P3
         let rMax = 0;
         for (const r of shape.block) rMax = Math.max(rMax, r);
         insertCollider(staticGrid, { x: f.spec.x, z: f.spec.z, r: rMax, polar: shape.block }, rMax);
@@ -3222,12 +3462,30 @@ export function createScatterSystem(ctx) {
   // so the rest of the ring and the near formations follow quickly instead of over ~10 s.
   let burstT = 0;
   let burstFirst = false;
+  let burstAt = 0;
   const arrive = () => {
     burstT = 4;
     burstFirst = true;
+    burstAt = 0;
   };
   const offStart = events.on('game:start', arrive);
   const offTeleport = events.on('player:teleport', arrive);
+  // v2-props G0: install the standing height (the drawn pavement and aprons).
+  // Exact (the LOD 0 mesh) for the player, camera, debug and beacon builds (`groundAt`).
+  const standAt = (x, z) => walkableGroundAt(world, shapesAt(shapeGrid, x, z), x, z);
+  // ctx.world.heightAt: exact within STAND_NEAR of the camera (where the LOD 0 ring is
+  // drawn: player, camera, footprints, rider); beyond it the mean surface the LOD 1 and 2
+  // rings draw, at one terrain sample (the worm and its effects ask ~1,700 times a frame).
+  const STAND_NEAR2 = 40 * 40;
+  const camP = ctx.camera?.position;
+  const heightAtStand = (x, z) => {
+    const dx = camP ? x - camP.x : 0;
+    const dz = camP ? z - camP.z : 0;
+    return walkableGroundAt(world, shapesAt(shapeGrid, x, z), x, z, dx * dx + dz * dz > STAND_NEAR2);
+  };
+  setStandExclude(underLandmark);
+  /** @type {any} */ (ctx.world).terrainHeightAt = terrainHeightAt;
+  ctx.world.heightAt = heightAtStand;
 
 
   return {
@@ -3240,7 +3498,9 @@ export function createScatterSystem(ctx) {
      * talus apron of any formation in range (the apron mesh is not in the heightfield, so
      * without it the Caller would wade through it).
      */
-    groundAt: (x, z) => walkableGroundAt(world, formShapes, x, z),
+    groundAt: standAt,
+    /** v2-join: the rock floor round a spot is fully built and drawn. */
+    nearPaved,
     /** @param {number} dt @param {number} t */
     update(dt, t) {
       clock = t;
@@ -3249,21 +3509,27 @@ export function createScatterSystem(ctx) {
       // of an arrival runs the near ring unsliced (hidden by the arrival fade).
       const title = ctx.state.mode === 'title';
       burstT = Math.max(0, burstT - dt);
-      const slice = title || viewPose || burstT > 0 ? TITLE_SLICE_MS : B.sliceMs;
+      const slice = title && !paved ? PAVE_SLICE_MS : title || viewPose || burstT > 0 ? TITLE_SLICE_MS : B.sliceMs;
       // On the title the vista camera is elsewhere: stream around First Camp, where Begin
       // puts the Caller, so the shelf is paved before the first frame of play.
       const sx = title ? FIRST_CAMP.x : camPos.x;
       const sz = title ? FIRST_CAMP.z : camPos.z;
       updateChunks(sx, sz);
       updateTiles(sx, sz);
+      if (title) paved = nearPaved(FIRST_CAMP.x, FIRST_CAMP.z);
+      else if (burstFirst) paved = nearPaved(ctx.state.player.position.x, ctx.state.player.position.z);
       updateForms();
       formContact.update();
       pools?.update?.(t);
       // (Wait for the camera to reach the arrival spot: the camera system runs after this.)
       const pp = ctx.state.player.position;
       if (burstFirst && !title && Math.hypot(camPos.x - pp.x, camPos.z - pp.z) < 80) {
-        burstFirst = false;
-        runJobs(ARRIVAL_SLICE_MS);
+        // v2-join: until the ring is whole (one slice was enough for two or three tiles of nine).
+        const now = performance.now();
+        if (!burstAt) burstAt = now;
+        if (paved || now - burstAt > ARRIVAL_MAX_MS) burstFirst = false;
+        runJobs(burstFirst ? ARRIVAL_SLICE_MS : slice);
+        ringClock = -1; // (show each finished tile at once, not at the next quarter second)
       } else runJobs(slice);
       if (archReady && (instancesDirty || camPos.distanceToSquared(lastFill) > 900)) refillInstances();
       if (collidersDirty) rebuildColliders();
@@ -3281,6 +3547,8 @@ export function createScatterSystem(ctx) {
       }
     },
     dispose() {
+      if (ctx.world.heightAt === heightAtStand) ctx.world.heightAt = terrainHeightAt;
+      if (standExclude() === underLandmark) setStandExclude(null);
       offQuality();
       offStart();
       offTeleport();

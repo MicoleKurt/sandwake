@@ -24,7 +24,8 @@ with other fiction, but nothing specific.
   horns or crest (the owner rejected the earlier plated design as "a dragon").
 - The rider is a **Caller**. The look is defined in `docs/specs/character-direction.md`
   (replaces the earlier pale-robes description): a lean, realistic desert traveller in
-  dark practical leathers with a long weathered cloak, a sash and a bone horn, head
+  dark practical leathers with a long weathered cloak, a sash, a bone horn slung as costume and
+  two iron anchor hooks at the hips, head
   uncovered by default. The Caller has no moulded tube-and-pad body suit, no nose tube or
   any nose or mouth apparatus, no glowing blue eyes, no curved crystalline dagger and no
   real person's face.
@@ -45,8 +46,8 @@ with other fiction, but nothing specific.
 2. **A desert that looks photographed.** Golden-hour haze, razor dune crests, fine wind
    ripples, layered ridges fading into atmosphere, red strata buttes. Realistic, not
    cartoon.
-3. **A quiet loop with a big payoff.** Walk, sound the horn, wait, watch the sand swell
-   come for you, tether on, ride.
+3. **A quiet loop with a big payoff.** Walk, stomp the sand, wait, watch the swell come for
+   you, hook on, ride.
 4. **Runs from a link.** Static site, loads in seconds, 60 fps on a mid laptop GPU at
    the Medium preset.
 
@@ -55,9 +56,9 @@ with other fiction, but nothing specific.
 ### 3.1 Loop
 
 1. Start on foot at First Camp (a rock shelf) at dawn.
-2. Walk onto deep sand, hold **F** to sound the horn.
+2. Walk onto deep sand, hold **F** to stomp out the call (three stomps).
 3. A Waker arrives (swell, dust plume, rumble), circles you.
-4. Press **E** near its saddle ridge to throw a tether and get pulled aboard.
+4. Press **E** near its saddle ridge to throw two hooks and be hauled aboard.
 5. Ride across the erg to a **Beacon Spire** (compass and map guide you).
 6. Dismount, walk up the spire's rock plinth, hold **E** to wake the beacon.
 7. Call again. Seven beacons. When all seven sing, the finale plays; free roam continues.
@@ -77,7 +78,7 @@ with other fiction, but nothing specific.
   ring grooves, polygonal cracking, pits and scars, sand packed into every groove. The
   desert's own warm grey-brown to ochre tan, no orange or red.
 - Identity mark: a faint teal glow deep inside the ring grooves on the flanks, off in
-  daylight at rest, showing at night, on the horn's call and on surge, following Vigor.
+  daylight at rest, showing at night, on the call and on surge, following Vigor.
   Never a bright stripe, never an eye.
 - Head (front 30 m): a blunt rounded dome, no snout, beak or crest. Four thick muscular lips
   meet in a cross-shaped seam; on roar and breach they peel back to an opening about 46 m
@@ -85,7 +86,8 @@ with other fiction, but nothing specific.
   gullet and four grinding pads deep in the throat. A ring of shallow sense dimples, no eyes.
   Tail: a blunt rounded tip 3.5 m in radius.
 - Saddle: 76 m behind the head, on the trunk. The Caller's rig is a rope-and-strap harness
-  cinched into one ring groove, with a low woven saddle pad, tether lines and cloth strips;
+  cinched into one ring groove, with a low woven saddle pad and cloth strips, and, while
+  ridden, the Caller's two anchor hooks set in the groove ahead of the pad;
   it is tied on and never pries the rings apart.
 - (Until the look track lands, the mesh still carries the old plate, sail and crest
   geometry; its layout parameter names, `PLATE_RINGS`, `SAIL`, `spineHeight`, stay stable
@@ -109,17 +111,18 @@ with other fiction, but nothing specific.
 - WASD relative to camera, mouse look (pointer lock), Shift sprint (stamina 0–100,
   drains 18/s, regen 12/s), Space jump. Walk 5 m/s, sprint 9 m/s.
 - Sinks slightly and slows 15% on deep sand vs rock. Slides on slopes steeper than 38°.
-- Horn: hold F for 1.8 s, must stand on sand at least 40 m from rock. 20 s cooldown.
+- Call: hold F for 1.8 s (three stomps, one every 0.6 s; the third calls), must stand on
+  sand at least 40 m from rock. 20 s cooldown. Feet stay planted while stomping.
 - Footprints on sand (decals/instanced quads, fade over 60 s).
 
 ### 3.4 Summon, mount, dismount
 
-- Horn success → Waker spawns 900–1400 m away, out of view where possible, on a line kept
+- Call success → Waker spawns 900–1400 m away, out of view where possible, on a line kept
   140 m from rock, and approaches at 32 m/s as a moving swell with dust plume. ETA shown
   subtly (rumble grows).
 - About 240 m out it slows to 16 m/s, passes about 45 m beside the player, then circles
   (radius ~150 m, never under 105 m beside rock) at 12 m/s for 90 s before leaving.
-- Within 70 m of the saddle: prompt "E — Throw tether". Mount takes 2.6 s: a 0.4 s cast and
+- Within 70 m of the saddle: prompt "E — Throw the hooks". Mount takes 2.6 s: a 0.4 s cast and
   tug, then a 2.2 s flight on an arc up to ~20 m above the chord, camera eases to the ride
   camera.
 - Dismount: E while speed < 12 m/s. Player slides 1.4 s off the flank and lands at
@@ -180,8 +183,8 @@ rotating, top-right) is on the HUD and can be toggled in settings.
 | Mouse | Look | Orbit camera |
 | Shift | Sprint | Surge |
 | Space | Jump | Breach |
-| F (hold) | Sound horn | Roar (cosmetic, lips open) |
-| E | Tether / wake beacon (hold) | Dismount (when slow) |
+| F (hold) | Stomp to call | Roar (cosmetic, lips open) |
+| E | Throw hooks / wake beacon (hold) | Dismount (when slow) |
 | M | Map | Map |
 | Tab | Toggle minimap | Toggle minimap |
 | H | Photo mode (hide HUD, free orbit) | same |
@@ -208,7 +211,7 @@ All sound is synthesised with WebAudio. No audio files in the repo.
 
 - Wind bed (filtered noise, gust LFO, wind strength), sand hiss scaled by speed,
   Waker rumble (sub oscillators + noise, distance-attenuated, sidechained into music),
-  horn (brassy formant synth, long tail), footsteps per surface, tether whip, breach
+  the stomp (sub thud with a sandy tail), footsteps per surface, hook bite and rope creak, breach
   boom, beacon tones (each beacon a note of one mode; together a chord), UI ticks.
 - **Score**: original generative piece: low drone, slow frame-drum pulse, a modal
   reed-like lead that plays sparse phrases; intensity follows state (foot / riding /
@@ -379,7 +382,9 @@ ctx = {
             // phase: 'none'|'approach'|'circle'|'ridden'|'idle'|'leaving'|'breach'|'stunned'
             // sub: AI sub-step ('far', 'pass', ...); rear 0..1 (roar rearing); forward of a
             // heading h is (sin h, cos h)
-    ride: { phase, lean: { lat, lon }, quat, tether: { active, a, b, slack }, mountT },
+    ride: { phase, t, lean: { lat, lon }, quat, tether: { active, a, b, slack }, mountT,
+            lines: [{ set, a, b, slack, tension } x 2] },
+    call: { active, t, n, x, y, z },
             // written by ride.js; player.js orients the Caller with quat while riding
     objectives: { beacons: [{ id, name, x, z, known, lit }], litCount, complete },
             // complete: the finale has played (objectives.js; save.apply restores it)
@@ -394,7 +399,8 @@ ctx = {
 ### 6.3 Events
 
 `game:start` `game:pause` `game:resume` `game:complete`
-`horn:start` `horn:cancel` `horn:sound {ok, reason}`
+`horn:start` `horn:cancel` `horn:sound {ok, reason}` `call:stomp {n, ok}`
+`ride:hooks:set {side}` `ride:hooks:free`
 `worm:summoned {eta}` `worm:arrive` `worm:leave`
 `worm:surge:start` `worm:surge:end` `worm:breach:start` `worm:breach:land {intensity}`
 `worm:collide {intensity}` `worm:roar`
@@ -485,11 +491,11 @@ Settings keys (`core/settings.js`): `quality`, `renderScale`, `masterVolume`, `m
   `LENGTH + 30` m on the head; summons spawn `AI.SPAWN_MIN`–`SPAWN_MAX` (900–1400 m) out.
   Map and minimap draw the body at true length from `spine` (`glyphs.wakerBody`).
 - **ride** (`ctx.systems.ride`): `machine` (with `summonFailed()`), `summonNow({distance})`
-  (default 230 m), `mountNow()` (spawns a Waker circling at `AI.ORBIT_R` if none). Tether
-  range `MOUNT_RANGE` (70 m), `MOUNT_TIME` 2.6 s, `DISMOUNT_TIME` 1.4 s. Prompts `ui:prompt` ids `tether` and `dismount` (key E); horn hold emits `horn:start` / `horn:cancel` / `horn:sound`.
-  Every failed horn toasts its reason (tutorial or not); the HUD shows a `horn` prompt with the
+  (default 230 m), `mountNow()` (spawns a Waker circling at `AI.ORBIT_R` if none). Hook
+  range `MOUNT_RANGE` (70 m), `MOUNT_TIME` 2.6 s, `DISMOUNT_TIME` 1.4 s. Prompts `ui:prompt` ids `tether` and `dismount` (key E); the call (F held, three stomps) emits `horn:start` / `call:stomp` / `horn:cancel` / `horn:sound`.
+  Every failed call toasts its reason (tutorial or not); the HUD shows a `horn` prompt with the
   hold ring while F is held. E does not dismount for the first 2 s of a ride (or until the
-  Waker has passed 12 m/s). A horn while the Waker is idle, circling or leaving-but-up turns it
+  Waker has passed 12 m/s). A call while the Waker is idle, circling or leaving-but-up turns it
   back for a pass beside the Caller (`worm.setPhase('approach', {recall: true})`); one that is
   already diving is replaced once it has gone. A circling or idle Waker slows to 1 m/s and
   holds its visit clock while the Caller, off the middle of the ring, is within 140 m of the saddle (after the first 10 s
@@ -579,7 +585,7 @@ the debug API, screenshot each state, list defects, send fixes back to Opus code
 ## 8. Definition of done
 
 - Live on GitHub Pages; loads and plays from the link.
-- Full loop works: horn → arrive → tether → ride → dismount → wake beacon → finale.
+- Full loop works: call → arrive → hooks → ride → dismount → wake beacon → finale.
 - Map and minimap work with fog of war.
 - 60 fps at Medium on a mid laptop GPU; no hitching when chunks stream.
 - No console errors. Tests and build green in CI.

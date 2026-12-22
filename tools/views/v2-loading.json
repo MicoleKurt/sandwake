@@ -1,0 +1,4 @@
+[
+  { "name": "v2l-camp-first-frame", "x": 0, "z": 0, "time": 0.27, "yaw": 0, "pitch": 0.12, "settle": 0 },
+  { "name": "v2l-title-after-load", "x": 0, "z": 0, "time": 0.27, "yaw": 0, "pitch": 0.1, "js": "ctx.state.mode = 'title'", "settle": 2 }
+]

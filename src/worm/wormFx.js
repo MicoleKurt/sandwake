@@ -4,7 +4,7 @@
  * neck, berms along the flanks), bow wave, flank spray, sand pouring off the back as it
  * surfaces, a dust plume rising to about 60 m at cruise and far higher at surge, breach and
  * rear, a travelling dust front on approach, breach and landing bursts, collision dust, the
- * churned 40 m furrow, the sand-line skirt, and the far shadow ribbon that carries the body's
+ * ploughed furrow (`wormFurrow.js`), and the far shadow ribbon that carries the body's
  * shadow beyond the sun's cascades. Dust spawned in a dune's shadow is dark
  * (`farShadow.sampleAt`).
  *
@@ -22,6 +22,11 @@ import * as THREE from 'three';
 import { fogUniforms } from '../world/sky.js';
 import { SPINE_NODES, SPINE_DS, presetOf } from './wormMaterial.js';
 import { WORM, SCALE, speed01 as simSpeed01 } from './wormSim.js';
+import { createFurrow } from './wormFurrow.js';
+import { DEFAULT_RINGS } from './wormMesh.js';
+import { groundSandAt } from '../world/terrainLook/propLook.js';
+
+export { groundSandAt };
 
 const HK = SCALE.HEAD_K;
 const LK = SCALE.LEN_K;
@@ -30,6 +35,11 @@ const RK = SCALE.RAD_K;
 const VK = WORM.V_CRUISE / 28;
 
 const ROW = SPINE_NODES * 4;
+/** Lip spill: grains per second at High for all four lobes (k = 1), rim points per lobe. */
+export const LIP_SPILL = 380;
+/** Lip spill dust: curtains per second for all four lobes at k = 1, trailing below the rims. */
+export const LIP_DUST = 7;
+const RIM_POINTS = 5;
 
 /**
  * Own-layer capacities per preset (Waker share of the particle budget). Steady emitters may
@@ -53,9 +63,6 @@ export const WAKE_S = Array.from({ length: 13 }, (_, k) => 15 + 28 * k);
 export const BOW = Object.freeze({ RADIUS: 30, HEIGHT: 4, AHEAD: 16 });
 /** Troughs beside the neck: arc position, clearance outside the flank, depth, radius. */
 export const TROUGH = Object.freeze({ S: 46, OUT: 15, DEPTH: 1.4, RADIUS: 16 });
-
-/** Trail cross-section samples (odd, so one sits on the centreline). */
-export const TRAIL_ACROSS = 9;
 
 /** smoothstep */
 export function sstep(a, b, x) {
@@ -119,30 +126,6 @@ export function bowSwell(v, e) {
   };
 }
 
-/**
- * World positions of one trail cross-section, every vertex on the terrain under it.
- * Vertex `i` sits at lateral offset `lat = (2 i / (n - 1) - 1) * hw` along the left normal
- * (-dz, dx) of the unit travel direction (dx, dz).
- * @param {(x: number, z: number) => number} heightAt
- * @param {number} x @param {number} z  centre
- * @param {number} dx @param {number} dz  unit travel direction
- * @param {number} hw  half width, metres
- * @param {Float32Array} out  receives n * 3 floats (x, y, z) at offset o
- * @param {number} [o]
- * @param {number} [n]
- */
-export function trailSection(heightAt, x, z, dx, dz, hw, out, o = 0, n = TRAIL_ACROSS) {
-  for (let i = 0; i < n; i++) {
-    const lat = ((2 * i) / (n - 1) - 1) * hw;
-    const px = x - dz * lat;
-    const pz = z + dx * lat;
-    out[o + i * 3] = px;
-    out[o + i * 3 + 1] = heightAt(px, pz);
-    out[o + i * 3 + 2] = pz;
-  }
-  return out;
-}
-
 // Module-level copy of the last wake points (x, z, radius, strength) for wakeHeightAt.
 const wakeState = new Float32Array(16 * 4);
 
@@ -188,16 +171,20 @@ varying vec4 vCol;
 varying vec4 vMisc;
 varying vec3 vWorld;
 varying float vSize;
+varying float vAsp;
 #include <fog_pars_vertex>
 void main() {
-	float c = cos( iMisc.x ), s = sin( iMisc.x );
-	vec2 q = mat2( c, s, - s, c ) * position.xy;
-	vec3 world = iPos.xyz + ( uCamRight * q.x + uCamUp * q.y ) * iPos.w;
+	// iMisc.y packs the age (fraction) and the height ratio (whole part / 16). A flat puff lies
+	// along the ground and stays level; the noise inside it turns, not the quad.
+	float asp = floor( iMisc.y ) / 16.0;
+	vec3 up = normalize( mix( vec3( 0.0, 1.0, 0.0 ), uCamUp, max( asp, uCamUp.y < 0.4 ? 1.0 : 0.3 ) ) );
+	vec3 world = iPos.xyz + ( uCamRight * position.x + up * position.y * asp ) * iPos.w;
 	vec4 mvPosition = viewMatrix * vec4( world, 1.0 );
 	gl_Position = projectionMatrix * mvPosition;
 	vUv = position.xy + 0.5;
 	vCol = iCol;
-	vMisc = iMisc;
+	vMisc = vec4( iMisc.x, fract( iMisc.y ), iMisc.zw );
+	vAsp = asp;
 	vWorld = world;
 	vSize = iPos.w;
 	#include <fog_vertex>
@@ -221,6 +208,7 @@ varying vec4 vCol;
 varying vec4 vMisc;
 varying vec3 vWorld;
 varying float vSize;
+varying float vAsp;
 #include <fog_pars_fragment>
 void main() {
 	vec2 p = vUv * 2.0 - 1.0;
@@ -229,12 +217,15 @@ void main() {
 	float seed = fract( vMisc.x * 7.31 );
 	float age = vMisc.y;
 	// Two octaves drifting against each other so the lobes roll as the puff ages.
-	vec4 n1 = texture( tNoise, p * 0.36 + vec2( seed, seed * 1.7 ) + vec2( 0.0, age * 0.12 ) );
-	vec4 n2 = texture( tNoise, p * 0.95 + vec2( seed * 2.3, 0.37 ) - vec2( age * 0.2, 0.0 ) );
+	float cr = cos( vMisc.x ), sr = sin( vMisc.x );
+	vec2 q = mat2( cr, sr, - sr, cr ) * vec2( p.x, p.y * vAsp );
+	vec4 n1 = texture( tNoise, q * 0.36 + vec2( seed, seed * 1.7 ) + vec2( 0.0, age * 0.12 ) );
+	vec4 n2 = texture( tNoise, q * 0.95 + vec2( seed * 2.3, 0.37 ) - vec2( age * 0.2, 0.0 ) );
 	float n = n1.r * 0.6 + n2.g * 0.4;
-	float shape = 1.0 - smoothstep( 0.05, 0.95, r + ( n - 0.5 ) * 1.3 );
+	float shape = 1.0 - smoothstep( 0.0, 1.0, r + ( n - 0.5 ) * 1.25 );
+	shape *= 1.0 - smoothstep( 0.8, 1.0, r );
 	float erode = pow( age, 1.4 ) * 0.6;
-	float dens = smoothstep( erode, erode + 0.4, shape * ( 0.4 + 0.85 * n ) );
+	float dens = smoothstep( erode, erode + 0.7, shape * ( 0.4 + 0.85 * n ) );
 	// Volume normal: sphere bumped by the noise gradient so the lobes catch the sun.
 	vec2 g = vec2( n2.g - n1.r, n1.g - n2.r ) * 1.1;
 	vec3 nv = normalize( vec3( p * 0.9 + g, sqrt( max( 0.05, 1.0 - r * r ) ) ) );
@@ -246,10 +237,11 @@ void main() {
 	float hg = ( 1.0 - 0.36 ) / ( 12.566 * pow( 1.36 - 1.2 * mu, 1.5 ) );
 	float self = vMisc.z;
 	float sunTerm = mix( 0.75, 1.0, wrapL * wrapL ) * self + 3.0 * hg * ( 1.0 - 0.5 * dens ) * self;
-	vec3 amb = uSky * mix( 0.3, 0.5, nw.y * 0.5 + 0.5 ) + uSunCol * uGround * 0.35 * ( 0.6 + 0.4 * ( 0.5 - 0.5 * nw.y ) );
+	vec3 amb = uSky * mix( 0.3, 0.5, nw.y * 0.5 + 0.5 ) + uSunCol * uGround * 0.35 * ( 0.6 + 0.4 * ( 0.5 - 0.5 * nw.y ) ) * smoothstep( -0.15, 0.6, self );
 	vec3 col = vCol.rgb / 3.14159 * ( uSunCol * sunTerm + amb );
 	dens *= vCol.a;
-	dens *= smoothstep( 0.0, 0.3 * vSize, vWorld.y - vMisc.w + 0.3 * vSize );
+	// Soft where it meets the ground, by the length of the ray left before it hits the sand.
+	dens *= smoothstep( 0.0, 0.3 * vSize * vAsp, ( vWorld.y - vMisc.w + 0.05 * vSize * n ) / max( abs( view.y ), 0.12 ) );
 	dens *= smoothstep( 1.0, 4.0, length( vWorld - cameraPosition ) );
 	gl_FragColor = vec4( col, 1.0 );
 	#include <tonemapping_fragment>
@@ -366,50 +358,6 @@ function makeNoiseTexture(size = 128) {
   return tex;
 }
 
-/**
- * Procedural normal map for the trail furrow: V-shaped churned trough with a ripple-free,
- * lumpy floor and two slumped berms, tileable along v.
- */
-function makeTrailNormal(w = 128, h = 256) {
-  const data = new Uint8Array(w * h * 4);
-  const TAU = Math.PI * 2;
-  const height = (u, v) => {
-    const a = (u - 0.5) * 2;
-    const aa = Math.abs(a);
-    const furrow = -0.9 * Math.max(0, 1 - aa / 0.7) ** 1.4;
-    const berm = 0.75 * Math.exp(-(((aa - 0.8) / 0.11) ** 2));
-    // Churn: overlapping clods and scoops, strongest on the floor.
-    const churn = (0.14 * Math.sin(v * TAU * 7 + Math.sin(u * 23) * 2.5 + Math.sin(v * TAU * 3) * 1.5) * Math.sin(u * 29 + Math.sin(v * TAU * 4) * 2)
-      + 0.06 * Math.sin(v * TAU * 17 + u * 11) * Math.cos(u * 47 + Math.sin(v * TAU * 5) * 3)) * (1 - 0.6 * aa);
-    // Slump lobes on the berm crests.
-    const slump = 0.18 * Math.sin(v * TAU * 6 + (a > 0 ? 1.3 : 0)) * Math.exp(-(((aa - 0.84) / 0.12) ** 2));
-    return furrow + berm + churn + slump;
-  };
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const u = x / w;
-      const v = y / h;
-      const dx = (height(u + 1 / w, v) - height(u - 1 / w, v)) * w * 0.045;
-      const dy = (height(u, v + 1 / h) - height(u, v - 1 / h)) * h * 0.012;
-      const l = Math.hypot(dx, dy, 1);
-      const o = (y * w + x) * 4;
-      data[o] = Math.round((-dx / l) * 127.5 + 127.5);
-      data[o + 1] = Math.round((-dy / l) * 127.5 + 127.5);
-      data[o + 2] = Math.round((1 / l) * 127.5 + 127.5);
-      data[o + 3] = 255;
-    }
-  }
-  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
-  tex.wrapS = THREE.ClampToEdgeWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.generateMipmaps = true;
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
-
 // ---------------------------------------------------------------------------------------
 // Effects system
 // ---------------------------------------------------------------------------------------
@@ -423,10 +371,14 @@ function makeTrailNormal(w = 128, h = 256) {
  * @property {string} [phase]       PLAN phase name
  * @property {boolean} [surging]
  * @property {number} [rearing]     0..1, front third raised (surfacing / rearing cloud)
+ * @property {number} [jaw]         mouth-open amount 0..1
+ * @property {number} [jawRate]     its rate, 1/s
+ * @property {number} [lipSand]     sand still on the lips 0..1
+ * @property {Float32Array|null} [lipRim]  lip rim points, spine space (wormMesh.lipRim)
  */
 
-const PUFF_KEYS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'age', 'life', 's0', 's1', 'a', 'drag', 'lift', 'rot', 'spin', 'gy', 'r', 'g', 'b', 'burst', 'thin'];
-const GRAIN_KEYS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'age', 'life', 'w', 'a', 'drag', 'grav', 'floor', 'shade', 'seed', 'sheet'];
+const PUFF_KEYS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'age', 'life', 's0', 's1', 'a', 'drag', 'lift', 'rot', 'spin', 'gy', 'r', 'g', 'b', 'burst', 'thin', 'asp', 'dark'];
+const GRAIN_KEYS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'age', 'life', 'w', 'a', 'drag', 'grav', 'floor', 'shade', 'seed', 'sheet', 'dark'];
 
 /** Struct-of-arrays pool, keeping live entries when resized. */
 function makeSoA(keys, n, old, live) {
@@ -445,9 +397,11 @@ function makeSoA(keys, n, old, live) {
 /**
  * Create the Waker effects.
  * @param {import('../main.js').Ctx} ctx
+ * @param {{ uniforms?: Record<string, {value: any}> }} [opts]  the hide's shared uniforms: the furrow
+ *   reads the spine texture, and the effects set `uBank` and `uShed`
  * @returns {WakerFx}
  */
-export function createWormFx(ctx) {
+export function createWormFx(ctx, opts) {
   const { scene, camera, world, events } = ctx;
   let preset = presetOf(ctx.quality);
 
@@ -557,28 +511,11 @@ export function createWormFx(ctx) {
     allocPools(p);
   });
 
-  // ---- Trail ribbon -----------------------------------------------------------------
-  // Churned furrow behind the body: damp dark centre, bright slumped berm crests. Its leading
-  // section rides under the body (s = TRAIL_LEAD) so it never ends short of the tail.
-  const TRAIL_STEP = 6;
-  const TRAIL_LEAD = Math.round(100 * LK);
-  // Enough sections to reach from under the body to 400 m behind the tail.
-  const TRAIL_SECTIONS = Math.ceil((WORM.LENGTH - TRAIL_LEAD + 400) / TRAIL_STEP);
-  const NA = TRAIL_ACROSS;
-  const crumbs = {
-    p: new Float32Array(TRAIL_SECTIONS * NA * 3),
-    x: new Float32Array(TRAIL_SECTIONS), z: new Float32Array(TRAIL_SECTIONS), t: new Float32Array(TRAIL_SECTIONS),
-    hw: new Float32Array(TRAIL_SECTIONS),
-  };
-  let crumbCount = 0;
-  let crumbHead = 0;
-  const trailGeo = new THREE.BufferGeometry();
-  const trailPos = new Float32Array(TRAIL_SECTIONS * NA * 3);
-  const trailCol = new Float32Array(TRAIL_SECTIONS * NA * 4);
-  const trailUv = new Float32Array(TRAIL_SECTIONS * NA * 2);
-  const trailNor = new Float32Array(TRAIL_SECTIONS * NA * 3);
-  // Sections run backwards along the path and samples run toward the left (or, for the
-  // skirt's first side, toward the animal's right), so this winding faces up.
+  // ---- Ploughed furrow --------------------------------------------------------------
+  // Real relief: bow heap, banked sand on the flanks, berms and the churned floor behind.
+  const furrow = createFurrow(ctx, { uniforms: opts?.uniforms, noise: noiseTex });
+  const hideU = opts?.uniforms ?? null;
+  // Sections run backwards along the path and samples toward the left: this winding faces up.
   const stripIndex = (sections, across) => {
     const idx = [];
     for (let j = 0; j < sections - 1; j++) {
@@ -589,83 +526,6 @@ export function createWormFx(ctx) {
     }
     return idx;
   };
-  trailGeo.setIndex(stripIndex(TRAIL_SECTIONS, NA));
-  trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3).setUsage(THREE.DynamicDrawUsage));
-  trailGeo.setAttribute('color', new THREE.BufferAttribute(trailCol, 4).setUsage(THREE.DynamicDrawUsage));
-  trailGeo.setAttribute('uv', new THREE.BufferAttribute(trailUv, 2).setUsage(THREE.DynamicDrawUsage));
-  trailGeo.setAttribute('normal', new THREE.BufferAttribute(trailNor, 3).setUsage(THREE.DynamicDrawUsage));
-  trailGeo.setDrawRange(0, 0);
-  const trailNormal = makeTrailNormal();
-  const trailMat = new THREE.MeshStandardMaterial({
-    name: 'waker-trail',
-    color: 0xffffff,
-    vertexColors: true,
-    transparent: true,
-    depthWrite: false,
-    roughness: 0.92,
-    metalness: 0,
-    normalMap: trailNormal,
-    normalScale: new THREE.Vector2(1.6, 1.6),
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -4,
-  });
-  ctx.world?.farShadow?.install(trailMat); // integration (wp/sand): far terrain shadow
-  const trailMesh = new THREE.Mesh(trailGeo, trailMat);
-  trailMesh.frustumCulled = false;
-  trailMesh.receiveShadow = true;
-  trailMesh.renderOrder = 2;
-  trailMesh.name = 'waker-trail';
-  scene.add(trailMesh);
-
-  // ---- Sand-line skirt ----------------------------------------------------------------
-  // A strip per flank where the body meets the dune: it sits on the (wake-lifted) sand,
-  // tucks 0.4 m under the body, hides the terrain triangles that cut the hull, and carries
-  // a dark damp contact gradient fading out over ~4 m.
-  const SK_STEP = 2;
-  const SK_N = Math.ceil(SPINE_NODES / SK_STEP);
-  const SK_ACROSS = 4;
-  const SK_OFF = [-0.45, 0.7, 2.0, 4.2].map((o) => o * RK);
-  const SK_DARK = [0.52, 0.68, 0.86, 1.0];
-  const SK_ALPHA = [1.0, 0.95, 0.6, 0.0];
-  const skGeo = new THREE.BufferGeometry();
-  const skPos = new Float32Array(2 * SK_N * SK_ACROSS * 3);
-  const skCol = new Float32Array(2 * SK_N * SK_ACROSS * 4);
-  const skNor = new Float32Array(2 * SK_N * SK_ACROSS * 3);
-  {
-    const a = stripIndex(SK_N, SK_ACROSS);
-    const b = a.map((k) => k + SK_N * SK_ACROSS);
-    // The second side runs toward the animal's left: flip its winding so it faces up too.
-    for (let k = 0; k < b.length; k += 3) {
-      const t = b[k + 1];
-      b[k + 1] = b[k + 2];
-      b[k + 2] = t;
-    }
-    skGeo.setIndex([...a, ...b]);
-  }
-  skGeo.setAttribute('position', new THREE.BufferAttribute(skPos, 3).setUsage(THREE.DynamicDrawUsage));
-  skGeo.setAttribute('color', new THREE.BufferAttribute(skCol, 4).setUsage(THREE.DynamicDrawUsage));
-  skGeo.setAttribute('normal', new THREE.BufferAttribute(skNor, 3).setUsage(THREE.DynamicDrawUsage));
-  const skMat = new THREE.MeshStandardMaterial({
-    name: 'waker-sandline',
-    color: 0xffffff,
-    vertexColors: true,
-    transparent: true,
-    depthWrite: false,
-    roughness: 0.95,
-    metalness: 0,
-    polygonOffset: true,
-    polygonOffsetFactor: -3,
-    polygonOffsetUnits: -6,
-  });
-  ctx.world?.farShadow?.install(skMat);
-  const skMesh = new THREE.Mesh(skGeo, skMat);
-  skMesh.frustumCulled = false;
-  skMesh.receiveShadow = true;
-  skMesh.renderOrder = 3;
-  skMesh.name = 'waker-sandline';
-  skMesh.visible = false;
-  scene.add(skMesh);
 
   // ---- Far shadow ribbon ---------------------------------------------------------------
   // The body's shadow beyond the sun's cascades (the proxy casts inside them): each spine
@@ -710,6 +570,9 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
   fsMesh.name = 'waker-far-shadow';
   fsMesh.visible = false;
   scene.add(fsMesh);
+  /** Frames between far-shadow rebuilds. */
+  const FS_EVERY = { low: 3, medium: 2, high: 1, ultra: 1 };
+  let fsOn = false;
   const fsLight = { right: new THREE.Vector3(), up: new THREE.Vector3(), dir: new THREE.Vector3(), c: new THREE.Vector3() };
   const Y_UP = new THREE.Vector3(0, 1, 0);
 
@@ -726,10 +589,12 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
   };
 
   // ---- Scratch state ------------------------------------------------------------------
-  const sandCol = new THREE.Color('#c8a474');
+  const SAND_BASE = new THREE.Color('#c8a474');
+  const sandCol = SAND_BASE.clone();
+  let sandColAt = -1e9;
   const tmpV = { x: 0, y: 0, z: 0 };
   const tmpP = { x: 0, y: 0, z: 0 };
-  const acc = { bowDust: 0, bowWave: 0, bowGrain: 0, bowSheet: 0, flank: 0, flankGrain: 0, shed: 0, plume: 0, front: 0, crest: 0, rear: 0, rearBig: 0, rearShed: 0 };
+  const acc = { bowDust: 0, bowWave: 0, bowGrain: 0, bowSheet: 0, flank: 0, flankGrain: 0, shed: 0, plume: 0, front: 0, crest: 0, rear: 0, rearBig: 0, rearShed: 0, lip: 0, lipDust: 0 };
   let shed = 0.15;
   let lastE = 0;
   let lastSpine = null;
@@ -808,6 +673,7 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
     pu.gy[i] = groundY;
     pu.burst[i] = steady ? 0 : 1;
     pu.thin[i] = 0;
+    pu.asp[i] = 1;
     // The lit sand's own colour (linear), lightly varied: no fog or grey mixed in. Dust raised
     // in a dune's shadow starts dark (the far terrain shadow at the spawn point).
     const fsh = farShadow();
@@ -838,6 +704,10 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
    * Bow wave: a V-shaped sheet thrown off both sides of the beak, anchored on the sand line
    * of the first stations: wide pouring sheets, dense grain streaks and low dust.
    */
+  const flat = (i, k) => {
+    if (i >= 0) pu.asp[i] = k;
+    return i;
+  };
   function emitBow(dt, v, e, s01, fx, fz) {
     const rs = rateScale();
     const gs = grainScale();
@@ -853,7 +723,7 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
       const lat = (hw > 0 ? hw : nR(i) * 0.8) + 0.3;
       out.x = nx(i) + right.x * lat * side + fx * rnd(-1, 2);
       out.z = nz(i) + right.z * lat * side + fz * rnd(-1, 2);
-      out.y = sandAt(out.x, out.z);
+      out.y = sandAt(out.x, out.z) + 0.8 * furrow.bank;
       return i;
     };
     while (acc.bowSheet >= 1) {
@@ -883,9 +753,9 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
       const side = Math.random() < 0.5 ? -1 : 1;
       spawnPoint(side, tmpP);
       const out = rnd(3, 8) * (1 + big);
-      puff(tmpP.x, tmpP.y + 0.8, tmpP.z,
-        right.x * out * side + fx * 0.4 * v, rnd(3, 7), right.z * out * side + fz * 0.4 * v,
-        rnd(1.2, 1.9) * (1 + 0.8 * big), rnd(2, 3.5) * (1 + big), rnd(6, 10) * (1 + 1.2 * big), 0.6, 1.4, -0.5, tmpP.y);
+      flat(puff(tmpP.x, tmpP.y + 0.8, tmpP.z,
+        right.x * out * side + fx * 0.4 * v, rnd(2.5, 6), right.z * out * side + fz * 0.4 * v,
+        rnd(1.2, 1.9) * (1 + 0.8 * big), rnd(2.5, 4) * (1 + big), rnd(8, 13) * (1 + 1.2 * big), 0.5, 1.4, -0.5, tmpP.y), rnd(0.6, 0.85));
     }
     // Bow wave above 20 m/s: a sheet of large low puffs thrown out to both sides of the
     // head, the dune parting ahead of the animal.
@@ -895,9 +765,9 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
       const side = Math.random() < 0.5 ? -1 : 1;
       spawnPoint(side, tmpP);
       const out = rnd(6, 14);
-      puff(tmpP.x + fx * rnd(2, 8), tmpP.y + 0.6, tmpP.z + fz * rnd(2, 8),
-        right.x * out * side + fx * 0.55 * v, rnd(1.5, 4), right.z * out * side + fz * 0.55 * v,
-        rnd(2.4, 3.6), rnd(4, 6), rnd(15, 24), 0.42, 0.9, -0.2, tmpP.y);
+      flat(puff(tmpP.x + fx * rnd(2, 8), tmpP.y + 0.6, tmpP.z + fz * rnd(2, 8),
+        right.x * out * side + fx * 0.55 * v, rnd(1, 2.6), right.z * out * side + fz * 0.55 * v,
+        rnd(2.8, 4.2), rnd(6, 9), rnd(22, 34), 0.34, 0.9, -0.2, tmpP.y), rnd(0.32, 0.5));
     }
   }
 
@@ -905,7 +775,7 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
   function emitFlank(dt, v, s01, fx, fz) {
     const ps = ctx.systems?.particles;
     // Grows with speed squared: a curl at a crawl, a rolling bank at surge.
-    acc.flank += (90 * s01 + 170 * s01 * s01) * dt * rateScale();
+    acc.flank += (52 * s01 + 60 * s01 * s01) * dt * rateScale();
     acc.flankGrain += 260 * s01 * dt * grainScale();
     const at = (out) => {
       const i = sampleNode(rnd(6 * HK, 110 * LK));
@@ -915,7 +785,7 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
       const side = Math.random() < 0.5 ? -1 : 1;
       out.x = nx(i) + right.x * (hw + 0.3) * side;
       out.z = nz(i) + right.z * (hw + 0.3) * side;
-      out.y = sandAt(out.x, out.z);
+      out.y = sandAt(out.x, out.z) + 0.8 * furrow.bank;
       return side;
     };
     while (acc.flankGrain >= 1) {
@@ -937,16 +807,32 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
       tmpV.y = rnd(1, 2.5);
       tmpV.z = right.z * out * side + fz * 0.2 * v;
       if (ps && registered && Math.random() < 0.3) ps.emit('waker-spray', tmpP, tmpV, SPRAY);
-      puff(tmpP.x, tmpP.y + 0.3, tmpP.z, tmpV.x, tmpV.y * 0.7, tmpV.z, rnd(1.0, 1.6) * (1 + s01), rnd(1.4, 2.2) * (1 + 0.6 * s01), rnd(3.5, 6) * (1 + 1.4 * s01), 0.32 + 0.1 * s01, 1.8, -0.4, tmpP.y);
+      // Low and wide: it rolls along the bank and never stands up as a ball.
+      flat(puff(tmpP.x, tmpP.y + 0.3, tmpP.z, tmpV.x, tmpV.y * 0.45, tmpV.z, rnd(1.8, 3) * (1 + 0.6 * s01), rnd(3, 5) * (1 + 0.5 * s01), rnd(9, 15) * (1 + 0.8 * s01), 0.2 + 0.1 * s01, 1.5, -0.35, tmpP.y), rnd(0.3, 0.48));
     }
   }
 
-  /** Sand pouring off rear plate lips: streaks and short sheets falling from the flanks. */
+  /** Arc position of a ring groove close to s. */
+  const grooveNear = (s) => {
+    const G = DEFAULT_RINGS.grooves;
+    let lo = 0;
+    let hi = G.length - 1;
+    while (lo < hi) {
+      const m = (lo + hi) >> 1;
+      if (G[m].s < s) lo = m + 1;
+      else hi = m;
+    }
+    return G[lo].s;
+  };
+
+  /** Sand running out of the grooves: streaks and short sheets falling down the flanks. */
   function emitShed(dt, rate, sMax, bvx, bvz) {
     acc.shed += rate * dt * grainScale();
     while (acc.shed >= 1) {
       acc.shed -= 1;
-      const s = rnd(2, sMax);
+      // Out of the ring grooves, where the sand lies, more than off the bands between them.
+      let s = rnd(2, sMax);
+      if (Math.random() < 0.75) s = grooveNear(s);
       const i = sampleNode(s);
       const th = rnd(-80, 80) * (Math.PI / 180);
       nodeRight(i, right);
@@ -971,6 +857,65 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
   }
 
   /**
+   * Sand spilling off the four lips as they part (docs/notes/v2-mouth.md section 5): sheets
+   * and streaks from the rims, `LIP_SPILL` grains/s at High for all four lobes at k = 1.
+   * The rim points come in spine space (wormMesh.lipRim: 4 lobes x 5 points) and are placed
+   * with the snout's frame. No new draw call or buffers: the shared grain pool.
+   * @param {number} dt @param {number} k  rate factor (opening rate + lip sand)
+   * @param {Float32Array} rim @param {number} bvx @param {number} bvz
+   */
+  function emitLipSpill(dt, k, rim, bvx, bvz) {
+    acc.lip += LIP_SPILL * k * dt * grainScale();
+    acc.lipDust += LIP_DUST * k * dt * rateScale();
+    if (acc.lip < 1 && acc.lipDust < 1) return;
+    // Snout frame: forward f, right r = f x up, up u = r x f.
+    const fx = S[ROW], fy = S[ROW + 1], fz = S[ROW + 2];
+    const hx0 = S[2 * ROW], hy0 = S[2 * ROW + 1], hz0 = S[2 * ROW + 2];
+    let rx = fy * hz0 - fz * hy0, ry = fz * hx0 - fx * hz0, rz = fx * hy0 - fy * hx0;
+    const rl = Math.hypot(rx, ry, rz) || 1;
+    rx /= rl; ry /= rl; rz /= rl;
+    const ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx;
+    const px0 = S[0], py0 = S[1], pz0 = S[2];
+    const nP = RIM_POINTS;
+    while (acc.lip >= 1 || acc.lipDust >= 1) {
+      const dust = acc.lip < 1;
+      if (dust) acc.lipDust -= 1;
+      else acc.lip -= 1;
+      const lobe = Math.floor(Math.random() * 4);
+      const j = Math.floor(Math.random() * (nP - 1));
+      const w = Math.random();
+      const a = (lobe * nP + j) * 3;
+      const b = a + 3;
+      const qx = rim[a] + (rim[b] - rim[a]) * w;
+      const qy = rim[a + 1] + (rim[b + 1] - rim[a + 1]) * w;
+      const qs = rim[a + 2] + (rim[b + 2] - rim[a + 2]) * w;
+      const x = px0 + rx * qx + ux * qy - fx * qs;
+      const y = py0 + ry * qx + uy * qy - fy * qs;
+      const z = pz0 + rz * qx + uz * qy - fz * qs;
+      const g = sandAt(x, z);
+      if (y < g + 0.5) continue;
+      // Thrown outward off the rim as the lobe swings back, then falling.
+      const ql = Math.hypot(qx, qy) || 1;
+      const ox = (rx * qx + ux * qy) / ql, oy = (ry * qx + uy * qy) / ql, oz = (rz * qx + uz * qy) / ql;
+      const out = rnd(1, 3.5) * (0.6 + 0.4 * Math.min(2, k));
+      // Long enough to fall the whole way from a reared head (about 110 m, 4 s).
+      const fall = Math.sqrt((2 * Math.max(0.5, y - g)) / 14);
+      if (dust) {
+        // A dust curtain trailing below the rim, sinking and spreading as it falls.
+        const j = puff(x + ox * 1.5, y - rnd(1, 4), z + oz * 1.5, 0.5 * bvx + ox * rnd(1, 3), -rnd(3, 7), 0.5 * bvz + oz * rnd(1, 3),
+          Math.min(6, fall + rnd(1, 2)), rnd(2.5, 4.5), rnd(9, 15), 0.34, 0.5, -1.2, g);
+        if (j >= 0) pu.thin[j] = 2;
+        continue;
+      }
+      const sheet = Math.random() < 0.55 ? 1 : 0;
+      const gi = grain(x, y, z, 0.6 * bvx + ox * out, oy * out - rnd(0, 1.5), 0.6 * bvz + oz * out,
+        Math.min(6, fall + 0.6), sheet ? rnd(3, 6) : rnd(0.25, 0.5), sheet ? 0.6 : 0.8, 0.3, -14, g - 0.3, sheet);
+      // Damp sand from inside the lips: darker than the sunlit dunes it falls against.
+      if (gi >= 0) gr.shade[gi] = rnd(0.5, 0.72);
+    }
+  }
+
+  /**
    * Dust plume: columns rising off the flanks along the whole body and drifting downwind,
    * to about 60 m at cruise and far higher at surge. On approach the hanging plume is the
    * tell that something is coming (PLAN 3.4), so it is stronger, not weaker.
@@ -978,7 +923,7 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
   function emitPlume(dt, surge, approach, windX, windZ, v = 10) {
     const s01 = speed01(v);
     acc.plume += (2.2 + 0.16 * v) * (1 + 1.6 * surge) * (approach ? 1.4 : 1) * dt * rateScale();
-    const a = Math.min(0.5, 0.24 + 0.005 * v + (approach ? 0.08 : 0));
+    const a = Math.min(0.5, 0.15 + 0.004 * v + (approach ? 0.17 : 0));
     const tall = 1 + 0.9 * surge + 0.3 * s01 + (approach ? 0.5 : 0);
     while (acc.plume >= 1) {
       acc.plume -= 1;
@@ -991,10 +936,17 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
       const x = nx(i) + right.x * (hw + rnd(0, 8)) * side;
       const z = nz(i) + right.z * (hw + rnd(0, 8)) * side;
       const g = sandAt(x, z);
-      const j = puff(x, g + rnd(2, 8), z,
-        windX * 6 + right.x * side * rnd(1, 4), rnd(3, 6) * tall, windZ * 6 + right.z * side * rnd(1, 4),
-        rnd(9, 14), rnd(8, 12), rnd(26, 38) * tall, a, 0.55, 0.35 * tall, g);
-      if (j >= 0) pu.thin[j] = 2;
+      // Under way it is a long low haze along the flanks: wide, faint and close to the ground, so
+      // single puffs never stand out against the sky as balls.
+      const j = approach
+        ? puff(x, g + rnd(2, 8), z, windX * 6 + right.x * side * rnd(1, 4), rnd(3, 6) * tall, windZ * 6 + right.z * side * rnd(1, 4),
+          rnd(9, 14), rnd(9, 14), rnd(30, 46) * tall, a, 0.55, 0.35 * tall, g)
+        : puff(x, g + rnd(0.5, 3), z, windX * 6 + right.x * side * rnd(1, 4), rnd(0.5, 1.5) * tall, windZ * 6 + right.z * side * rnd(1, 4),
+          rnd(9, 14), rnd(18, 28), rnd(52, 80) * tall, a * 0.5, 0.55, 0.05 * tall, g);
+      if (j >= 0) {
+        pu.thin[j] = 2;
+        pu.asp[j] = approach ? 0.9 : rnd(0.2, 0.32);
+      }
     }
   }
 
@@ -1012,8 +964,11 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
       const z = nz(0) + fz * ahead + fx * lat;
       const g = sandAt(x, z);
       const j = puff(x, g + rnd(1, 6), z, fx * 0.55 * v + -fz * lat * 0.08, rnd(4, 9), fz * 0.55 * v + fx * lat * 0.08,
-        rnd(11, 17), rnd(14, 22), rnd(55, 80), 0.6, 0.6, 0.6, g);
-      if (j >= 0) pu.thin[j] = 2;
+        rnd(11, 17), rnd(14, 22), rnd(60, 90), 0.6, 0.6, 0.6, g);
+      if (j >= 0) {
+        pu.thin[j] = 2;
+        pu.asp[j] = rnd(0.6, 0.85);
+      }
     }
   }
 
@@ -1249,153 +1204,6 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
     wakeState.fill(0);
   }
 
-  // ---- Trail --------------------------------------------------------------------------
-  function pushCrumb(x, z, t, dx, dz, hw) {
-    // A jump (respawn, teleport) never bridges to the old crumbs: start a new strip.
-    if (crumbCount > 0) {
-      const kl = (crumbHead - 1 + TRAIL_SECTIONS) % TRAIL_SECTIONS;
-      if (Math.hypot(x - crumbs.x[kl], z - crumbs.z[kl]) > 3 * TRAIL_STEP) {
-        crumbCount = 0;
-        crumbHead = 0;
-      }
-    }
-    // Low-frequency width wander so the furrow is not a constant-width tyre track.
-    hw *= 0.86 + 0.14 * Math.sin(x * 0.021 + 1.3 * Math.sin(z * 0.017)) + 0.08 * Math.sin(z * 0.047 + x * 0.011);
-    const k = crumbHead;
-    crumbHead = (crumbHead + 1) % TRAIL_SECTIONS;
-    if (crumbCount < TRAIL_SECTIONS) crumbCount++;
-    crumbs.x[k] = x;
-    crumbs.z[k] = z;
-    crumbs.t[k] = t;
-    crumbs.hw[k] = hw;
-    trailSection(world.heightAt, x, z, dx, dz, hw, crumbs.p, k * NA * 3);
-  }
-  // Cross-profile: damp churned centre, bright slumped berm crests, soft outer edge.
-  const PROF_DARK = new Float32Array(NA);
-  const PROF_ALPHA = new Float32Array(NA);
-  for (let i = 0; i < NA; i++) {
-    const c = Math.abs((2 * i) / (NA - 1) - 1);
-    const berm = Math.exp(-(((c - 0.78) / 0.12) ** 2));
-    PROF_DARK[i] = c < 0.55 ? 0.5 + 0.16 * (c / 0.55) ** 2 : 0.66 + 0.36 * berm;
-    // Feathered outer 30 % (no hard parallel edges).
-    PROF_ALPHA[i] = c >= 0.999 ? 0 : 0.95 * (1 - sstep(0.7, 1, c));
-  }
-  let trailBuiltAt = -1e9;
-  function rebuildTrail(t) {
-    trailBuiltAt = t;
-    if (crumbCount < 2) {
-      trailGeo.setDrawRange(0, 0);
-      return;
-    }
-    // Fully faded: drop it.
-    if (t - crumbs.t[(crumbHead - 1 + TRAIL_SECTIONS) % TRAIL_SECTIONS] > 60) {
-      crumbCount = 0;
-      crumbHead = 0;
-      trailGeo.setDrawRange(0, 0);
-      return;
-    }
-    let along = 0;
-    for (let j = 0; j < crumbCount; j++) {
-      const k = (crumbHead - 1 - j + TRAIL_SECTIONS) % TRAIL_SECTIONS;
-      const age = t - crumbs.t[k];
-      const fresh = Math.max(0, 1 - age / 60);
-      const fade = fresh * (1 - sstep(0.85, 1, j / (TRAIL_SECTIONS - 1)));
-      if (j > 0) {
-        const kp = (crumbHead - j + TRAIL_SECTIONS) % TRAIL_SECTIONS;
-        along += Math.hypot(crumbs.x[k] - crumbs.x[kp], crumbs.z[k] - crumbs.z[kp]);
-      }
-      for (let i = 0; i < NA; i++) {
-        const o = j * NA + i;
-        const src = (k * NA + i) * 3;
-        trailPos[o * 3] = crumbs.p[src];
-        trailPos[o * 3 + 1] = crumbs.p[src + 1] + 0.06;
-        trailPos[o * 3 + 2] = crumbs.p[src + 2];
-        trailNor[o * 3] = 0;
-        trailNor[o * 3 + 1] = 1;
-        trailNor[o * 3 + 2] = 0;
-        // Damp darkening dries out with age.
-        const d = 1 - (1 - PROF_DARK[i]) * (0.35 + 0.65 * fresh);
-        // Damp sand is darker and a little more saturated.
-        const damp = Math.max(0, 0.8 - d) * 1.2;
-        trailCol[o * 4] = sandCol.r * d;
-        trailCol[o * 4 + 1] = sandCol.g * d * (0.94 - 0.06 * damp);
-        trailCol[o * 4 + 2] = sandCol.b * d * (0.82 - 0.15 * damp);
-        trailCol[o * 4 + 3] = fade * PROF_ALPHA[i];
-        // Wobbled, non-uniform v rate and a slight u sway: the churn pattern does not
-        // repeat as regular chevrons.
-        trailUv[o * 2] = i / (NA - 1) + 0.05 * Math.sin(along * 0.043 + 0.9);
-        trailUv[o * 2 + 1] = along / 22 + 0.4 * Math.sin(along / 31) + 0.25 * Math.sin(along / 13.7 + 2.1);
-      }
-    }
-    trailGeo.setDrawRange(0, (crumbCount - 1) * (NA - 1) * 6);
-    trailGeo.attributes.position.needsUpdate = true;
-    trailGeo.attributes.color.needsUpdate = true;
-    trailGeo.attributes.uv.needsUpdate = true;
-    trailGeo.attributes.normal.needsUpdate = true;
-  }
-  /** Lead point of the trail: under the body at s = TRAIL_LEAD. */
-  const lead = { x: 0, z: 0, dx: 0, dz: 1 };
-  function leadPoint(s, out) {
-    const i = sampleNode(s);
-    out.x = nx(i);
-    out.z = nz(i);
-    const dx = S[ROW + i * 4];
-    const dz = S[ROW + i * 4 + 2];
-    const l = Math.hypot(dx, dz) || 1;
-    out.dx = dx / l;
-    out.dz = dz / l;
-    return out;
-  }
-  const trailHW = () => 1.25 * nR(sampleNode(TRAIL_LEAD));
-
-  // ---- Sand-line skirt ---------------------------------------------------------------
-  function rebuildSkirt() {
-    let any = false;
-    for (let side = 0; side < 2; side++) {
-      const sg = side ? -1 : 1;
-      for (let n = 0; n < SK_N; n++) {
-        const i = Math.min(SPINE_NODES - 1, n * SK_STEP);
-        nodeRight(i, right);
-        // Horizontal right vector.
-        let rx = right.x;
-        let rz = right.z;
-        const rl = Math.hypot(rx, rz) || 1;
-        rx /= rl;
-        rz /= rl;
-        const R = nR(i);
-        const hw = sandLineHalfWidth(R, nSand(i) - ny(i));
-        const on = hw > 0.4 ? 1 : 0;
-        if (on) any = true;
-        const cx = nx(i) + rx * hw * sg;
-        const cz = nz(i) + rz * hw * sg;
-        const lift = wakeHeightAt(cx, cz);
-        const yLine = nSand(i) + lift;
-        for (let a = 0; a < SK_ACROSS; a++) {
-          const o = (side * SK_N * SK_ACROSS) + n * SK_ACROSS + a;
-          const off = SK_OFF[a];
-          const px = nx(i) + rx * (hw + off) * sg;
-          const pz = nz(i) + rz * (hw + off) * sg;
-          const y = a === 0 ? yLine + 0.12 : Math.max(world.heightAt(px, pz) + wakeHeightAt(px, pz), yLine - 0.6) + 0.07;
-          skPos[o * 3] = px;
-          skPos[o * 3 + 1] = y;
-          skPos[o * 3 + 2] = pz;
-          skNor[o * 3] = 0;
-          skNor[o * 3 + 1] = 1;
-          skNor[o * 3 + 2] = 0;
-          const d = SK_DARK[a];
-          skCol[o * 4] = sandCol.r * d;
-          skCol[o * 4 + 1] = sandCol.g * d * (a === 0 ? 0.95 : 1);
-          skCol[o * 4 + 2] = sandCol.b * d * (a === 0 ? 0.9 : 1);
-          skCol[o * 4 + 3] = SK_ALPHA[a] * on;
-        }
-      }
-    }
-    skGeo.attributes.position.needsUpdate = true;
-    skGeo.attributes.color.needsUpdate = true;
-    skGeo.attributes.normal.needsUpdate = true;
-    return any;
-  }
-
   // ---- Far shadow ------------------------------------------------------------------------
   /**
    * Project each section's silhouette along the sun onto the sand.
@@ -1520,7 +1328,8 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
       pu.x[i] += pu.vx[i] * dt;
       pu.y[i] += pu.vy[i] * dt;
       pu.z[i] += pu.vz[i] * dt;
-      if (pu.y[i] < pu.gy[i] + 0.5) pu.y[i] = pu.gy[i] + 0.5;
+      const low = pu.gy[i] + 0.3 + 0.16 * pu.asp[i] * pu.s0[i];
+      if (pu.y[i] < low) pu.y[i] = low;
       pu.rot[i] += pu.spin[i] * dt;
     }
     const G = gr.list;
@@ -1588,10 +1397,43 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
     return best;
   }
 
+  /** Share of the sun the body itself takes from a point (0 open .. 1 behind the animal). */
+  function hullShade(x, y, z, sun) {
+    if (!lastSpine) return 0;
+    let best = 0;
+    for (let n = 0; n < SPINE_NODES; n += 8) {
+      const dx = S[n * 4] - x, dy = S[n * 4 + 1] - y, dz = S[n * 4 + 2] - z;
+      const t = dx * sun.x + dy * sun.y + dz * sun.z;
+      if (t <= 0) continue;
+      const R = S[n * 4 + 3];
+      const d2 = dx * dx + dy * dy + dz * dz - t * t;
+      if (d2 > 1.7 * R * R) continue;
+      best = Math.max(best, 1 - sstep(0.8 * R, 1.25 * R, Math.sqrt(d2)));
+      if (best > 0.98) break;
+    }
+    return best;
+  }
+
+  /** The body's shadow on the dust, a share of the pool each frame; new dust starts right. */
+  function shadeByHull(sun) {
+    const day = sstep(0, 0.06, sun.y);
+    const step = (pool, alive, every) => {
+      for (let i = 0; i < alive; i++) {
+        const fresh = pool.age[i] < 0.06;
+        if (!fresh && (i + frame) % every) continue;
+        const k = day > 0 ? day * hullShade(pool.x[i], pool.y[i], pool.z[i], sun) : 0;
+        pool.dark[i] = fresh ? k : pool.dark[i] + (k - pool.dark[i]) * 0.6;
+      }
+    };
+    step(pu, puffAlive, 6);
+    step(gr, grainAlive, 12);
+  }
+
   function upload() {
     camera.matrixWorld.extractBasis(camRight, camUp, camFwd);
     const sun = world.sunDir;
     if (frame % 2 === 0) computeShadows(sun);
+    shadeByHull(sun);
     // Sort puffs back to front (insertion sort: order is coherent frame to frame).
     for (let i = 0; i < puffAlive; i++) {
       pu.depth[i] = (pu.x[i] - camera.position.x) * camFwd.x + (pu.y[i] - camera.position.y) * camFwd.y + (pu.z[i] - camera.position.z) * camFwd.z;
@@ -1628,8 +1470,9 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
       let shade = Math.max(0.3, Math.exp(-0.55 * pu.shadow[i]));
       if (pu.shadow[i] < 0.4) shade = Math.max(0.6, shade);
       shade *= 0.85 + 0.15 * sstep(0, 12, hgt);
+      shade *= 1 - 0.86 * pu.dark[i];
       M[n * 4] = pu.rot[i];
-      M[n * 4 + 1] = t;
+      M[n * 4 + 1] = Math.round(pu.asp[i] * 16) + Math.min(0.996, t);
       M[n * 4 + 2] = shade;
       M[n * 4 + 3] = pu.gy[i];
     }
@@ -1655,7 +1498,7 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
       GV[i * 4 + 1] = gr.vy[i];
       GV[i * 4 + 2] = gr.vz[i];
       GV[i * 4 + 3] = gr.sheet[i] ? 0.16 : 0.06;
-      const sh = gr.shade[i];
+      const sh = gr.shade[i] * (1 - 0.7 * gr.dark[i]);
       GC[i * 4] = sandCol.r * sh;
       GC[i * 4 + 1] = sandCol.g * sh;
       GC[i * 4 + 2] = sandCol.b * sh;
@@ -1681,7 +1524,7 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
     shared.uGround.value.copy(sandCol);
     shared.uTime.value = clock;
     const hemi = ctx.systems?.world?.sky?.hemi;
-    if (hemi) shared.uSky.value.copy(hemi.color).multiplyScalar(hemi.intensity);
+    if (hemi) shared.uSky.value.copy(hemi.color).multiplyScalar(hemi.intensity * (1 + 1.4 * (1 - sstep(-0.05, 0.12, sun.y)))); // by night dust is lit by the sky alone, like the sand under it
   }
 
   return {
@@ -1696,7 +1539,6 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
       frame++;
       const t = clock;
       ensureTypes();
-      let skirt = false;
       if (src && src.spine && visible) {
         S = src.spine;
         lastSpine = src.spine;
@@ -1710,8 +1552,11 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
         const hfz = fz / fl;
         headVX = src.velocity ? src.velocity.x : hfx * v;
         headVZ = src.velocity ? src.velocity.z : hfz * v;
-        const sc = ctx.systems?.world?.terrain?.material?.uniforms;
-        if (sc && sc.uSandColor) sandCol.copy(sc.uSandColor.value);
+        // The dust and the grains take the colour of the sand under the head (4 times a second).
+        if (t - sandColAt > 0.25 || t < sandColAt) {
+          sandColAt = t;
+          groundSandAt(S[0], S[2], SAND_BASE, sandCol);
+        }
         // Shedding: high for 6 s after emergence rises through 0.3, and during a breach.
         if (lastE < 0.3 && e >= 0.3) shed = 1;
         shed = Math.max(0.15, shed * Math.exp(-dt / 2.5));
@@ -1729,57 +1574,36 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
         // Sand pours off the back as it surfaces: along most of the body while shedding.
         if (e > 0.25) emitShed(dt, 260 * shed * (0.3 + 0.7 * s01 + (src.rearing ? 1 : 0)), lerpN(60 * LK, 0.75 * WORM.LENGTH, shed), headVX, headVZ);
         if (v > 4) emitPlume(dt, src.surging ? 1 : 0, src.phase === 'approach', windX, windZ, v);
+        // Sand spilling off the lips while they part (and while sand is still on them).
+        if (src.lipRim && (src.jaw ?? 0) > 0.11) emitLipSpill(dt, 1.5 * Math.min(2, Math.max(0, src.jawRate || 0)) + 0.6 * (src.lipSand ?? 0), src.lipRim, headVX, headVZ);
         if (e < 0.35 && v > 6) emitFront(dt, v, hfx, hfz);
         if (e < 0.3 && v > 2) emitCrest(dt, e, v, hfx, hfz);
         if (src.rearing) emitRear(dt, src.rearing, windX, windZ);
-        skirt = e > 0.05 && rebuildSkirt();
-
-        // Trail: one crumb every TRAIL_STEP m of travel of the lead point under the body; on first
-        // use pre-fill along the body back to the tail, then straight behind it.
-        leadPoint(TRAIL_LEAD, lead);
-        const hw = trailHW();
-        if (crumbCount === 0 && v > 1) {
-          const pts = [];
-          for (let s = WORM.LENGTH + TRAIL_STEP * TRAIL_SECTIONS; s >= TRAIL_LEAD; s -= TRAIL_STEP) pts.push(s);
-          const tail = leadPoint(WORM.LENGTH, { x: 0, z: 0, dx: 0, dz: 1 });
-          for (const s of pts) {
-            if (s > WORM.LENGTH) {
-              const d = s - WORM.LENGTH;
-              pushCrumb(tail.x - tail.dx * d, tail.z - tail.dz * d, t - (s - TRAIL_LEAD) / Math.max(v, 4), tail.dx, tail.dz, hw);
-            } else {
-              const p = leadPoint(s, { x: 0, z: 0, dx: 0, dz: 1 });
-              pushCrumb(p.x, p.z, t - (s - TRAIL_LEAD) / Math.max(v, 4), p.dx, p.dz, hw);
-            }
-          }
-          rebuildTrail(t);
-        } else if (crumbCount > 0) {
-          const k = (crumbHead - 1 + TRAIL_SECTIONS) % TRAIL_SECTIONS;
-          if (Math.hypot(lead.x - crumbs.x[k], lead.z - crumbs.z[k]) >= TRAIL_STEP) {
-            pushCrumb(lead.x, lead.z, t, lead.dx, lead.dz, hw);
-            rebuildTrail(t);
-          }
+        furrow.update(dt, src);
+        if (hideU) {
+          if (hideU.uBank) hideU.uBank.value = furrow.bank;
+          if (hideU.uShed) hideU.uShed.value = Math.min(1, 1.25 * (shed - 0.15) + 0.12 * s01);
         }
         lastSpeed = v;
-      } else if (lastSpine) {
-        clearWake();
-        lastSpine = null;
+      } else {
+        furrow.update(dt, null);
+        if (lastSpine) {
+          clearWake();
+          lastSpine = null;
+        }
       }
-      // Keep fading a trail that gets no new crumbs (Waker idle or gone) until it is gone.
-      if (crumbCount > 1 && t - trailBuiltAt > 0.25) rebuildTrail(t);
-      skMesh.visible = skirt && visible;
-      fsMesh.visible = !!(src && src.spine && visible) && rebuildFarShadow();
+      // The far shadow lies beyond the cascades: on Low and Medium it can lag a frame or two.
+      if (!(src && src.spine && visible)) fsOn = false;
+      else if (frame % FS_EVERY[preset] === 0 || !fsOn) fsOn = rebuildFarShadow();
+      fsMesh.visible = fsOn;
       stepParticles(dt);
       upload();
-      trailMesh.visible = crumbCount > 1 && visible;
     },
     /** Kill every live particle and the trail (for example after `remove()` or a respawn). */
     reset() {
       puffAlive = 0;
       grainAlive = 0;
-      crumbCount = 0;
-      crumbHead = 0;
-      trailGeo.setDrawRange(0, 0);
-      skMesh.visible = false;
+      furrow.reset();
       fsMesh.visible = false;
       shed = 0.15;
       clearWake();
@@ -1788,9 +1612,9 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
     /** Show or hide every effect (wake points are cleared while hidden). */
     setVisible(v) {
       visible = v;
+      furrow.setVisible(v);
       if (!v) {
         clearWake();
-        skMesh.visible = false;
         fsMesh.visible = false;
       }
     },
@@ -1806,33 +1630,23 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
     get speed() {
       return lastSpeed;
     },
-    /** Trail vertices currently drawn (x, y, z triples) and their count, for checks. */
-    get trail() {
-      return { positions: trailPos, count: crumbCount * NA, index: trailGeo.getIndex().array, drawCount: trailGeo.drawRange.count };
-    },
-    /** Sand-line skirt geometry, for checks. */
-    get skirt() {
-      return { positions: skPos, index: skGeo.getIndex().array };
-    },
+    /** The ploughed furrow (wormFurrow.js), for checks. */
+    furrow,
     dispose() {
       offBreach();
       offLand();
       offCollide();
       offQuality();
       clearWake();
-      scene.remove(puffMesh, grainMesh, trailMesh, skMesh, fsMesh);
+      scene.remove(puffMesh, grainMesh, fsMesh);
+      furrow.dispose();
       fsGeo.dispose();
       fsMat.dispose();
       puffGeo.dispose();
       grainGeo.dispose();
-      trailGeo.dispose();
-      skGeo.dispose();
       puffMat.dispose();
       grainMat.dispose();
-      trailMat.dispose();
-      skMat.dispose();
       noiseTex.dispose();
-      trailNormal.dispose();
     },
   };
 }
@@ -1846,7 +1660,6 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
  * @property {number} count
  * @property {{alive: number, capacity: number, steadyCap: number}} puffs
  * @property {number} speed
- * @property {{positions: Float32Array, count: number, index: ArrayLike<number>, drawCount: number}} trail
- * @property {{positions: Float32Array, index: ArrayLike<number>}} skirt
+ * @property {ReturnType<typeof createFurrow>} furrow
  * @property {() => void} dispose
  */

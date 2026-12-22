@@ -19,11 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-Scope
-
-This licence covers the Sandwake source code and everything it generates at
-runtime (procedural textures, meshes, sounds and score). The project
-distributes no third-party art or audio. Any audio a player places in
-public/music/ or selects in the game is that player's own material, is not
-part of Sandwake, and is not licensed by this file.

@@ -1,53 +1,53 @@
 [
   {
     "name": "lb-diag-court-top",
-    "x": -2873,
-    "z": 3067,
+    "x": -2669,
+    "z": 2462,
     "time": 0.4,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-2872,34,3065,-2880,9.7,3057,60);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-2668,34,2460,-2676,10.34,2452,60);"
   },
   {
     "name": "lb-foot-noon",
-    "x": -2873,
-    "z": 3067,
+    "x": -2669,
+    "z": 2462,
     "time": 0.5,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-2874.5,1.6,3062.5,-2880,13,3057,60);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-2670.5,1.6,2457.5,-2676,13.64,2452,60);"
   },
   {
     "name": "lb-foot-raking",
-    "x": -2873,
-    "z": 3067,
+    "x": -2669,
+    "z": 2462,
     "time": 0.725,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-2885.5,1.6,3064,-2880,12.5,3057,55);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-2681.5,1.6,2459,-2676,13.14,2452,55);"
   },
   {
     "name": "lb-macro-stone",
-    "x": -2873,
-    "z": 3067,
+    "x": -2669,
+    "z": 2462,
     "time": 0.33,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-2875.6,1.5,3061.4,-2880,11.8,3057,30);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-2671.6,1.5,2456.4,-2676,12.44,2452,30);"
   },
   {
     "name": "lb-hoop-under-day",
-    "x": -2873,
-    "z": 3067,
+    "x": -2669,
+    "z": 2462,
     "time": 0.45,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-2870,2,3068.5,-2880,43,3057,60);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-2666,2,2463.5,-2676,43.64,2452,60);"
   },
   {
     "name": "lb-100m-day",
-    "x": -2880,
-    "z": 3150,
+    "x": -2676,
+    "z": 2545,
     "time": 0.36,
     "yaw": 0,
     "pitch": 0.16,
@@ -55,132 +55,132 @@
   },
   {
     "name": "lb-mound-side-golden",
-    "x": -2880,
-    "z": 3197,
+    "x": -2676,
+    "z": 2592,
     "time": 0.725,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-2880,4,3197,-2880,32,3057,50);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-2676,4,2592,-2676,32.64,2452,50);"
   },
   {
     "name": "lb-300m-day",
-    "x": -2880,
-    "z": 3357,
+    "x": -2676,
+    "z": 2752,
     "time": 0.36,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-2880,2.5,3357,-2880,36,3057,50);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-2676,2.5,2752,-2676,36.64,2452,50);"
   },
   {
     "name": "lb-300m-dusk-unlit",
-    "x": -2880,
-    "z": 3357,
+    "x": -2676,
+    "z": 2752,
     "time": 0.765,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-2880,2.5,3357,-2880,36,3057,50);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-2676,2.5,2752,-2676,36.64,2452,50);"
   },
   {
     "name": "lb-300m-dusk-lit",
-    "x": -2880,
-    "z": 3357,
+    "x": -2676,
+    "z": 2752,
     "time": 0.765,
     "yaw": 0,
     "pitch": 0,
     "settle": 6,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightBeacon('rib-lantern');window.__swCam(ctx,-2880,2.5,3357,-2880,36,3057,50);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightBeacon('rib-lantern');window.__swCam(ctx,-2676,2.5,2752,-2676,36.64,2452,50);"
   },
   {
     "name": "lb-sil-1km-golden",
-    "x": -3580,
-    "z": 3757,
+    "x": -3376,
+    "z": 3152,
     "time": 0.725,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-3580,3,3757,-2880,36,3057,62);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-3376,3,3152,-2676,36.64,2452,62);"
   },
   {
     "name": "lb-sil-3km-day",
-    "x": -4980,
-    "z": 5157,
+    "x": -4776,
+    "z": 4552,
     "time": 0.4,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-4980,6,5157,-2880,40,3057,62);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-4776,6,4552,-2676,40.64,2452,62);"
   },
   {
     "name": "lb-sil-3km-dusk",
-    "x": -4980,
-    "z": 5157,
+    "x": -4776,
+    "z": 4552,
     "time": 0.765,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-4980,6,5157,-2880,40,3057,62);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-4776,6,4552,-2676,40.64,2452,62);"
   },
   {
     "name": "lb-beam-3km-day",
-    "x": -4980,
-    "z": 5157,
+    "x": -4776,
+    "z": 4552,
     "time": 0.4,
     "yaw": 0,
     "pitch": 0,
     "settle": 6,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightBeacon('rib-lantern');window.__swCam(ctx,-4980,6,5157,-2880,200,3057,62);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightBeacon('rib-lantern');window.__swCam(ctx,-4776,6,4552,-2676,200.64,2452,62);"
   },
   {
     "name": "lb-beam-3km-dusk",
-    "x": -4980,
-    "z": 5157,
+    "x": -4776,
+    "z": 4552,
     "time": 0.765,
     "yaw": 0,
     "pitch": 0,
     "settle": 6,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightBeacon('rib-lantern');window.__swCam(ctx,-4980,6,5157,-2880,200,3057,62);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightBeacon('rib-lantern');window.__swCam(ctx,-4776,6,4552,-2676,200.64,2452,62);"
   },
   {
     "name": "lb-beam-3km-night",
-    "x": -4980,
-    "z": 5157,
+    "x": -4776,
+    "z": 4552,
     "time": 0,
     "yaw": 0,
     "pitch": 0,
     "settle": 6,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightBeacon('rib-lantern');window.__swCam(ctx,-4980,6,5157,-2880,200,3057,62);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightBeacon('rib-lantern');window.__swCam(ctx,-4776,6,4552,-2676,200.64,2452,62);"
   },
   {
     "name": "lb-beam-6km-day",
-    "x": 2000,
-    "z": -1000,
+    "x": 2204,
+    "z": -1605,
     "time": 0.5,
     "yaw": 0,
     "pitch": 0,
     "settle": 6,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightBeacon('rib-lantern');window.__swCam(ctx,2000,8,-1000,-2880,300,3057,62);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightBeacon('rib-lantern');window.__swCam(ctx,2204,8,-1605,-2676,300.64,2452,62);"
   },
   {
     "name": "lb-beam-6km-night",
-    "x": 2000,
-    "z": -1000,
+    "x": 2204,
+    "z": -1605,
     "time": 0.02,
     "yaw": 0,
     "pitch": 0,
     "settle": 6,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightBeacon('rib-lantern');window.__swCam(ctx,2000,8,-1000,-2880,300,3057,62);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightBeacon('rib-lantern');window.__swCam(ctx,2204,8,-1605,-2676,300.64,2452,62);"
   },
   {
     "name": "lb-beam-under-night",
-    "x": -2873,
-    "z": 3067,
+    "x": -2669,
+    "z": 2462,
     "time": 0.02,
     "yaw": 0,
     "pitch": 0,
     "settle": 6,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightBeacon('rib-lantern');window.__swCam(ctx,-2873,1.7,3064,-2880,120,3057,62);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightBeacon('rib-lantern');window.__swCam(ctx,-2669,1.7,2459,-2676,120.64,2452,62);"
   },
   {
     "name": "lb-lit-day-gamecam",
-    "x": -2880,
-    "z": 3150,
+    "x": -2676,
+    "z": 2545,
     "time": 0.5,
     "yaw": 0,
     "pitch": 0.16,
@@ -189,8 +189,8 @@
   },
   {
     "name": "lb-lit-night-gamecam",
-    "x": -2880,
-    "z": 3150,
+    "x": -2676,
+    "z": 2545,
     "time": 0.02,
     "yaw": 0,
     "pitch": 0.16,
@@ -199,8 +199,8 @@
   },
   {
     "name": "lb-lit-night-caller",
-    "x": -2880,
-    "z": 3069,
+    "x": -2676,
+    "z": 2464,
     "time": 0.02,
     "yaw": 0,
     "pitch": 0.3,
@@ -209,8 +209,8 @@
   },
   {
     "name": "lb-gamecam-unlit-dusk",
-    "x": -2880,
-    "z": 3150,
+    "x": -2676,
+    "z": 2545,
     "time": 0.758,
     "yaw": 0,
     "pitch": 0.1,
@@ -218,26 +218,26 @@
   },
   {
     "name": "lb-wake-015-dusk",
-    "x": -2873,
-    "z": 3067,
+    "x": -2669,
+    "z": 2462,
     "time": 0.766,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.wakeProgress('rib-lantern',0.15);window.__swCam(ctx,-2870,2,3068.5,-2880,21,3057,74);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.wakeProgress('rib-lantern',0.15);window.__swCam(ctx,-2666,2,2463.5,-2676,21.64,2452,74);"
   },
   {
     "name": "lb-wake-095-night",
-    "x": -2873,
-    "z": 3067,
+    "x": -2669,
+    "z": 2462,
     "time": 0.02,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.wakeProgress('rib-lantern',0.95);window.__swCam(ctx,-2870,2,3068.5,-2880,21,3057,74);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.wakeProgress('rib-lantern',0.95);window.__swCam(ctx,-2666,2,2463.5,-2676,21.64,2452,74);"
   },
   {
     "name": "lb-wake-caller-night",
-    "x": -2875,
-    "z": 3063.5,
+    "x": -2671,
+    "z": 2458.5,
     "time": 0.02,
     "yaw": 0,
     "pitch": 0.35,
@@ -245,102 +245,102 @@
   },
   {
     "name": "lb-ignite-t05",
-    "x": -2880,
-    "z": 3117,
+    "x": -2676,
+    "z": 2512,
     "time": 0.02,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.igniteAt('rib-lantern',0.5);window.__swCam(ctx,-2880,2.5,3117,-2880,40,3057,62);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.igniteAt('rib-lantern',0.5);window.__swCam(ctx,-2676,2.5,2512,-2676,40.64,2452,62);"
   },
   {
     "name": "lb-ignite-t13",
-    "x": -2880,
-    "z": 3117,
+    "x": -2676,
+    "z": 2512,
     "time": 0.02,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.igniteAt('rib-lantern',1.3);window.__swCam(ctx,-2880,2.5,3117,-2880,40,3057,62);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.igniteAt('rib-lantern',1.3);window.__swCam(ctx,-2676,2.5,2512,-2676,40.64,2452,62);"
   },
   {
     "name": "lb-ignite-t20",
-    "x": -2880,
-    "z": 3117,
+    "x": -2676,
+    "z": 2512,
     "time": 0.02,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.igniteAt('rib-lantern',2);window.__swCam(ctx,-2880,2.5,3117,-2880,40,3057,62);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.igniteAt('rib-lantern',2);window.__swCam(ctx,-2676,2.5,2512,-2676,40.64,2452,62);"
   },
   {
     "name": "lb-ignite-t35",
-    "x": -2880,
-    "z": 3117,
+    "x": -2676,
+    "z": 2512,
     "time": 0.02,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.igniteAt('rib-lantern',3.5);window.__swCam(ctx,-2880,2.5,3117,-2880,40,3057,62);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.igniteAt('rib-lantern',3.5);window.__swCam(ctx,-2676,2.5,2512,-2676,40.64,2452,62);"
   },
   {
     "name": "lb-storm-lit-300m",
-    "x": -2880,
-    "z": 3357,
+    "x": -2676,
+    "z": 2752,
     "time": 0.5,
     "yaw": 0,
     "pitch": 0,
     "settle": 12,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightBeacon('rib-lantern');ctx.events.emit('debug:storm');window.__swCam(ctx,-2880,2.5,3357,-2880,36,3057,50);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightBeacon('rib-lantern');ctx.events.emit('debug:storm');window.__swCam(ctx,-2676,2.5,2752,-2676,36.64,2452,50);"
   },
   {
     "name": "lb-finale-300m",
-    "x": -2880,
-    "z": 3357,
+    "x": -2676,
+    "z": 2752,
     "time": 0.97,
     "yaw": 0,
     "pitch": 0,
     "settle": 8,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightAll();window.__swCam(ctx,-2880,2.5,3357,-2880,36,3057,50);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightAll();window.__swCam(ctx,-2676,2.5,2752,-2676,36.64,2452,50);"
   },
   {
     "name": "lb-low-foot-noon",
-    "x": -2873,
-    "z": 3067,
+    "x": -2669,
+    "z": 2462,
     "time": 0.5,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.settings.set('quality','low');window.__swCam(ctx,-2874.5,1.6,3062.5,-2880,13,3057,60);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.settings.set('quality','low');window.__swCam(ctx,-2670.5,1.6,2457.5,-2676,13.64,2452,60);"
   },
   {
     "name": "lb-medium-foot-noon",
-    "x": -2873,
-    "z": 3067,
+    "x": -2669,
+    "z": 2462,
     "time": 0.5,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.settings.set('quality','medium');window.__swCam(ctx,-2874.5,1.6,3062.5,-2880,13,3057,60);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.settings.set('quality','medium');window.__swCam(ctx,-2670.5,1.6,2457.5,-2676,13.64,2452,60);"
   },
   {
     "name": "lb-low-lit-night-300m",
-    "x": -2880,
-    "z": 3357,
+    "x": -2676,
+    "z": 2752,
     "time": 0.02,
     "yaw": 0,
     "pitch": 0,
     "settle": 3,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.settings.set('quality','low');ctx.debug.lightBeacon('rib-lantern');window.__swCam(ctx,-2880,2.5,3357,-2880,53.1,3057,50);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.settings.set('quality','low');ctx.debug.lightBeacon('rib-lantern');window.__swCam(ctx,-2676,2.5,2752,-2676,53.74,2452,50);"
   },
   {
     "name": "lb-medium-lit-night-300m",
-    "x": -2880,
-    "z": 3357,
+    "x": -2676,
+    "z": 2752,
     "time": 0.02,
     "yaw": 0,
     "pitch": 0,
     "settle": 3,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.settings.set('quality','medium');ctx.debug.lightBeacon('rib-lantern');window.__swCam(ctx,-2880,2.5,3357,-2880,53.1,3057,50);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.settings.set('quality','medium');ctx.debug.lightBeacon('rib-lantern');window.__swCam(ctx,-2676,2.5,2752,-2676,53.74,2452,50);"
   },
   {
     "name": "lb-perf-low",
-    "x": -2880,
-    "z": 3150,
+    "x": -2676,
+    "z": 2545,
     "time": 0.02,
     "yaw": 0,
     "pitch": 0.16,
@@ -349,8 +349,8 @@
   },
   {
     "name": "lb-perf-medium",
-    "x": -2880,
-    "z": 3150,
+    "x": -2676,
+    "z": 2545,
     "time": 0.02,
     "yaw": 0,
     "pitch": 0.16,
@@ -359,8 +359,8 @@
   },
   {
     "name": "lb-perf-high",
-    "x": -2880,
-    "z": 3150,
+    "x": -2676,
+    "z": 2545,
     "time": 0.02,
     "yaw": 0,
     "pitch": 0.16,
@@ -369,65 +369,65 @@
   },
   {
     "name": "lb-site-low-hum",
-    "x": 3208,
-    "z": -3440,
+    "x": 1690,
+    "z": -3049,
     "time": 0.725,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,3208,4,-3440,3208,-44.4,-3570,50);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,1690,4,-3049,1690,37.65,-3179,50);"
   },
   {
     "name": "lb-site-quiet-tooth",
-    "x": -1636,
-    "z": -3955,
+    "x": -376,
+    "z": -3450,
     "time": 0.725,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-1636,4,-3955,-1636,64.5,-4085,50);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-376,4,-3450,-376,63.59,-3580,50);"
   },
   {
     "name": "lb-site-salt-bell",
-    "x": -4183,
-    "z": 512,
+    "x": -3496,
+    "z": 746,
     "time": 0.725,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-4183,4,512,-4183,32,382,50);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-3496,4,746,-3496,31.97,616,50);"
   },
   {
     "name": "lb-site-rib-lantern",
-    "x": -2880,
-    "z": 3187,
+    "x": -2676,
+    "z": 2582,
     "time": 0.725,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-2880,4,3187,-2880,39.7,3057,50);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-2676,4,2582,-2676,40.34,2452,50);"
   },
   {
     "name": "lb-site-ash-choir",
-    "x": 4061,
-    "z": -943,
+    "x": 3454,
+    "z": -1196,
     "time": 0.725,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,4061,4,-943,4061,45.7,-1073,50);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,3454,4,-1196,3454,43.95,-1326,50);"
   },
   {
     "name": "lb-site-narrow-voice",
-    "x": 24,
-    "z": 4330,
+    "x": -630,
+    "z": 2840,
     "time": 0.725,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,24,4,4330,24,49.3,4200,50);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-630,4,2840,-630,49.65,2970,50);"
   },
   {
     "name": "lb-site-ember-reed",
-    "x": 2948,
-    "z": 3121,
+    "x": 2316,
+    "z": 2794,
     "time": 0.725,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,2948,4,3121,2948,39.6,2991,50);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,2316,4,2794,2316,42.28,2664,50);"
   }
 ]

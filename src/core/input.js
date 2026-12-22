@@ -15,6 +15,7 @@
  * @property {(code: string) => number} held      seconds held so far (0 when up)
  * @property {{dx: number, dy: number}} look        mouse movement this frame, pixels (pointer lock only)
  * @property {{x: number, y: number}} move          WASD/arrows: x right, y forward, length <= 1
+ * @property {boolean} walk                         walk instead of jogging (C toggles it on foot)
  * @property {boolean} locked                       pointer lock active
  * @property {() => Promise<boolean>} requestLock    ask for pointer lock (call from a user gesture);
  *   resolves true once the canvas holds the lock, false if the browser refuses (for example
@@ -115,6 +116,7 @@ export function createInputSystem(ctx) {
     },
     look,
     move,
+    walk: false,
     locked: false,
     requestLock() {
       if (document.pointerLockElement === canvas) return Promise.resolve(true);
@@ -160,6 +162,8 @@ export function createInputSystem(ctx) {
       releasedNow = releasedNext;
       releasedNext = r;
       releasedNext.clear();
+      // v2-play: C walks or jogs (on foot only: the map reads C itself while it is open).
+      if (pressedNow.has('KeyC') && ctx.state?.mode === 'foot') api.walk = !api.walk;
       look.dx = accDx;
       look.dy = accDy;
       accDx = 0;

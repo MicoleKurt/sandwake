@@ -1,8 +1,9 @@
 /**
  * Posture layers for the Caller (docs/specs/body-realism.md items 5 and 6): weight on one
  * leg with real steps between shifts, lean into the wind, a storm brace with a shielding
- * forearm and a hand holding the cloak shut, arms swung from the shoulder by the gait phase,
- * a deeper run bob, more hip and shoulder counter-rotation, and a lean into turns.
+ * forearm and a hand holding the cloak shut. The gait itself (arms, bob, hips, turns) is in
+ * body/gait.js and riderMesh.js (docs/specs/v2-motion.md); the idle feet here give the
+ * wanted places the foot state machine steps to.
  *
  * Everything is additive on the ground layer of riderMesh.js `computePose`, bounded and
  * continuous. Idle feet move only while lifted (a planted foot never slides): a foot steps
@@ -50,25 +51,6 @@ export function windLean(storm, strength) {
 }
 
 /**
- * Arm swing (shoulder pitch, + forward) and elbow for a gait phase: driven by the phase
- * with a lead that cancels the pose smoothing's lag; forward and back amplitudes differ.
- * @param {number} phi gait phase @param {number} k 0 jog .. 1 sprint @param {number} walk 0..1 (below a jog)
- * @param {{ r: number, l: number, er: number, el: number }} out
- */
-export function armSwing(phi, k, walk, out) {
-  const sw = Math.cos(phi + 0.4);
-  const fwd = lerp(0.45, 0.75, k) * lerp(0.6, 1, walk);
-  const back = lerp(0.35, 0.5, k) * lerp(0.6, 1, walk);
-  out.r = sw > 0 ? fwd * sw : back * sw;
-  out.l = -sw > 0 ? fwd * -sw : back * -sw;
-  const e0 = lerp(lerp(0.35, 1.0, walk), 1.5, k);
-  const ea = lerp(0.25, 0.15, k) * walk;
-  out.er = e0 + ea * sw;
-  out.el = e0 - ea * sw;
-  return out;
-}
-
-/**
  * @param {object} [opts]
  */
 export function createPosture() {
@@ -88,9 +70,6 @@ export function createPosture() {
     brace: 0,
     shieldSide: 1,
     shieldHold: 0,
-    lastYaw: NaN,
-    yawRate: 0,
-    arms: { r: 0, l: 0, er: 0, el: 0 },
   };
 
   /**
@@ -134,18 +113,6 @@ export function createPosture() {
     const braceT = smooth(0.3, 0.6, storm) * (1 - hornW);
     st.brace += (braceT - st.brace) * damp(2, dt);
     const B = st.brace;
-
-    // ---- Turn: head leads, body rolls in ------------------------------------------------
-    if (Number.isFinite(st.lastYaw) && dt > 0) {
-      const dy = Math.atan2(Math.sin(yaw - st.lastYaw), Math.cos(yaw - st.lastYaw));
-      st.yawRate += (dy / dt - st.yawRate) * damp(8, dt);
-    }
-    st.lastYaw = yaw;
-    const yr = clamp(st.yawRate, -6, 6);
-    L[CH.hdYaw] += clamp(0.12 * yr, -0.35, 0.35) * m;
-    const turnRoll = clamp((0.06 * speed * yr) / 9.81 * 4, -0.2, 0.2) * m;
-    L[CH.pelRoll] -= turnRoll * 0.5;
-    L[CH.spRoll] -= turnRoll * 0.5;
 
     // ---- Standing: deeper contrapposto, idle feet that step ---------------------------
     const w = st.w;
@@ -201,31 +168,6 @@ export function createPosture() {
       L[side > 0 ? CH.toeR : CH.toeL] += (-0.12 * (1 - loaded) - 0.25 * f.lift / POSTURE.stepLift) * idleK;
     }
 
-    // ---- Gait: run bob, hips and shoulders, arms from the shoulder ---------------------
-    if (m > 0.001) {
-      const k = smooth(0.33, 0.96, g);
-      const walk = smooth(0.0, 0.33, g);
-      // Pelvis lowest at mid-stance, highest in flight: 7 to 9 cm at a jog (riderMesh adds
-      // its own smaller bob in the same phase).
-      L[CH.pelY] += -lerp(0.03, 0.008, k) * walk * Math.cos(2 * (phi - phaseLow)) * m;
-      const fwdness = Math.cos(phi + Math.PI * 0.0);
-      L[CH.pelYaw] += -lerp(0.04, 0.12, k) * fwdness * m * walk;
-      L[CH.chYaw] += lerp(0.02, 0.06, k) * fwdness * m * walk;
-      L[CH.pelRoll] += 0.03 * (1 - k) * Math.sin(phi) * m * walk;
-      L[CH.pelX] += 0.013 * (1 - k) * Math.sin(phi) * m * walk;
-      // The head stays level: counter 60% of the chest's yaw.
-      L[CH.hdYaw] -= 0.6 * lerp(0.16, 0.2, k) * fwdness * m * walk;
-      armSwing(phi, k, walk, st.arms);
-      const sw = 1 - 0.7 * B;
-      // Replace the foot-driven swing and its forward offset (the hands no longer carried in front).
-      L[CH.shRp] = lerp(L[CH.shRp], st.arms.r * sw, m);
-      L[CH.shLp] = lerp(L[CH.shLp], st.arms.l * sw, m);
-      L[CH.elR] = lerp(L[CH.elR], st.arms.er, m);
-      L[CH.elL] = lerp(L[CH.elL], st.arms.el, m);
-      L[CH.shRr] += 0.04 * m;
-      L[CH.shLr] += 0.04 * m;
-    }
-
     // ---- Wind lean ------------------------------------------------------------------
     const leanT = windLean(storm, strength) * (0.75 + 0.25 * wind.gust) + 0.08 * wind.squallBody * storm;
     st.lean += (leanT - st.lean) * damp(1 / 0.6, dt);
@@ -276,14 +218,9 @@ export function createPosture() {
     }
   }
 
-  let phaseLow = 0;
   return {
     weight,
     apply,
-    /** Gait phase at which the pelvis is lowest (left mid-stance). */
-    setStance(stance) {
-      phaseLow = Math.PI * stance;
-    },
     state: st,
     feet,
   };

@@ -33,5 +33,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.js'],
+    // The heavy geometry tests take 3 to 9 s and pass the 5 s default when other tools load the machine.
+    testTimeout: 90000,
   },
 });

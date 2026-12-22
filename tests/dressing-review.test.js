@@ -93,7 +93,7 @@ describe('colliders', () => {
         for (const c of tall) expect(Math.hypot(c.x - x, c.z - z)).toBeGreaterThan(c.r + 6);
       }
     }
-  });
+  }, 30000); // v2-props: the default 5 s fails when other tracks load the CPU
 });
 
 describe('the Ribs', () => {

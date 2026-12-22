@@ -1,24 +1,38 @@
-# Sandwake
+<div align="center">
 
-Sandwake is an original open-world desert game that runs in the browser. You are the
-Caller: walk out onto deep sand, sound a bone horn and wait while a swell crosses the dunes
-towards you. A Waker, a 160-metre burrowing creature of plated hide and glowing seams,
-surfaces and circles. Throw a tether, ride it across the Vael Erg and wake seven beacon
-spires scattered through an invented desert of dune seas, salt pans, slot canyons and red
-buttes.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="public/brand/logo.svg" />
+  <img src="public/brand/logo-light.svg" alt="Sandwake" width="420" />
+</picture>
 
-**Play:** https://micolekurt.github.io/sandwake/
+**Stomp the sand. Call a 420-metre Waker. Ride it across an open desert.**
 
-## What you need
+[![Play in your browser](docs/play-button.svg)](https://micolekurt.github.io/sandwake/)
 
-- A desktop or laptop with a keyboard and mouse. Phones and tablets are not supported.
-- A current Chrome, Edge or Firefox, or Safari 16.4 or later, with WebGL2 and hardware
-  acceleration turned on.
-- Integrated graphics work: choose a lower Quality in Settings if the frame rate drops.
-  **Auto** adjusts it while you play.
+Free, nothing to install. Desktop or laptop with a keyboard and mouse.
 
-The first load builds the world on your machine (textures, terrain, shadows, shaders), so it
-takes a little while; a progress bar shows each stage.
+[![Deploy](https://github.com/MicoleKurt/sandwake/actions/workflows/deploy.yml/badge.svg)](https://github.com/MicoleKurt/sandwake/actions/workflows/deploy.yml)
+
+</div>
+
+![The Caller, seen from behind in his cape, stands on a dune at sunset before a Waker with its jaws wide open](docs/screenshots/hero.png)
+
+## The game
+
+You are the Caller. Walk out onto deep sand, stomp, and wait while a swell crosses the dunes
+towards you. A Waker surfaces: a burrowing creature 420 metres long, ringed in cracked hide. Throw
+two hooks, take the reins and ride it across the Vael Erg to wake seven beacon spires.
+
+| ![The Caller on open sand as a Waker rears out of the dunes ahead](docs/screenshots/calling.png) | ![Riding on the back of a Waker with two hooked reins, jaws spread ahead](docs/screenshots/riding.png) |
+|:---:|:---:|
+| **Call it.** Stomp the open sand and hold your ground. | **Ride it.** Steer, surge and breach with two hooked reins. |
+| ![The Caller at the foot of a stone beacon spire](docs/screenshots/beacon.png) | ![The hand-drawn chart of the Vael Erg, partly revealed](docs/screenshots/chart.png) |
+| **Wake the spires.** Seven beacons, each in its own region. | **Chart the desert.** The map draws itself as you travel. |
+
+- **An open world** of dune seas, salt pans, slot canyons and red buttes, about 12 km across.
+- **Day, night and sandstorms** that change the light and how far you can see.
+- **Everything is made in code.** Every texture, model, sound and note of music is generated when
+  the game runs. There are no downloaded models, images, fonts or audio.
 
 ## Controls
 
@@ -26,21 +40,31 @@ takes a little while; a progress bar shows each stage.
 |---|---|---|
 | W A S D | Move | W speed up, S slow, A/D steer |
 | Mouse | Look | Orbit camera |
-| Shift | Sprint | Surge |
+| Shift | Run | Surge |
+| C | Walk, on and off | |
 | Space | Jump | Breach |
-| F (hold) | Sound horn | Roar |
-| E | Tether / wake beacon (hold) | Dismount (when slow) |
+| F (hold) | Stomp to call | Roar |
+| E | Throw hooks / wake beacon (hold) | Dismount when slow; hold A or D to choose the side |
 | M | Map | Map |
 | Tab | Toggle minimap | Toggle minimap |
 | H | Photo mode (hide HUD, free orbit) | same |
 | Esc / P | Pause, settings | same |
 
-Click **Begin** to start; the click also turns on sound and mouse look. Menus work with the
-keyboard alone: Tab / Shift+Tab or the arrow keys to move, Enter or Space to choose, Esc to
-go back. Progress saves itself (after each beacon, on dismount, on pause and every 30
-seconds), and **Continue** on the title screen puts you back where you left off.
+Menus work with the keyboard alone: arrow keys or Tab to move, Enter to choose, Esc to go back.
+Progress saves itself in your browser, and **Continue** on the title screen puts you back where
+you left off.
 
-## Run locally
+## What you need
+
+- A desktop or laptop with a keyboard and mouse. **Phones and tablets are not supported yet.**
+- A current Chrome, Edge or Firefox, or Safari 16.4 or later, with hardware acceleration on.
+- Integrated graphics work. **Auto** quality adjusts to your machine; pick **Low** in Settings if it
+  still feels slow.
+
+The first load builds the world on your machine, so it takes a little while. A progress bar
+counts to 100 percent.
+
+## Run it locally
 
 Needs Node.js 22.12 or later (CI uses Node 24).
 
@@ -76,17 +100,20 @@ Everything in `public/music/` except its README is git-ignored, and the build re
 from `dist/`. A track you supply stays on your machine, is never uploaded, and is credited on
 screen as supplied by you. Only use music you have the right to play.
 
-## Tech notes
+## How it is built
 
-- Three.js 0.187 (WebGL2) and Vite, plain JavaScript ES modules with JSDoc types, no UI
-  framework: the interface is DOM and CSS over the canvas.
-- Every texture, mesh, sound and note of music is generated in code at runtime. There are
-  no downloaded models, images, fonts or audio.
-- Custom shading through `MeshStandardMaterial.onBeforeCompile`; terrain tiles, texture
-  bakes and far terrain shadows are built in Web Workers from a deterministic heightfield.
-- Quality presets (Low, Medium, High, Ultra, Auto) scale render resolution, shadows, view
-  distance, particles and post effects.
-- Deployed to GitHub Pages by `.github/workflows/deploy.yml`; see `docs/RELEASE.md`.
+[Three.js](https://threejs.org) (WebGL2) and [Vite](https://vite.dev), in plain JavaScript
+modules with JSDoc types. The interface is DOM and CSS over the canvas, with no UI framework.
+
+- **Terrain** streams in tiles from a deterministic heightfield, built in Web Workers.
+- **Materials** extend `MeshStandardMaterial` through `onBeforeCompile`.
+- **Sound and score** are synthesised live with WebAudio.
+- **Quality presets** (Low, Medium, High, Ultra, Auto) scale resolution, shadows, view distance,
+  particles and post effects.
+- **Every push** to `main` runs the unit tests and a release guard, then deploys to GitHub Pages.
+
+<details>
+<summary><b>Project layout</b></summary>
 
 ```
 index.html          page skeleton, loading screen, title screen, HUD and dialog mount points
@@ -104,6 +131,11 @@ tools/              screenshot harness, play-through, release guard
 docs/               design plan, look specs, integration notes, release steps
 ```
 
+</details>
+
+Design notes and specifications are in [`docs/`](docs/README.md). To report a bug or suggest a change,
+see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Credits
 
 Design, code, procedural art, sound and score: the Sandwake authors. Built with
@@ -113,5 +145,4 @@ Inspired by classic desert science fiction, including Frank Herbert's Dune. Sand
 
 ## Licence
 
-The source code is released under the MIT licence; see [LICENSE](LICENSE), which also
-explains what the licence covers.
+[MIT](LICENSE). [NOTICE.md](NOTICE.md) explains what the licence covers.

@@ -1,0 +1,242 @@
+[
+  {
+    "name": "td-front",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face.set({hairDebug:null});ctx.debug.face.set({\"freeze\":true,\"squint\":0,\"blink\":0,\"lod\":null,\"hair\":true,\"hairDebug\":null});const S=ctx.world.sunDir;const FACE=()=>Math.atan2(-S.x,-S.z)+0.6108652381980153;let NF=0;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=false;});if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.078,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0,el=0;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(1.5);const c=ctx.camera;c.position.copy(hc).add(off);c.up.set(0,1,0).applyQuaternion(q);c.lookAt(hc.x,hc.y,hc.z);c.up.set(0,1,0);c.fov=12.24;c.near=0.05;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "td-34l",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face.set({hairDebug:null});ctx.debug.face.set({\"freeze\":true,\"squint\":0,\"blink\":0,\"lod\":null,\"hair\":true,\"hairDebug\":null});const S=ctx.world.sunDir;const FACE=()=>Math.atan2(-S.x,-S.z)+0.6108652381980153;let NF=0;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=false;});if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.078,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=-0.6981317007977318,el=0.05235987755982989;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(1.5);const c=ctx.camera;c.position.copy(hc).add(off);c.up.set(0,1,0).applyQuaternion(q);c.lookAt(hc.x,hc.y,hc.z);c.up.set(0,1,0);c.fov=12.24;c.near=0.05;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "td-34r",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face.set({hairDebug:null});ctx.debug.face.set({\"freeze\":true,\"squint\":0,\"blink\":0,\"lod\":null,\"hair\":true,\"hairDebug\":null});const S=ctx.world.sunDir;const FACE=()=>Math.atan2(-S.x,-S.z)+0.6108652381980153;let NF=0;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=false;});if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.078,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.6981317007977318,el=0.05235987755982989;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(1.5);const c=ctx.camera;c.position.copy(hc).add(off);c.up.set(0,1,0).applyQuaternion(q);c.lookAt(hc.x,hc.y,hc.z);c.up.set(0,1,0);c.fov=12.24;c.near=0.05;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "td-profl",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face.set({hairDebug:null});ctx.debug.face.set({\"freeze\":true,\"squint\":0,\"blink\":0,\"lod\":null,\"hair\":true,\"hairDebug\":null});const S=ctx.world.sunDir;const FACE=()=>Math.atan2(-S.x,-S.z)+0.6108652381980153;let NF=0;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=false;});if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.078,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=-1.5707963267948966,el=0;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(1.5);const c=ctx.camera;c.position.copy(hc).add(off);c.up.set(0,1,0).applyQuaternion(q);c.lookAt(hc.x,hc.y,hc.z);c.up.set(0,1,0);c.fov=12.24;c.near=0.05;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "td-profr",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face.set({hairDebug:null});ctx.debug.face.set({\"freeze\":true,\"squint\":0,\"blink\":0,\"lod\":null,\"hair\":true,\"hairDebug\":null});const S=ctx.world.sunDir;const FACE=()=>Math.atan2(-S.x,-S.z)+0.6108652381980153;let NF=0;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=false;});if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.078,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=1.5707963267948966,el=0;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(1.5);const c=ctx.camera;c.position.copy(hc).add(off);c.up.set(0,1,0).applyQuaternion(q);c.lookAt(hc.x,hc.y,hc.z);c.up.set(0,1,0);c.fov=12.24;c.near=0.05;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "td-back",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face.set({hairDebug:null});ctx.debug.face.set({\"freeze\":true,\"squint\":0,\"blink\":0,\"lod\":null,\"hair\":true,\"hairDebug\":null});const S=ctx.world.sunDir;const FACE=()=>Math.atan2(-S.x,-S.z)+2.530727415391778;let NF=0;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=false;});if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.078,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=3.141592653589793,el=0.06981317007977318;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(1.5);const c=ctx.camera;c.position.copy(hc).add(off);c.up.set(0,1,0).applyQuaternion(q);c.lookAt(hc.x,hc.y,hc.z);c.up.set(0,1,0);c.fov=12.24;c.near=0.05;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "td-back34",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face.set({hairDebug:null});ctx.debug.face.set({\"freeze\":true,\"squint\":0,\"blink\":0,\"lod\":null,\"hair\":true,\"hairDebug\":null});const S=ctx.world.sunDir;const FACE=()=>Math.atan2(-S.x,-S.z)+2.0943951023931953;let NF=0;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=false;});if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.078,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=2.6179938779914944,el=0.13962634015954636;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(1.5);const c=ctx.camera;c.position.copy(hc).add(off);c.up.set(0,1,0).applyQuaternion(q);c.lookAt(hc.x,hc.y,hc.z);c.up.set(0,1,0);c.fov=12.24;c.near=0.05;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "td-top",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face.set({hairDebug:null});ctx.debug.face.set({\"freeze\":true,\"squint\":0,\"blink\":0,\"lod\":null,\"hair\":true,\"hairDebug\":null});const S=ctx.world.sunDir;const FACE=()=>Math.atan2(-S.x,-S.z)+0.6108652381980153;let NF=0;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=false;});if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.09,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.3490658503988659,el=1.0471975511965976;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(1.5);const c=ctx.camera;c.position.copy(hc).add(off);c.up.set(0,1,0).applyQuaternion(q);c.lookAt(hc.x,hc.y,hc.z);c.up.set(0,1,0);c.fov=12.24;c.near=0.05;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "td-hairline",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face.set({hairDebug:null});ctx.debug.face.set({\"freeze\":true,\"squint\":0,\"blink\":0,\"lod\":null,\"hair\":true,\"hairDebug\":null});const S=ctx.world.sunDir;const FACE=()=>Math.atan2(-S.x,-S.z)+0.6108652381980153;let NF=0;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=false;});if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.15,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.20943951023931956,el=0.20943951023931956;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(0.6);const c=ctx.camera;c.position.copy(hc).add(off);c.up.set(0,1,0).applyQuaternion(q);c.lookAt(hc.x,hc.y,hc.z);c.up.set(0,1,0);c.fov=18;c.near=0.05;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "td-ends",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face.set({hairDebug:null});ctx.debug.face.set({\"freeze\":true,\"squint\":0,\"blink\":0,\"lod\":null,\"hair\":true,\"hairDebug\":null});const S=ctx.world.sunDir;const FACE=()=>Math.atan2(-S.x,-S.z)+0.6108652381980153;let NF=0;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=false;});if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.03,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=1.3089969389957472,el=0;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(0.7);const c=ctx.camera;c.position.copy(hc).add(off);c.up.set(0,1,0).applyQuaternion(q);c.lookAt(hc.x,hc.y,hc.z);c.up.set(0,1,0);c.fov=16;c.near=0.05;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "td-golden",
+    "x": 420,
+    "z": 220,
+    "time": 0.7,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face.set({hairDebug:null});ctx.debug.face.set({\"freeze\":true,\"squint\":0,\"blink\":0,\"lod\":null,\"hair\":true,\"hairDebug\":null});const S=ctx.world.sunDir;const FACE=()=>Math.atan2(-S.x,-S.z)+0.4363323129985824;let NF=0;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=false;});if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.078,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.5235987755982988,el=0.05235987755982989;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(1.5);const c=ctx.camera;c.position.copy(hc).add(off);c.up.set(0,1,0).applyQuaternion(q);c.lookAt(hc.x,hc.y,hc.z);c.up.set(0,1,0);c.fov=12.24;c.near=0.05;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "td-backlit",
+    "x": 420,
+    "z": 220,
+    "time": 0.7,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face.set({hairDebug:null});ctx.debug.face.set({\"freeze\":true,\"squint\":0,\"blink\":0,\"lod\":null,\"hair\":true,\"hairDebug\":null});const S=ctx.world.sunDir;const FACE=()=>Math.atan2(-S.x,-S.z)+3.141592653589793;let NF=0;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=false;});if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.078,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.6108652381980153,el=0.05235987755982989;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(1.8);const c=ctx.camera;c.position.copy(hc).add(off);c.up.set(0,1,0).applyQuaternion(q);c.lookAt(hc.x,hc.y,hc.z);c.up.set(0,1,0);c.fov=12.24;c.near=0.05;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "td-run",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face.set({hairDebug:null});ctx.debug.face.set({\"freeze\":true,\"squint\":0,\"blink\":0,\"lod\":null,\"hair\":true,\"hairDebug\":{\"lag\":[0,0.01,0.05]}});const S=ctx.world.sunDir;const FACE=()=>Math.atan2(-S.x,-S.z)+0.6108652381980153;let NF=0;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({\"speed\":5});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.02,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=2.0943951023931953,el=0.13962634015954636;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(2.2);const c=ctx.camera;c.position.copy(hc).add(off);c.up.set(0,1,0).applyQuaternion(q);c.lookAt(hc.x,hc.y,hc.z);c.up.set(0,1,0);c.fov=22;c.near=0.05;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "td-ride-wind",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "ctx.debug.wind&&ctx.debug.wind(1);document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face.set({hairDebug:null});ctx.debug.face.set({\"freeze\":true,\"squint\":0,\"blink\":0,\"lod\":null,\"hair\":true,\"hairDebug\":{\"wind\":[1,0.4]}});const S=ctx.world.sunDir;const FACE=()=>Math.atan2(-S.x,-S.z)+0.6108652381980153;let NF=0;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({\"mode\":\"ride\",\"saddle\":true});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.04,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.8726646259971648,el=0.08726646259971647;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(1.9);const c=ctx.camera;c.position.copy(hc).add(off);c.up.set(0,1,0).applyQuaternion(q);c.lookAt(hc.x,hc.y,hc.z);c.up.set(0,1,0);c.fov=20;c.near=0.05;c.updateProjectionMatrix();};",
+    "settle": 3
+  },
+  {
+    "name": "td-wind",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face.set({hairDebug:null});ctx.debug.face.set({\"freeze\":true,\"squint\":0,\"blink\":0,\"lod\":null,\"hair\":true,\"hairDebug\":{\"wind\":[1,0.2]}});const S=ctx.world.sunDir;const FACE=()=>Math.atan2(-S.x,-S.z)+0.6108652381980153;let NF=0;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=false;});if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.078,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=-0.5235987755982988,el=0.05235987755982989;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(1.5);const c=ctx.camera;c.position.copy(hc).add(off);c.up.set(0,1,0).applyQuaternion(q);c.lookAt(hc.x,hc.y,hc.z);c.up.set(0,1,0);c.fov=12.24;c.near=0.05;c.updateProjectionMatrix();};",
+    "settle": 3
+  },
+  {
+    "name": "td-gc-front",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face.set({hairDebug:null});ctx.debug.face.set({\"freeze\":true,\"squint\":0,\"blink\":0,\"lod\":null,\"hair\":true,\"hairDebug\":null});const S=ctx.world.sunDir;const FACE=()=>Math.atan2(-S.x,-S.z)+0.6108652381980153;let NF=0;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,-0.1,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.4363323129985824,el=0.13962634015954636;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(4.5);const c=ctx.camera;c.position.copy(hc).add(off);c.up.set(0,1,0).applyQuaternion(q);c.lookAt(hc.x,hc.y,hc.z);c.up.set(0,1,0);c.fov=40;c.near=0.05;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "td-gc-back",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face.set({hairDebug:null});ctx.debug.face.set({\"freeze\":true,\"squint\":0,\"blink\":0,\"lod\":null,\"hair\":true,\"hairDebug\":null});const S=ctx.world.sunDir;const FACE=()=>Math.atan2(-S.x,-S.z)+0.6108652381980153;let NF=0;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,-0.1,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=2.792526803190927,el=0.17453292519943295;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(4.5);const c=ctx.camera;c.position.copy(hc).add(off);c.up.set(0,1,0).applyQuaternion(q);c.lookAt(hc.x,hc.y,hc.z);c.up.set(0,1,0);c.fov=40;c.near=0.05;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "td-lod1",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face.set({hairDebug:null});ctx.debug.face.set({\"freeze\":true,\"squint\":0,\"blink\":0,\"lod\":1,\"hair\":true,\"hairDebug\":null});const S=ctx.world.sunDir;const FACE=()=>Math.atan2(-S.x,-S.z)+0.6108652381980153;let NF=0;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=false;});if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.078,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.5235987755982988,el=0.06981317007977318;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(1.5);const c=ctx.camera;c.position.copy(hc).add(off);c.up.set(0,1,0).applyQuaternion(q);c.lookAt(hc.x,hc.y,hc.z);c.up.set(0,1,0);c.fov=12.24;c.near=0.05;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "td-lod2",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face.set({hairDebug:null});ctx.debug.face.set({\"freeze\":true,\"squint\":0,\"blink\":0,\"lod\":2,\"hair\":true,\"hairDebug\":null});const S=ctx.world.sunDir;const FACE=()=>Math.atan2(-S.x,-S.z)+0.6108652381980153;let NF=0;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=false;});if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.078,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.5235987755982988,el=0.06981317007977318;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(1.5);const c=ctx.camera;c.position.copy(hc).add(off);c.up.set(0,1,0).applyQuaternion(q);c.lookAt(hc.x,hc.y,hc.z);c.up.set(0,1,0);c.fov=12.24;c.near=0.05;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "td-low",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "ctx.settings.set('quality','low');document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face.set({hairDebug:null});ctx.debug.face.set({\"freeze\":true,\"squint\":0,\"blink\":0,\"lod\":null,\"hair\":true,\"hairDebug\":null});const S=ctx.world.sunDir;const FACE=()=>Math.atan2(-S.x,-S.z)+0.6108652381980153;let NF=0;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V();cam.update=(dt,t)=>{ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=false;});if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,0.078,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0.5235987755982988,el=0.06981317007977318;off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(1.5);const c=ctx.camera;c.position.copy(hc).add(off);c.up.set(0,1,0).applyQuaternion(q);c.lookAt(hc.x,hc.y,hc.z);c.up.set(0,1,0);c.fov=12.24;c.near=0.05;c.updateProjectionMatrix();};",
+    "settle": 4
+  },
+  {
+    "name": "td-game",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0.6,
+    "pitch": 0.1,
+    "settle": 2,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.update=cam.__o||cam.update;ctx.debug.face.set({hairDebug:null,hair:true,lod:null,freeze:false});ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});"
+  },
+  {
+    "name": "td-chase-walk",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0.6,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.update=cam.__o||cam.update;ctx.debug.face.set({hairDebug:null,hair:true,lod:null,freeze:false});ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));"
+  },
+  {
+    "name": "td-chase-run",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 2.4,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.update=cam.__o||cam.update;ctx.debug.face.set({hairDebug:null,hair:true,lod:null,freeze:false});ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));window.dispatchEvent(new KeyboardEvent('keydown',{code:'ShiftLeft'}));"
+  },
+  {
+    "name": "td-chase-dusk",
+    "x": 420,
+    "z": 220,
+    "time": 0.7,
+    "yaw": 0.6,
+    "pitch": 0.1,
+    "settle": 3,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.update=cam.__o||cam.update;ctx.debug.face.set({hairDebug:null,hair:true,lod:null,freeze:false});ctx.scene.traverse(o=>{if(/^caller-(cowl|cloth|hood)/.test(o.name))o.visible=true;});window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));"
+  }
+]

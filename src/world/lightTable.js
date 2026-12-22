@@ -52,8 +52,8 @@ export const STOPS = [
   { name: 'dusk', elev: -5, key: 0xff7a45, keyE: 0.2, sky: 0x98a2ea, skyE: 0.36, exposure: 3.2, zenith: 0x232e5c, horizon: 0x4f5279, horizonSun: 0xd9683f, radMul: 0.24, betaDust: 2.0e-4, hDust: 180, belt: 1 },
   { name: 'dawn', elev: 2, key: 0xff9a5c, keyE: 0.9, sky: 0xb4b2f0, skyE: 0.36, exposure: 2.8, zenith: 0x36528c, horizon: 0x8d8aa6, horizonSun: 0xf0936a, radMul: 0.31, betaDust: 1.6e-4, hDust: 120, belt: 1 },
   { name: 'golden', elev: 8, key: 0xffb974, keyE: 1.7, sky: 0xb9c4f2, skyE: 0.45, exposure: 2.2, zenith: 0x3c67a8, horizon: 0xa79a98, horizonSun: 0xf2b36b, radMul: 0.41, betaDust: 1.7e-4, hDust: 220, belt: 0.3 },
-  { name: 'morning', elev: 27, key: 0xffe3c2, keyE: 2.5, sky: 0xafcbff, skyE: 0.6, exposure: 1.6, zenith: 0x2f63a8, horizon: 0xa9afb0, horizonSun: 0xd9c7a6, radMul: 0.62, betaDust: 0.85e-4, hDust: 200, belt: 0 },
-  { name: 'noon', elev: 68, key: 0xfff0dc, keyE: 3.0, sky: 0xb4d0ff, skyE: 0.75, exposure: 1.2, zenith: 0x3a6cb0, horizon: 0xa6a9a4, horizonSun: 0xb9b7ac, radMul: 0.84, betaDust: 1.0e-4, hDust: 300, belt: 0 },
+  { name: 'morning', elev: 27, key: 0xffe3c2, keyE: 2.9, sky: 0xafcbff, skyE: 0.72, exposure: 1.68, zenith: 0x2f63a8, horizon: 0xaeaca6, horizonSun: 0xd9c7a6, radMul: 0.62, betaDust: 0.85e-4, hDust: 200, belt: 0 },
+  { name: 'noon', elev: 68, key: 0xfff0dc, keyE: 3.5, sky: 0xb4d0ff, skyE: 0.86, exposure: 1.44, zenith: 0x3a6cb0, horizon: 0xb0aa9e, horizonSun: 0xc0b8a6, radMul: 0.84, betaDust: 1.0e-4, hDust: 300, belt: 0 },
 ];
 
 const COLOR_KEYS = ['key', 'sky', 'zenith', 'horizon', 'horizonSun'];

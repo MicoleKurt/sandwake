@@ -12,9 +12,23 @@ const run = (g) => {
 };
 const specs = run(planLandmarks(world));
 
+/** v2-props review 2: indices welded by position (crease normals give a vertex copies). */
+function weld(geo) {
+  const p = geo.attributes.position.array;
+  const at = new Map();
+  const w = new Int32Array(p.length / 3);
+  for (let v = 0; v < w.length; v++) {
+    const k = `${p[v * 3]},${p[v * 3 + 1]},${p[v * 3 + 2]}`;
+    let c = at.get(k);
+    if (c === undefined) at.set(k, (c = v));
+    w[v] = c;
+  }
+  return geo.index.array.map((i) => w[i]);
+}
+
 /** Edge use counts of an indexed geometry, restricted to edges whose both ends pass `ok`. */
 function edgeStats(geo, ok) {
-  const idx = geo.index.array;
+  const idx = weld(geo);
   const rk = geo.attributes.aRock.array;
   const p = geo.attributes.position.array;
   const uses = new Map();
@@ -94,7 +108,7 @@ describe('look-props formations (P1a)', () => {
         expect(s.open / s.edges).toBeLessThan(0.0005);
         expect(s.multi / s.edges).toBeLessThan(0.015);
         // No tiny loose pieces: every triangle belongs to a piece of 40 or more.
-        const idx = geo.index.array;
+        const idx = weld(geo);
         const parent = new Int32Array(geo.attributes.position.count).map((_, i) => i);
         const find = (i) => {
           while (parent[i] !== i) i = parent[i] = parent[parent[i]];

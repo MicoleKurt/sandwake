@@ -100,8 +100,8 @@ describe('heightfield', () => {
       expect(Math.abs(s.x)).toBeLessThanOrEqual(CHART_HALF);
       expect(Math.abs(s.z)).toBeLessThanOrEqual(CHART_HALF);
       const d = Math.hypot(s.x, s.z);
-      expect(d).toBeGreaterThanOrEqual(1500);
-      expect(d).toBeLessThanOrEqual(5000);
+      expect(d).toBeGreaterThanOrEqual(3000);
+      expect(d).toBeLessThanOrEqual(4000);
       expect(surfaceAt(s.x, s.z)).toBe('rock');
       expect(regionAt(s.x, s.z).id).toBe(s.region);
       // The plinth really raises the ground: top at y, several metres above the sand nearby.

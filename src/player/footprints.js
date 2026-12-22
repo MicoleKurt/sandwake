@@ -388,7 +388,7 @@ export function createFootprintSystem(ctx) {
     const slope = Math.min(1, Math.sqrt(Math.max(0, 1 - n.y * n.y)) / Math.max(0.2, n.y));
     const s = ring.push();
     iA.array[s * 4] = x;
-    iA.array[s * 4 + 1] = world.heightAt(x, z);
+    iA.array[s * 4 + 1] = Math.max(world.heightAt(x, z), ctx.systems?.scatter?.groundAt?.(x, z) ?? -Infinity);
     iA.array[s * 4 + 2] = z;
     iA.array[s * 4 + 3] = yaw;
     // Born after the boot leaves: 0.72 of the interval between plants, 0.1 to 0.5 s.

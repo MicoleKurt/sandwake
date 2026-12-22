@@ -16,17 +16,23 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from '../../core/rng.js';
 import { FIRST_CAMP, BEACON_SITES, WATER_LEVEL, PREVAILING_WIND, sampleTerrain } from '../heightfield.js';
+import { sandAlbedoAt } from '../dressing.js';
 
 const CELL = 64;
 const TAU = Math.PI * 2;
-const KIND = { STONE: 0, TUFT: 1, BUSH: 2, WOOD: 3 };
-const RANGE = [60, 120, 400, 200];
+/**
+ * Drift sand against the terrain shader's own: dressing's albedo table is the pale end, the
+ * drawn sand sits near two thirds of it once tone, grain and self-shadow are in.
+ */
+const DRIFT_K = 0.64;
+const KIND = { STONE: 0, TUFT: 1, BUSH: 2, WOOD: 3, DRIFT: 4 };
+const RANGE = [60, 120, 400, 200, 400];
 const PER_CELL = {
   medium: [300, 40, 4, 0.25],
   high: [600, 90, 8, 0.3],
   ultra: [900, 140, 12, 0.35],
 };
-const CAP = [9000, 5000, 3000, 200];
+const CAP = [9000, 5000, 3000, 200, 3000];
 /** Gravel weight per region (erg, kessamir, saltglass, ribs, ashen, narrows, tharn, emberfall). */
 const GRAVEL = [0.25, 0.7, 0, 0.35, 0.6, 0.5, 0.3, 0.2];
 
@@ -117,14 +123,55 @@ function tuftGeo() {
   return g;
 }
 
-/** Scrub bush: branching dry twigs and grey-green leaf clumps, plus a low sand tail (+x). */
+/**
+ * v2-join: the sand a scrub bush holds: a low tapering ridge downwind (+x), flush at its edges.
+ * Its own draw, so it takes the ground's colour and slope and casts no shadow (as part of the
+ * bush it was near white, level on any slope and threw a dark shape under itself).
+ */
+function driftGeo() {
+  const NX = 12;
+  const NZ = 8;
+  const pos = [];
+  const idx = [];
+  for (let i = 0; i <= NX; i++) {
+    const u = i / NX;
+    const x = -0.45 + 2.5 * u;
+    // Blunt at the bush, a long point downwind.
+    const w = 0.5 * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.55)), 0.8) * (1 - 0.45 * u) + 0.01;
+    const top = 0.11 * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.5)), 1.2);
+    for (let j = 0; j <= NZ; j++) {
+      const v = (j / NZ) * 2 - 1;
+      const c = Math.cos((v * Math.PI) / 2);
+      pos.push(x, top * c * c - 0.035, v * w * 1.25);
+      if (i < NX && j < NZ) {
+        const a = i * (NZ + 1) + j;
+        idx.push(a, a + 1, a + NZ + 1, a + 1, a + NZ + 2, a + NZ + 1);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(pos.length).fill(1), 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  // Lit mostly like the sand it lies on: under a low sun its own slope stood out as a pale board.
+  const nor = g.attributes.normal;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < nor.count; i++) {
+    v.fromBufferAttribute(nor, i).multiplyScalar(0.35);
+    v.y += 0.65;
+    v.normalize();
+    nor.setXYZ(i, v.x, v.y, v.z);
+  }
+  return g;
+}
+
+/** Scrub bush: branching dry twigs and sprays of small grey-green leaves. */
 function bushGeo() {
   const parts = [];
   const r = mulberry32(53);
   const twig = new THREE.Color(0x7a6650);
   const leaf = new THREE.Color(0x6f7355);
-  // Until the terrain's sand look on props (interface I2) is merged: a mid sand tone.
-  const sand = new THREE.Color(0.74, 0.55, 0.36);
   const addCyl = (a, b, rad, c) => {
     const d = new THREE.Vector3().subVectors(b, a);
     const L = d.length();
@@ -137,8 +184,30 @@ function bushGeo() {
     const e = p.clone().addScaledVector(dir, len);
     addCyl(p, e, rad, twig);
     if (depth >= 2) {
-      const blob = new THREE.IcosahedronGeometry(0.16 + 0.1 * r(), 0).scale(1, 0.7, 1).translate(e.x, e.y, e.z);
-      parts.push([blob, leaf.clone().multiplyScalar(0.85 + 0.3 * r()), 1]);
+      // v2-join: a spray of small leaves (20 single triangles, what the old solid blob cost),
+      // lit as one soft mass by normals that point out of the spray.
+      const R = 0.17 + 0.1 * r();
+      const lp = [];
+      const ln = [];
+      const n = new THREE.Vector3();
+      const t1 = new THREE.Vector3();
+      const t2 = new THREE.Vector3();
+      for (let k = 0; k < 20; k++) {
+        n.set(r() - 0.5, r() - 0.4, r() - 0.5).normalize();
+        const cx = e.x + n.x * R * (0.35 + 0.75 * r());
+        const cy = e.y + n.y * R * 0.75 * (0.35 + 0.75 * r());
+        const cz = e.z + n.z * R * (0.35 + 0.75 * r());
+        t1.set(r() - 0.5, r() - 0.2, r() - 0.5).normalize();
+        t2.set(r() - 0.5, r() - 0.5, r() - 0.5).cross(t1).normalize();
+        const L = 0.05 + 0.05 * r();
+        const W = 0.022 + 0.014 * r();
+        lp.push(cx - t2.x * W, cy - t2.y * W, cz - t2.z * W, cx + t2.x * W, cy + t2.y * W, cz + t2.z * W, cx + t1.x * L * 1.6, cy + t1.y * L * 1.6, cz + t1.z * L * 1.6);
+        for (let q = 0; q < 3; q++) ln.push(n.x * 0.7, 0.45 + 0.5 * n.y, n.z * 0.7);
+      }
+      const spray = new THREE.BufferGeometry();
+      spray.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
+      spray.setAttribute('normal', new THREE.Float32BufferAttribute(ln, 3));
+      parts.push([spray, leaf.clone().multiplyScalar(0.8 + 0.45 * r()), 1]);
       return;
     }
     const n = 2 + Math.floor(r() * 2);
@@ -151,10 +220,6 @@ function bushGeo() {
     const a = (s / 4) * TAU + r();
     grow(new THREE.Vector3(Math.cos(a) * 0.05, -0.05, Math.sin(a) * 0.05), new THREE.Vector3(Math.cos(a) * 0.5, 1, Math.sin(a) * 0.5).normalize(), 0.35, 0.025, 0);
   }
-  // Sand tail: a low ridge downwind (+x), 2.2 m long, buried at its edges.
-  const tail = new THREE.SphereGeometry(1, 14, 6, 0, TAU, 0, Math.PI / 2);
-  tail.scale(1.1, 0.22, 0.45).translate(0.9, -0.06, 0);
-  parts.push([tail, sand, 0]);
   const geos = parts.map(([g, c, sw]) => {
     const n = g.index ? g.toNonIndexed() : g;
     for (const k of Object.keys(n.attributes)) if (k !== 'position' && k !== 'normal') n.deleteAttribute(k);
@@ -268,29 +333,30 @@ export function createGroundCover(ctx) {
     }
     return farShadow ? farShadow.install(m) : m;
   };
-  const geos = [stoneGeo(), tuftGeo(), bushGeo(), woodGeo()];
-  const mats = [mkMat(false, 0.92), mkMat(true, 0.9), mkMat(true, 0.9), mkMat(false, 0.9)];
+  const geos = [stoneGeo(), tuftGeo(), bushGeo(), woodGeo(), driftGeo()];
+  const mats = [mkMat(false, 0.92), mkMat(true, 0.9), mkMat(true, 0.9), mkMat(false, 0.9), mkMat(false, 0.95)];
   const meshes = geos.map((g, k) => {
     const m = new THREE.InstancedMesh(g, mats[k], CAP[k]);
     m.count = 0;
     m.frustumCulled = false;
     m.receiveShadow = true;
-    m.castShadow = k !== KIND.STONE;
-    m.name = ['ground-stones', 'ground-tufts', 'ground-bushes', 'ground-wood'][k];
+    m.castShadow = k !== KIND.STONE && k !== KIND.DRIFT;
+    m.name = ['ground-stones', 'ground-tufts', 'ground-bushes', 'ground-wood', 'ground-drifts'][k];
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP[k] * 3).fill(1), 3);
     root.add(m);
     return m;
   });
 
-  /** cell key -> Float32Array records [kind, x, y, z, yaw, scale, r, g, b] */
+  /** cell key -> Float32Array records [kind, x, y, z, yaw, scale, r, g, b, slope x, slope z] */
   const cells = new Map();
   const queue = [];
-  const STRIDE = 9;
+  const STRIDE = 11;
   let lastCx = NaN;
   let lastCz = NaN;
   const lastFill = new THREE.Vector3(Infinity, 0, 0);
   let dirty = false;
   const obst = [];
+  const sandC = { r: 0, g: 0, b: 0 };
 
   function keptOut(x, z, r) {
     if (Math.hypot(x - FIRST_CAMP.x, z - FIRST_CAMP.z) < 30) return true;
@@ -341,7 +407,7 @@ export function createGroundCover(ctx) {
     const near = (u, v) => sand[Math.round(v * (G - 1)) * G + Math.round(u * (G - 1))];
     const recs = [];
     const rand = mulberry32((hash2(ci, cj, 0x5eed) * 4294967296) >>> 0);
-    const push = (kind, x, y, z, yaw, s, c) => recs.push(kind, x, y, z, yaw, s, c[0], c[1], c[2]);
+    const push = (kind, x, y, z, yaw, s, c, sx = 0, sz = 0) => recs.push(kind, x, y, z, yaw, s, c[0], c[1], c[2], sx, sz);
     const slopeAt = (u, v) => {
       const e = 1 / (G - 1);
       const hx = at(H, Math.min(1, u + e), v) - at(H, Math.max(0, u - e), v);
@@ -408,7 +474,19 @@ export function createGroundCover(ctx) {
       if (obst.length) continue;
       // Tail along the prevailing wind (the geometry's +x).
       const tone = 0.85 + 0.3 * rand();
-      push(KIND.BUSH, x, y - 0.04, z, Math.atan2(-PREVAILING_WIND.z, PREVAILING_WIND.x), 0.4 + 0.8 * rand(), [tone, tone, tone]);
+      const size = 0.4 + 0.8 * rand();
+      const yaw = Math.atan2(-PREVAILING_WIND.z, PREVAILING_WIND.x);
+      // v2-join: on the ground itself (the 8 m grid stood up to 0.3 m off it), the drift in the
+      // ground's own colour and lying on its slope.
+      const E = 0.8 * size;
+      const cx = x + PREVAILING_WIND.x * E;
+      const cz = z + PREVAILING_WIND.z * E;
+      const sx = (sampleTerrain(cx + E, cz).h - sampleTerrain(cx - E, cz).h) / (2 * E);
+      const sz = (sampleTerrain(cx, cz + E).h - sampleTerrain(cx, cz - E).h) / (2 * E);
+      const y1 = sampleTerrain(x, z).h;
+      sandAlbedoAt(sampleTerrain, x, z, sandC);
+      push(KIND.BUSH, x, y1 - 0.02, z, yaw, size, [tone, tone, tone]);
+      push(KIND.DRIFT, x, y1, z, yaw, size, [sandC.r * DRIFT_K, sandC.g * DRIFT_K, sandC.b * DRIFT_K], sx, sz);
     }
     if (rand() < per[3]) {
       const u = 0.2 + 0.6 * rand();
@@ -422,6 +500,9 @@ export function createGroundCover(ctx) {
 
   const m4 = new THREE.Matrix4();
   const q = new THREE.Quaternion();
+  const qn = new THREE.Quaternion();
+  const nrm = new THREE.Vector3();
+  const UP = new THREE.Vector3(0, 1, 0);
   const e = new THREE.Euler();
   const vp = new THREE.Vector3();
   const vs = new THREE.Vector3();
@@ -446,6 +527,11 @@ export function createGroundCover(ctx) {
         const s = recs[o + 5] * fade;
         e.set(kind === KIND.STONE ? (hash2(o, kind, 3) - 0.5) * 0.6 : 0, recs[o + 4], kind === KIND.STONE ? (hash2(o, kind, 5) - 0.5) * 0.6 : 0);
         q.setFromEuler(e);
+        if (recs[o + 9] !== 0 || recs[o + 10] !== 0) {
+          // Lie on the slope: turn up onto the ground's normal.
+          nrm.set(-recs[o + 9], 1, -recs[o + 10]).normalize();
+          q.premultiply(qn.setFromUnitVectors(UP, nrm));
+        }
         vp.set(x, recs[o + 2], z);
         if (kind === KIND.STONE) vs.set(s * (0.8 + 0.5 * hash2(o, 1, 7)), s, s * (0.8 + 0.5 * hash2(o, 2, 7)));
         else vs.set(s, s, s);

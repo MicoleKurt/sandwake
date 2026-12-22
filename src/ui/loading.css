@@ -1,271 +1,135 @@
-/* SANDWAKE loading screen and start-up failure messages (src/ui/loading.js).
-   The critical part (dark cover, which panel shows) is inlined in index.html so the very
-   first paint is already this screen; this file adds the look. Only opacity and transform
-   animate. Web-safe font stacks only, no downloaded fonts. */
+/* SANDWAKE loading screen: the non-critical part (src/ui/loading.js, loading/view.js).
+   Layout, colours and motion are inlined in index.html so the very first paint is already
+   the finished screen; this file adds the failure-panel details and the contrast and
+   forced-colours modes. Only opacity and transform animate. System font stacks only. */
 
-#boot {
-  --b-ink: #f3ead8;
-  --b-dim: rgba(243, 234, 216, 0.66);
-  --b-line: rgba(243, 234, 216, 0.16);
-  --b-sand: #d9b77e;
-  --b-shade: #0e0a07;
-  --b-serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', 'URW Palladio L', P052, Georgia, serif;
-  --b-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif;
-  --b-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
-  background: linear-gradient(180deg, #0b0806 0%, #0e0a07 55%, #17100a 100%);
-  font: 400 15px/1.55 var(--b-sans);
-  -webkit-font-smoothing: antialiased;
-  opacity: 1;
-  transition: opacity 0.9s var(--b-ease);
-}
-
-/* A low warm light under the horizon, breathing very slowly. */
-#boot .b-glow {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(120% 55% at 50% 112%, rgba(216, 150, 90, 0.2), rgba(216, 150, 90, 0.06) 45%, rgba(216, 150, 90, 0) 70%),
-    radial-gradient(60% 30% at 50% 100%, rgba(243, 214, 160, 0.08), rgba(243, 214, 160, 0) 70%);
-  animation: b-breathe 7s ease-in-out infinite alternate;
-}
-
-@keyframes b-breathe {
-  from {
-    opacity: 0.7;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-#boot .b-col {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: min(36em, 100%);
-  box-sizing: border-box;
-  text-align: center;
-}
-
-#boot .b-word {
-  margin: 0 0 clamp(28px, 6vh, 56px);
-  /* letter-spacing adds space after the last letter too: pad the left to stay centred */
-  padding-left: 0.34em;
-  font: 400 clamp(38px, 7.2vw, 92px) / 1 var(--b-serif);
-  letter-spacing: 0.34em;
-  color: var(--b-ink);
-  background: linear-gradient(180deg, #fbf3e2 0%, #f3ead8 55%, #d9b77e 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  white-space: nowrap;
-}
-
-/* ---- Progress ---------------------------------------------------------------------- */
-
-#boot .b-load {
-  display: grid;
-  grid-template-rows: 44px auto;
-  justify-items: center;
-  width: min(320px, 72vw);
-}
-
-#boot .b-track {
-  grid-area: 1 / 1;
-  align-self: center;
-  position: relative;
-  width: 100%;
-  height: 2px;
-  overflow: hidden;
-  background: var(--b-line);
-}
-
-#boot .b-fill {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, rgba(217, 183, 126, 0.75), var(--b-ink));
-  transform: scaleX(0);
-  transform-origin: 0 50%;
-  /* Runs on the compositor, so the bar still glides while the page builds the world. */
-  transition: transform 0.45s var(--b-ease);
-}
-
-/* A faint sheen travelling along the filled part, so a long single stage still reads as alive. */
-#boot .b-fill::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 250, 235, 0.55), rgba(255, 255, 255, 0));
-  transform: translateX(-100%);
-  animation: b-sheen 2.6s var(--b-ease) infinite;
-}
-
-@keyframes b-sheen {
-  to {
-    transform: translateX(100%);
-  }
-}
-
-#boot .b-stage {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  width: 100%;
-  height: 1.3em;
-  margin: 4px 0 0;
-  font: 500 11px/1.3 var(--b-sans);
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--b-dim);
-  white-space: nowrap;
-}
-
-#boot .b-pct {
-  font-variant-numeric: tabular-nums;
-}
-
-#boot button {
-  min-width: 10em;
-  padding: 9px 22px;
-  border: 1px solid rgba(243, 234, 216, 0.42);
-  border-radius: 2px;
-  background: rgba(14, 10, 7, 0.4);
-  font: 500 12px/1.3 var(--b-sans);
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--b-ink);
-  cursor: pointer;
-  transition: border-color 0.2s, background-color 0.2s;
-}
-
-#boot button:hover,
-#boot button:focus-visible {
-  border-color: var(--b-ink);
-  background: rgba(243, 234, 216, 0.08);
-}
-
-#boot button:focus-visible {
-  outline: 2px solid var(--b-ink);
-  outline-offset: 3px;
-}
-
-#boot .b-go {
-  grid-area: 1 / 1;
-  align-self: center;
-}
-
-#boot .b-go[hidden] {
-  display: none;
-}
-
-#boot[data-state='ready'] .b-track,
-#boot[data-state='ready'] .b-stage {
-  visibility: hidden;
-}
-
-/* ---- Phones and small touch screens ------------------------------------------------ */
-
-#boot .b-touch {
-  max-width: 26em;
-  margin: 32px 0 0;
-  font: 400 14px/1.55 var(--b-sans);
-  color: var(--b-dim);
-}
-
-/* Touch-only devices (the same test as touchOnly() in loading.js); a narrow desktop window
-   is still a desktop. */
-@media (hover: none) and (pointer: coarse) and (not (any-pointer: fine)) {
-  #boot .b-touch {
-    display: block;
-  }
-}
-
-html[data-boot] #boot .b-touch {
-  display: none;
-}
-
-/* ---- Failure messages -------------------------------------------------------------- */
-
-#boot .b-err {
-  width: 100%;
-  text-align: left;
-  color: var(--b-ink);
-}
-
-#boot .b-err h2 {
+#boot .b-err p {
   margin: 0 0 10px;
-  font: 400 clamp(22px, 3vw, 28px) / 1.2 var(--b-serif);
-  letter-spacing: 0.01em;
+  color: #f3ead8;
 }
 
-#boot .b-err p,
 #boot .b-err li {
-  color: rgba(243, 234, 216, 0.86);
-}
-
-#boot .b-err ul {
-  margin: 12px 0 0;
-  padding-left: 1.2em;
-}
-
-#boot .b-err li + li {
-  margin-top: 6px;
+  margin: 4px 0;
 }
 
 #boot .b-err code {
-  font: 13px/1.4 ui-monospace, Consolas, 'Courier New', monospace;
-  color: var(--b-sand);
+  font: 13px/1.4 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  color: #f6dc9a;
 }
 
-#boot .b-err details {
-  margin-top: 16px;
-  color: var(--b-dim);
+#boot details {
+  margin-top: 14px;
+  color: #c9bda6;
 }
 
-#boot .b-err summary {
+#boot summary {
   cursor: pointer;
-  font: 500 11px/1.3 var(--b-sans);
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  letter-spacing: 0.08em;
 }
 
 #boot .b-detail {
-  max-height: 10em;
-  margin: 10px 0 0;
-  padding: 10px 12px;
+  max-height: 30vh;
   overflow: auto;
-  border-left: 1px solid var(--b-line);
-  font: 12px/1.45 ui-monospace, Consolas, 'Courier New', monospace;
+  padding: 10px 12px;
+  border: 1px solid rgba(243, 234, 216, 0.16);
+  background: rgba(0, 0, 0, 0.35);
+  font: 12px/1.45 ui-monospace, 'Cascadia Mono', Consolas, monospace;
   white-space: pre-wrap;
   word-break: break-word;
-  color: var(--b-dim);
+  color: #f3ead8;
 }
 
-#boot .b-acts {
-  margin: 22px 0 0;
+#boot .b-slow p:not(.b-acts) {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #f3ead8;
 }
 
-/* When an error shows, the wordmark steps back. */
-html[data-boot] #boot .b-word {
-  margin-bottom: 28px;
-  font-size: clamp(26px, 4vw, 44px);
-}
-
-/* ---- Hand-over to the title screen ------------------------------------------------- */
-
-#boot[data-state='done'] {
-  opacity: 0;
-  pointer-events: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  #boot .b-glow,
-  #boot .b-fill::after {
-    animation: none;
+/* Higher contrast on request: a thicker line, all text in Bone. */
+@media (prefers-contrast: more) {
+  #boot .b-track {
+    height: 2px;
+    background: rgba(243, 234, 216, 0.5);
   }
+  #boot .b-step,
+  #boot .b-hint,
+  #boot .b-err ul,
+  #boot details,
+  #boot .b-pc {
+    color: #f3ead8;
+  }
+  #boot .b-vig,
+  #boot .b-sky {
+    display: none;
+  }
+}
+
+/* Windows high contrast and other forced palettes: system colours, no decoration. */
+@media (forced-colors: active) {
   #boot {
-    transition-duration: 0.3s;
+    background: Canvas;
+    color: CanvasText;
   }
+  #boot .b-sky,
+  #boot .b-vig,
+  #boot .b-ridge,
+  #boot .b-tip {
+    display: none;
+  }
+  #boot .b-track {
+    background: GrayText;
+  }
+  #boot .b-fill {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+  #boot .b-fill::after {
+    display: none;
+  }
+  #boot .b-num,
+  #boot .b-pc,
+  #boot .b-step,
+  #boot .b-hint {
+    color: CanvasText;
+  }
+  #boot button {
+    border-color: ButtonText;
+    background: ButtonFace;
+    color: ButtonText;
+  }
+}
+
+/* ---- Begin and Continue: the cover while the ground at the arrival spot is built
+   (src/core/arrival.js, spec L11). It takes the clicks meant for the title under it. */
+#fade.on {
+  pointer-events: auto;
+}
+
+#arrival {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  width: min(420px, 72vw);
+  margin: 0;
+  padding-top: 16px;
+  transform: translateX(-50%);
+  border-top: 1px solid rgba(232, 184, 96, 0.45);
+  color: #c9bda6;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  line-height: 1.5;
+  text-align: center;
+  text-transform: uppercase;
+  opacity: 0;
+  transition: opacity 0.5s ease-out;
+}
+
+#arrival.on {
+  opacity: 1;
 }

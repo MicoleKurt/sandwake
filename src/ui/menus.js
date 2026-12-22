@@ -11,7 +11,9 @@
 import { startGame, pauseGame, resumeGame } from '../game/flow.js';
 import { creditLine } from './hud.js';
 import { START_TIME } from '../world/sky.js';
+import { FIRST_CAMP } from '../world/heightfield.js';
 import { installPolish } from './polish/index.js';
+import { createArrival, WAIT_LINE } from '../core/arrival.js';
 
 /** Settings keys used by the menus, mapped onto the names in `core/settings.js`. */
 export const KEYS = Object.freeze({
@@ -219,19 +221,75 @@ export function createMenuSystem(ctx) {
     if (state.mode === 'title' && !panelOpen()) focusTitle();
   }
 
+  // ---- Begin and Continue: black, move, wait for the ground, fade in (core/arrival.js) ------
   let starting = false;
-  /** Fade to black, run `fn`, fade back in. Ignores repeats while a start is under way. */
+  /** Escape, P or a lost pointer lock while the cover was up: arrive paused. */
+  let pauseAsked = false;
+  /** The pointer was locked at some moment of this start. */
+  let hadLock = false;
+  const waitLine = document.createElement('p');
+  waitLine.id = 'arrival';
+  waitLine.setAttribute('role', 'status');
+  fade.appendChild(waitLine);
+
+  function liftCover() {
+    starting = false;
+    title.classList.remove('leaving');
+    fade.classList.remove('on');
+    setTimeout(() => {
+      if (!starting) waitLine.textContent = ''; // it faded out with the cover
+    }, 1300);
+    if (pauseAsked) doPause(); // no-op unless in play
+  }
+  const arrival = createArrival(ctx, {
+    onLine(on) {
+      waitLine.textContent = on ? WAIT_LINE : '';
+      waitLine.classList.toggle('on', on);
+    },
+    onLift: liftCover,
+  });
+
+  /**
+   * Fade to black, run `fn` (it moves the player), and fade back in once the ground there is
+   * drawn. Ignores repeats while a start is under way.
+   */
   function fadeThrough(fn) {
     if (starting) return;
     starting = true;
+    pauseAsked = false;
+    hadLock = false;
+    waitLine.textContent = '';
+    waitLine.classList.remove('on');
     title.classList.add('leaving');
     fade.classList.add('on');
     setTimeout(() => {
-      fn();
-      starting = false;
-      fade.classList.remove('on');
+      try {
+        fn();
+      } catch (err) {
+        console.error('[menus] start failed', err);
+      }
+      if (state.mode === 'title') liftCover();
+      else arrival.begin();
     }, 600);
   }
+
+  // Under the cover only movement keys reach the game (a held W walks on arrival); the rest
+  // (chart, photo mode, horn, a second Enter on the button) is dropped. Capture phase, and
+  // created before the map system, so this listener runs before theirs.
+  const HOLD_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
+  /** @param {KeyboardEvent} e */
+  function onCoverKey(e) {
+    if (!starting || e.ctrlKey || e.metaKey || e.altKey || HOLD_KEYS.has(e.code)) return;
+    if (e.code === 'Escape' || e.code === 'KeyP') pauseAsked = true;
+    if (['Tab', 'Space', 'Enter', 'Escape'].includes(e.code)) e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+  window.addEventListener('keydown', onCoverKey, true);
+  // The cover takes the clicks meant for the title under it; one of them can win the pointer
+  // lock back if the browser refused it.
+  fade.addEventListener('click', () => {
+    if (starting && !ctx.input.locked && !pauseAsked) ctx.input.requestLock();
+  });
 
   function begin() {
     ctx.input.requestLock();
@@ -717,6 +775,11 @@ export function createMenuSystem(ctx) {
   });
 
   function onLockChange() {
+    if (starting) {
+      if (document.pointerLockElement) hadLock = true;
+      else if (hadLock) pauseAsked = true;
+      return;
+    }
     if (!document.pointerLockElement && PLAY.has(state.mode)) doPause();
   }
   document.addEventListener('pointerlockchange', onLockChange);
@@ -858,6 +921,8 @@ export function createMenuSystem(ctx) {
   return {
     /** Open the pause dialog (no-op outside play). */
     pause: doPause,
+    /** The wait under the cover after Begin or Continue; the main loop drives it. */
+    arrival,
     /** @param {number} dt */
     update(dt) {
       polish.update(dt);
@@ -876,7 +941,8 @@ export function createMenuSystem(ctx) {
         if (!ready) {
           readyTimer += dt;
           if (readyTimer > 10) setReady();
-          else if (ctx.systems.world?.terrain?.stats?.ready && !compiling) {
+          // v2-join: and until the camp floor is whole (scatter.nearPaved).
+          else if (ctx.systems.world?.terrain?.stats?.ready && ctx.systems.scatter?.nearPaved?.(FIRST_CAMP.x, FIRST_CAMP.z) !== false && !compiling) {
             // Compile every material in the scene before Begin is offered, so the first
             // seconds of play do not hitch on shader compiles.
             compiling = true;
@@ -896,6 +962,9 @@ export function createMenuSystem(ctx) {
       document.removeEventListener('pointerlockchange', onLockChange);
       canvas.removeEventListener('click', onCanvasClick);
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onCoverKey, true);
+      arrival.dispose();
+      waitLine.remove();
       picker.remove();
       polish.dispose();
     },

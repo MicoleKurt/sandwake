@@ -357,7 +357,7 @@ function vnoise3(x, y, z, seed) {
 /** Most the dressing of a wrap's lower tiers can stand outside the enclosure outline, metres. */
 const DRESS_MAX = 13;
 /** Radius of the rounded shoulder at a tier's top edge, metres (plus up to 1.5 m of noise). */
-const SHOULDER = 2.4;
+const SHOULDER = 1.05;
 /** Column record layout (per (x, z) of the meshing grid). */
 const C_RR = 0;
 const C_PHI = 1;
@@ -376,7 +376,11 @@ const C_WARP = 18;
 const C_RHO = 19;
 const C_PHT = 20; // phi as a table coordinate, 0..NPHI
 const C_DIP = 21;
-const C_STRIDE = 22;
+const C_B0 = 22; // v2-props M1: block column coordinate across joint set 0 (spacings)
+const C_B1 = 23; //   ... and across joint set 1
+const C_APR = 24; // v2-props review 2: talus apron surface under the column (NaN: not read yet)
+const C_RWALL = 25; //   ... and the wall radius at the talus top at this angle
+const C_STRIDE = 26;
 const NPHI = 256;
 const YSTEP = 2;
 
@@ -434,6 +438,83 @@ export function formationFieldLook(shape, noiseBand, dep) {
     hardT[i] = h.macro;
     fineT[i] = h.fine;
   }
+  // v2-props M1 6.1: cliff units (runs of hard rock) numbered, so each block column retreats
+  // by its own amount in each unit. Filtered at 1.5 m whatever the cell, so every LOD has
+  // the same units (the same skyline and wall plan at 2 km as at 50 m).
+  const unitT = new Int16Array(nS);
+  const unitLo = [0];
+  {
+    let u = 0;
+    let prev = -1;
+    for (let i = 0; i < nS; i++) {
+      const hard = hardnessLod(pal, sy0 + i * 0.25 + L.f0, 1.5).macro > 0.5 ? 1 : 0;
+      if (hard !== prev) {
+        u++;
+        unitLo[u] = i;
+      }
+      prev = hard;
+      unitT[i] = u;
+    }
+    unitLo[u + 1] = nS;
+  }
+  // Block columns between two vertical joint sets: set 0 is the formation's first joint
+  // family (its slots lie on block boundaries); set 1 crosses it at 80-100 degrees (the
+  // shape's second family is within 30 degrees of the first, too close to make blocks).
+  const J0 = shape.joints[0];
+  const a1 = Math.atan2(J0.dz, J0.dx) + ((80 + 20 * ((spec.seed >>> 7) % 1000) / 1000) * Math.PI) / 180;
+  const J1 = { dx: Math.cos(a1), dz: Math.sin(a1), s: shape.joints[1].s * 1.1, o: shape.joints[1].o };
+  const blocksOn = kind !== 'fin';
+  const blockMax = kind === 'spire' ? 1.6 : kind === 'fin' ? 2.2 : 7.5;
+  const capStep = kind === 'butte' || kind === 'tower' ? 2.4 : kind === 'spire' ? 0.8 : 1.4;
+  const seedBk = (spec.seed ^ 0x3b1d) >>> 0;
+  // The steps between blocks and between units are ramps one cell wide (a jump in the field
+  // gives surface nets torn faces and wrong normals); corners stay as sharp as the mesh allows.
+  const rampW = 0.9 * cell + 0.3;
+  const insOf = (b0, b1, unit) => {
+    const h = hash(seedBk, b0 * 7919 + b1, unit, 83) / 4294967296;
+    return 0.6 + blockMax * h * h;
+  };
+  /** Block inset at column o and strata row si, ramped across unit boundaries too. */
+  const blockInsY = (o, si) => {
+    const un = unitT[si];
+    const lo = (si - unitLo[un]) * 0.25;
+    const hi = (unitLo[un + 1] - si) * 0.25;
+    let ins = blockIns(col[o + C_B0], col[o + C_B1], un);
+    if (lo < rampW && un > 1) ins += (blockIns(col[o + C_B0], col[o + C_B1], un - 1) - ins) * 0.5 * (1 - lo / rampW);
+    else if (hi < rampW) ins += (blockIns(col[o + C_B0], col[o + C_B1], un + 1) - ins) * 0.5 * (1 - hi / rampW);
+    return ins;
+  };
+  const blockIns = (u0, u1, unit) => {
+    const b0 = Math.floor(u0);
+    const b1 = Math.floor(u1);
+    const f0 = u0 - b0;
+    const f1 = u1 - b1;
+    const e0 = Math.min(0.5, rampW / J0.s);
+    const e1 = Math.min(0.5, rampW / J1.s);
+    let n0 = b0;
+    let t0 = 0;
+    if (f0 < e0) {
+      n0 = b0 - 1;
+      t0 = 0.5 * (1 - f0 / e0);
+    } else if (f0 > 1 - e0) {
+      n0 = b0 + 1;
+      t0 = 0.5 * (1 - (1 - f0) / e0);
+    }
+    let n1 = b1;
+    let t1 = 0;
+    if (f1 < e1) {
+      n1 = b1 - 1;
+      t1 = 0.5 * (1 - f1 / e1);
+    } else if (f1 > 1 - e1) {
+      n1 = b1 + 1;
+      t1 = 0.5 * (1 - (1 - f1) / e1);
+    }
+    let v = (1 - t0) * (1 - t1) * insOf(b0, b1, unit);
+    if (t0 > 0) v += t0 * (1 - t1) * insOf(n0, b1, unit);
+    if (t1 > 0) v += (1 - t0) * t1 * insOf(b0, n1, unit);
+    if (t0 > 0 && t1 > 0) v += t0 * t1 * insOf(n0, n1, unit);
+    return v;
+  };
   // ---- noise tables over (angle, height): ledge break-up, buttress and flute wander.
   const nY = Math.ceil((H + L.topExtra + 50) / YSTEP) + 2;
   const ty0 = shape.baseY - 20;
@@ -507,6 +588,23 @@ export function formationFieldLook(shape, noiseBand, dep) {
     col[o + C_RR] = rr;
     col[o + C_PHI] = phi;
     col[o + C_TOP] = topAt(x, z);
+    // v2-props M1 6.1/6.2: block column of this point and the plane of its face; each block
+    // has its own top (down only, 0.4 to capStep m): a stepped rim, notched against the sky.
+    {
+      const u0 = (dx * J0.dx + dz * J0.dz + J0.o) / J0.s;
+      const u1 = (dx * J1.dx + dz * J1.dz + J1.o) / J1.s;
+      col[o + C_B0] = u0;
+      col[o + C_B1] = u1;
+      if (blocksOn) {
+        // Same ramp as the walls, so the rim steps are short vertical faces, not torn.
+        const b0 = Math.floor(u0);
+        const b1 = Math.floor(u1);
+        const hb = hash(seedBk, b0, b1, 97) / 4294967296;
+        const e = Math.min(0.5, rampW / Math.min(J0.s, J1.s));
+        const edge = Math.min(u0 - b0, 1 - (u0 - b0), u1 - b1, 1 - (u1 - b1));
+        col[o + C_TOP] -= (0.4 + (capStep - 0.4) * hb) * (hb < 0.15 ? 0.2 : 1) * smoothstep(0, e, edge);
+      }
+    }
     col[o + C_PLAN] = dep.angLerp(shape.plan, phi);
     col[o + C_YB] = dep.angLerp(shape.gBase, phi) + dep.angLerp(shape.talus, phi) + 3;
     col[o + C_FOFF] = strataY(x, 0, z) - L.f0;
@@ -516,14 +614,17 @@ export function formationFieldLook(shape, noiseBand, dep) {
     col[o + C_BUTT] = (phi / TAU) * nB + L.buttPh;
     col[o + C_FLUTE] = (phi / TAU) * fluteN;
     col[o + C_TERR] = NaN;
+    col[o + C_APR] = NaN;
+    col[o + C_RWALL] = dep.apronY ? dep.angLerp(shape.rWall, phi) : Infinity;
     col[o + C_FOOT] = encl ? dep.angLerp(encl[1], phi) * 1.03 + 8.5 : 0;
     for (let q = 0; q < 2; q++) {
       const J = joints[q];
       const u = (dx * J.dx + dz * J.dz + J.o) / J.s;
       const n = Math.round(u);
       const h = hash(J.seed, n, 0, 71) / 4294967296;
-      col[o + C_J + q * 3] = h > 0.72 ? -1 : Math.abs(u - n) * J.s;
-      col[o + C_J + q * 3 + 1] = h;
+      // v2-props M1 6.1: about 35% of joint lines open as slots (the rest are block corners).
+      col[o + C_J + q * 3] = h > 0.35 ? -1 : Math.abs(u - n) * J.s;
+      col[o + C_J + q * 3 + 1] = h / 0.35;
       col[o + C_J + q * 3 + 2] = hash(J.seed, n, 1, 71) / 4294967296;
     }
     // Alcoves this column can meet (bit per alcove).
@@ -540,7 +641,8 @@ export function formationFieldLook(shape, noiseBand, dep) {
     col[o + C_ALC] = mask;
     // Lower tiers of a wrap: how far the outline is pushed out at this angle (25-35 m waves).
     col[o + C_WARP] = encl ? 1.6 + 1.6 * nzB.simplex(cp * L.warpK - 7, sp * L.warpK + 2) : 0;
-    col[o + C_RHO] = encl ? SHOULDER + 0.75 + 0.75 * nzN.simplex(x / 17, z / 17) : 0;
+    // v2-props M1: tight shoulders (0.6-1.5 m; 2.4-3.9 m rounded every tier edge into wax).
+    col[o + C_RHO] = encl ? SHOULDER + 0.45 * nzN.simplex(x / 17, z / 17) : 0;
     // Cover over the terrain: toward the footprint edge it dips under the ground, along a
     // line broken by noise (11 m and 4 m) instead of a ruled one.
     if (encl) {
@@ -577,6 +679,32 @@ export function formationFieldLook(shape, noiseBand, dep) {
       col[o + C_TERR] = h;
     }
     return h;
+  };
+  /** v2-props review 2: the talus apron surface under a column (cached per column). */
+  const aprAt = (o, x, z) => {
+    let h = col[o + C_APR];
+    if (h !== h) {
+      h = dep.apronY(col[o + C_PHI], col[o + C_RR], terrAt(o, x, z));
+      col[o + C_APR] = h;
+    }
+    return h;
+  };
+  /**
+   * v2-props review 2: outside the wall foot the rock stays under the apron. The slope-forming
+   * pedestal (profileScale) runs out over the apron with a gentler, convex slope, so without
+   * this it buried the apron, its fans and fallen blocks under a sanded rock cone, and its
+   * toe stood 2-5 m over the ground beyond the collider (a camera there was inside rock).
+   */
+  const apronCap = (o, x, y, z, f) => {
+    const rw = col[o + C_RWALL];
+    const rr = col[o + C_RR];
+    if (rr < rw - 1) return f;
+    const ramp = Math.max(0, rw + 2.5 - rr) * 2.5;
+    // The apron is never more than 1.2 m under the terrain: well below it the cap cannot bite
+    // (no apron evaluation for the buried columns of the bottom rows).
+    if (terrAt(o, x, z) - 1.9 - y + ramp >= f) return f;
+    const lim = aprAt(o, x, z) - 0.7 - y + ramp;
+    return lim < f ? lim : f;
   };
   // Enclosure tier tables: level heights.
   const floorY = shape.floor;
@@ -642,8 +770,11 @@ export function formationFieldLook(shape, noiseBand, dep) {
       R -= erosion * (1 - macro) * tab2(brkT, pt, y);
       if (fineBed > 0) R -= fineBed * (1 - fineT[si]) * (1 - capHard);
       const wob = tab2(wobT, pt, y);
+      // v2-props M1 6.1: in cliff units the wall is block columns with flat faces (below);
+      // the sinuous buttresses and fluting stay only in slope-forming units.
+      const blockK = blocksOn && lift > 0 ? (0.5 + 0.5 * smoothstep(0.35, 0.65, macro)) * lift * (1 - 0.5 * capHard) : 0;
       // Buttresses in cliff units: recesses between ribs, deeper upward.
-      if (lift > 0 && nB > 0) {
+      if (lift > 0 && nB > 0 && blockK < 0.999) {
         const u = col[o + C_BUTT] + 0.18 * wob;
         const kq = Math.floor(u);
         const fr = Math.abs(u - kq - 0.5);
@@ -651,14 +782,20 @@ export function formationFieldLook(shape, noiseBand, dep) {
         let a = buttTab[((kq % nB) + nB) % nB];
         // Far LODs: deep enough to shade at 500 m.
         if (a > 2.5) a += (Math.max(a, 5.5) - a) * coarse;
-        R -= a * (1 - rib) * smoothstep(0.35, 0.65, macro) * (0.7 + 0.3 * hn) * lift * (1 - 0.6 * capHard);
+        R -= a * (1 - rib) * smoothstep(0.35, 0.65, macro) * (0.7 + 0.3 * hn) * lift * (1 - 0.6 * capHard) * (1 - blockK);
       }
       // Vertical fluting.
       if (fluteA > 0) {
         const tf = col[o + C_FLUTE] + 0.15 * wob;
-        R -= fluteA * Math.pow(Math.abs(Math.sin(Math.PI * tf)), 0.6) * smoothstep(0.05, 0.2, hn);
+        R -= fluteA * Math.pow(Math.abs(Math.sin(Math.PI * tf)), 0.6) * smoothstep(0.05, 0.2, hn) * (1 - 0.8 * blockK);
       }
       f = R - rr;
+      if (blockK > 0) {
+        // Each block column retreats by its own amount per cliff unit (0.6 m .. blockMax),
+        // its face a plane (the block's outward direction), meeting its neighbours at sharp
+        // vertical corners on the joint lines. Never outside the old wall (min with it).
+        f -= blockInsY(o, si) * blockK;
+      }
       // Joint slots (V-shaped in plan). The part of a slot narrower than 1.3 cells is not cut:
       // the mesh would turn it into teeth.
       for (let q = 0; q < 2; q++) {
@@ -671,10 +808,15 @@ export function formationFieldLook(shape, noiseBand, dep) {
         const w0 = (0.8 + 3.5 * h * h) * (1 + 0.8 * smoothstep(0.8, 1, hn)) * (kind === 'spire' ? 0.6 : 1);
         let depth = (4 + 22 * h2) * (1 + 1.5 * s85);
         const inner = R - depth;
-        const cut = (1.3 * cell - w0) / 0.35;
-        if (cut > 0) depth -= cut;
-        if (depth < 1.5 * cell) continue;
-        const w = w0 + Math.max(0, rr - inner) * 0.35;
+        // v2-props M1 6.2: a slot the mesh cannot hold is widened to 1.5 cells and made
+        // shallower, not dropped, so far LODs keep the same notches in the skyline.
+        let wq = w0;
+        if (wq < 1.5 * cell) {
+          depth *= 0.4 + 0.6 * (wq / (1.5 * cell));
+          wq = 1.5 * cell;
+        }
+        if (depth < 1.5 * cell) depth = 1.5 * cell;
+        const w = wq + Math.max(0, rr - inner) * 0.35;
         const v = Math.max(d - w * 0.5, R - depth - rr);
         if (v < f) f = v;
       }
@@ -703,18 +845,19 @@ export function formationFieldLook(shape, noiseBand, dep) {
       // Ridged relief, band-limited to the cell size.
       if (f < noiseBand && f > -noiseBand) {
         const n1 = vnoise3(x / 7.5, y / 5.5, z / 7.5, seedN);
-        f += 1.1 * (0.35 - Math.abs(n1));
+        // (Lower on block faces: the round lumps made cliffs look melted.)
+        f += (1.1 - 0.7 * blockK) * (0.35 - Math.abs(n1));
         if (fineK > 0) f += 0.35 * fineK * vnoise3(x / 2.7, y / 2.2, z / 2.7, seedN + 7);
       }
     }
-    if (!encl) return f;
+    if (!encl) return dep.apronY ? apronCap(o, x, y, z, f) : f;
     // ---- Wraps: never inside the heightfield butte.
     const rel = (y - floorY) / peak;
     const topRel = levels[nLev - 1] + 0.08;
     if (rel <= 0.2) {
       // The foot is unchanged: colliders and the apron read it.
       const e = levelR(1, phi) - rr;
-      return f > e ? f : e;
+      return dep.apronY ? apronCap(o, x, y, z, f > e ? f : e) : f > e ? f : e;
     }
     // Above its foot the butte's lower tiers are rock too: each tier of the enclosure is a
     // slab whose outline is pushed out by ribs, hard beds and a battered base (always outward,
@@ -732,7 +875,11 @@ export function formationFieldLook(shape, noiseBand, dep) {
       const wob = tab2(wobT, pt, y);
       const u = col[o + C_BUTT] * 1.37 + 0.2 * wob;
       const fr = Math.abs(u - Math.floor(u) - 0.5);
-      const ribs = col[o + C_WARP] + 2.4 * smoothstep(0.34, 0.1, fr) + (fluteA > 0 ? 0.6 * fluteA * Math.abs(Math.sin(Math.PI * (col[o + C_FLUTE] + 0.15 * wob))) : 0);
+      // v2-props M1 6.1: the tiers are block columns too: each block stands out by its own
+      // amount (0.8-3.5 m, always outward), flat between sharp steps on the joint lines.
+      const ribs = blocksOn
+        ? 0.5 * col[o + C_WARP] + 0.8 + (blockMax + 1.2 - blockInsY(o, si)) * 0.45
+        : col[o + C_WARP] + 2.4 * smoothstep(0.34, 0.1, fr) + (fluteA > 0 ? 0.6 * fluteA * Math.abs(Math.sin(Math.PI * (col[o + C_FLUTE] + 0.15 * wob))) : 0);
       const beds = Math.min(3, erosion * 0.45) * hardT[si] * tab2(brkT, pt, y);
       for (let q = li; q >= li - 1 && q >= 1; q--) {
         let r = levelR(q, phi);
@@ -743,7 +890,8 @@ export function formationFieldLook(shape, noiseBand, dep) {
         if (q === nLev - 1) r = (r - 2.5) * Math.max(0, 1 - Math.max(0, rel - levels[q]) / 0.08) + 2.5;
         const tierH = yTop - yBase;
         // Battered base on the upper tiers (a slope-forming foot standing on the terrace below).
-        const batter = q >= 2 ? Math.min(6, 0.45 * tierH) * Math.pow(Math.max(0, 1 - (y - yBase) / (0.7 * tierH)), 1.6) : 0;
+        // (v2-props: the first tier too, so it does not stand over its foot as a thin sheet.)
+        const batter = q >= 1 ? Math.min(6, 0.45 * tierH) * Math.pow(Math.max(0, 1 - (y - yBase) / (0.7 * tierH)), 1.6) : 0;
         r = Math.min(r + (ribs + beds + batter) * dressK, maxR);
         const v = tierF(r, rr, yTop, y, rho);
         if (v > e) e = v;
@@ -757,7 +905,7 @@ export function formationFieldLook(shape, noiseBand, dep) {
       const cov = Math.min(terrAt(o, x, z) + clr - col[o + C_DIP] - y, (rel - 0.2) * peak);
       if (cov > f) f = cov;
     }
-    return f;
+    return dep.apronY ? apronCap(o, x, y, z, f) : f;
   };
   /**
    * Tell the field which grid it will be sampled on (enables the per-column cache).
@@ -930,4 +1078,103 @@ export function formationVertexLook(shape, net, ao, dep) {
     }
   }
   return ao;
+}
+
+/**
+ * v2-props review 2 (M1 crease normals): split the shading where the surface folds by more
+ * than `deg` degrees. Surface nets give every vertex the field gradient, which rounds each
+ * block edge and tier shoulder over a whole cell (the "melted wax" look at 6-60 m). A
+ * triangle whose face normal is more than `deg` from one of its corners' normals gets its
+ * own copy of that corner; copies on the same side of the fold are shared and take the
+ * area-weighted mean of their faces' normals. Pure; returns a new net (same fields).
+ * @param {{position: Float32Array, normal: Float32Array, index: Uint32Array, count: number}} net
+ * @param {number} [deg]
+ */
+export function splitCreases(net, deg = 50) {
+  const g = splitCreasesSliced(net, deg);
+  let r = g.next();
+  while (!r.done) r = g.next();
+  return r.value;
+}
+
+/** `splitCreases` as a generator (yields every 0.6 ms; formation builds are sliced). */
+export function* splitCreasesSliced(net, deg = 50) {
+  let t0 = performance.now();
+  const p = net.position;
+  const n = net.normal;
+  const idx = net.index;
+  const cosMin = Math.cos((deg * Math.PI) / 180);
+  const nt = idx.length / 3;
+  /** @type {Map<number, number[]>} vertex -> copies */
+  const copies = new Map();
+  const extra = []; // [src, nx, ny, nz] per copy (normal sums)
+  const out = new Uint32Array(idx.length);
+  let nc = net.count;
+  for (let t = 0; t < nt; t++) {
+    const a = idx[t * 3];
+    const b = idx[t * 3 + 1];
+    const c = idx[t * 3 + 2];
+    const ux = p[b * 3] - p[a * 3];
+    const uy = p[b * 3 + 1] - p[a * 3 + 1];
+    const uz = p[b * 3 + 2] - p[a * 3 + 2];
+    const vx = p[c * 3] - p[a * 3];
+    const vy = p[c * 3 + 1] - p[a * 3 + 1];
+    const vz = p[c * 3 + 2] - p[a * 3 + 2];
+    const fx = uy * vz - uz * vy;
+    const fy = uz * vx - ux * vz;
+    const fz = ux * vy - uy * vx;
+    const fl = Math.hypot(fx, fy, fz);
+    for (let k = 0; k < 3; k++) {
+      const v = idx[t * 3 + k];
+      out[t * 3 + k] = v;
+      if (fl < 1e-9) continue;
+      const d = (n[v * 3] * fx + n[v * 3 + 1] * fy + n[v * 3 + 2] * fz) / fl;
+      if (d >= cosMin) continue;
+      let list = copies.get(v);
+      if (!list) {
+        list = [];
+        copies.set(v, list);
+      }
+      let use = -1;
+      for (const ci of list) {
+        const e = (ci - net.count) * 4;
+        const l = Math.hypot(extra[e + 1], extra[e + 2], extra[e + 3]) || 1;
+        if ((extra[e + 1] * fx + extra[e + 2] * fy + extra[e + 3] * fz) / (l * fl) > 0.8) {
+          use = ci;
+          break;
+        }
+      }
+      if (use < 0) {
+        use = nc++;
+        list.push(use);
+        extra.push(v, 0, 0, 0);
+      }
+      const e = (use - net.count) * 4;
+      extra[e + 1] += fx;
+      extra[e + 2] += fy;
+      extra[e + 3] += fz;
+      out[t * 3 + k] = use;
+    }
+    if ((t & 1023) === 0 && performance.now() - t0 > 0.6) {
+      yield;
+      t0 = performance.now();
+    }
+  }
+  if (nc === net.count) return net;
+  const pos = new Float32Array(nc * 3);
+  const nor = new Float32Array(nc * 3);
+  pos.set(p.subarray(0, net.count * 3));
+  nor.set(n.subarray(0, net.count * 3));
+  for (let i = net.count; i < nc; i++) {
+    const e = (i - net.count) * 4;
+    const s = extra[e];
+    pos[i * 3] = p[s * 3];
+    pos[i * 3 + 1] = p[s * 3 + 1];
+    pos[i * 3 + 2] = p[s * 3 + 2];
+    const l = Math.hypot(extra[e + 1], extra[e + 2], extra[e + 3]) || 1;
+    nor[i * 3] = extra[e + 1] / l;
+    nor[i * 3 + 1] = extra[e + 2] / l;
+    nor[i * 3 + 2] = extra[e + 3] / l;
+  }
+  return { ...net, position: pos, normal: nor, index: out, count: nc };
 }

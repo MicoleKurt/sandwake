@@ -16,6 +16,7 @@
  * `BODY`, `SCALE`), never from the old 160 m animal's literals.
  * @module worm/wormSim
  */
+import { createMouthState, resetMouthState, mouthTarget, stepMouth } from './mouth/mouthDriver.js';
 
 // ---------------------------------------------------------------------------------------
 // Shared constants (the contract every other Waker module reads)
@@ -74,14 +75,13 @@ export const SCALE = Object.freeze({
  * grows into the trunk, a constant trunk, and a long taper to the tail tip.
  */
 export const BODY = Object.freeze({
-  /** Radius at the snout tip. */
-  R_TIP: 3.2 * SCALE.HEAD_K,
-  /** Radius at the end of the head (s = HEAD_LEN): the crest seats here, about 15 m. */
-  R_HEAD: 5.6 * SCALE.HEAD_K,
-  /** End of the head swell. */
-  HEAD_S: WORM.HEAD_LEN,
-  /** End of the neck: the trunk radius from here (the saddle sits on the trunk). */
-  NECK_S: 70,
+  /**
+   * Radius at the jaws' hinge: a little more than the trunk. Never less: a front that tapers to
+   * a rounded end is an obscene outline (docs/specs/waker-worm-design.md section 2, Head).
+   */
+  R_TIP: 20.4,
+  /** The head's extra girth has eased into the trunk radius by here (ahead of hooks and saddle). */
+  NECK_S: 58,
   /** Start of the tail taper. */
   TAPER_S: 225,
   /** Taper exponent. */
@@ -117,8 +117,7 @@ export function smoothstep(a, b, x) {
  */
 export function bodyRadius(s) {
   const B = BODY;
-  if (s < B.HEAD_S) return B.R_TIP + (B.R_HEAD - B.R_TIP) * smooth(s / B.HEAD_S);
-  if (s < B.NECK_S) return B.R_HEAD + (WORM.R_TRUNK - B.R_HEAD) * smooth((s - B.HEAD_S) / (B.NECK_S - B.HEAD_S));
+  if (s < B.NECK_S) return B.R_TIP + (WORM.R_TRUNK - B.R_TIP) * smooth(s / B.NECK_S);
   if (s < B.TAPER_S) return WORM.R_TRUNK;
   const u = Math.min(1, (s - B.TAPER_S) / (WORM.LENGTH - B.TAPER_S));
   return WORM.R_TAIL + (WORM.R_TRUNK - WORM.R_TAIL) * (1 - Math.pow(u, B.TAPER_EXP));
@@ -133,8 +132,7 @@ export function bodyRadiusGLSL(name = 'wkRestR') {
   const B = BODY;
   const f = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
   return `float ${name}( float s ) {
-	if ( s < ${f(B.HEAD_S)} ) return ${f(B.R_TIP)} + ${f(B.R_HEAD - B.R_TIP)} * wkSmooth( s / ${f(B.HEAD_S)} );
-	if ( s < ${f(B.NECK_S)} ) return ${f(B.R_HEAD)} + ${f(WORM.R_TRUNK - B.R_HEAD)} * wkSmooth( ( s - ${f(B.HEAD_S)} ) / ${f(B.NECK_S - B.HEAD_S)} );
+	if ( s < ${f(B.NECK_S)} ) return ${f(B.R_TIP)} + ( ${f(WORM.R_TRUNK - B.R_TIP)} ) * wkSmooth( s / ${f(B.NECK_S)} );
 	if ( s < ${f(B.TAPER_S)} ) return ${f(WORM.R_TRUNK)};
 	return ${f(WORM.R_TAIL)} + ${f(WORM.R_TRUNK - WORM.R_TAIL)} * ( 1.0 - pow( min( 1.0, ( s - ${f(B.TAPER_S)} ) / ${f(WORM.LENGTH - B.TAPER_S)} ), ${f(B.TAPER_EXP)} ) );
 }`;
@@ -158,7 +156,7 @@ export const AI = Object.freeze({
   /** The far approach turns into the pass this far out. */
   FAR_TO_PASS: 2.5 * WORM.MIN_RADIUS,
   /** Speeds for the far approach, the pass and the circle. */
-  V_FAR: WORM.V_CRUISE,
+  V_FAR: 45,
   V_PASS: 16,
   V_CIRCLE: 12,
   /** Crawl while a Caller closes on the saddle (from over 100 m away a walker on dune slopes
@@ -172,15 +170,31 @@ export const AI = Object.freeze({
   ORBIT_ROCK: WORM.R_TRUNK + 40,
   /** Seconds a circling Waker stays before it leaves (a lap is about 78 s). */
   CIRCLE_TIME: 90,
+  /** A Waker left idle waits this long while the Caller is within IDLE_NEAR (he is at the beacon
+   *  and will want it again), and IDLE_AWAY seconds once he is further off. */
+  IDLE_TIME: 150,
+  IDLE_NEAR: 450,
+  IDLE_AWAY: 25,
   /** Saddle within this of the Caller: a circling or idle Waker slows and waits. */
   // Above the pursuit floor: a Caller walking (5 m/s) straight at a saddle circling a 150 m
   // ring at 12 m/s settles on a 62.5 m inner circle, lagging about sqrt(150^2 - 62.5^2) = 136 m
   // behind it, so the Waker must start waiting from further out than that (just inside the
   // ring, so a Caller standing still at the centre does not stop it).
   SADDLE_WAIT: 150 - 10,
-  /** Spawn ring for a summon, and the approach line's rock clearance. */
-  SPAWN_MIN: 900,
-  SPAWN_MAX: 1400,
+  /** A Caller making for the saddle at this speed or more (m/s, his own; a stroll on sand is 1.57)
+   *  is on his way to it: from any distance a circling Waker crawls and the visit clock stops. */
+  SEEK_V: 1,
+  /** After he was last on his way the Waker stays at least this long (seconds): a pause for
+   *  breath, a detour round a rock, the throw itself. */
+  SEEK_KEEP: 20,
+  /** On rock his way to the saddle counts for this long (time to climb off it), seconds. */
+  SEEK_ROCK: 30,
+  /** A Caller who stays near the saddle without going to it holds the clock this long, seconds. */
+  IGNORE_TIME: 300,
+  /** Spawn ring for a summon (further off than the body is long), and the approach line's rock
+   *  clearance. */
+  SPAWN_MIN: 600,
+  SPAWN_MAX: 850,
   SPAWN_ROCK: 140,
   /** Head-to-rock distance of a collision (head radius plus a margin). */
   COLLIDE: R0 + 1.8,
@@ -241,6 +255,12 @@ const HEAD_LIFT_TIME = 2.4;
 /** Rock-distance cache cell, metres (lower bounds via the 1-Lipschitz property). */
 const ROCK_CELL = 16;
 
+/** Ride pace: set speed on mounting (m/s), how fast W and S move it (m/s per s), vigor per s. */
+const V_MOUNT = 22;
+const THROTTLE_RATE = 14;
+const VIGOR_DRAIN = 10;
+const VIGOR_REGEN = 7;
+
 const TAU_E = 1.2;
 /** Terrain smoothing length of the body line, metres (1.5 trunk radii). */
 const SMOOTH_L = 1.5 * WORM.R_TRUNK;
@@ -250,10 +270,13 @@ const PERI_L = WORM.LENGTH / 4;
 /** Slither: lateral wave amplitude and wavelength, metres. */
 const SLITHER_A = 0.9 * SCALE.RAD_K;
 const SLITHER_L = 70 * SCALE.LEN_K;
-const ROAR_JAW = 0.69;
 const ROAR_TIME = 1.4;
 const ROAR_COOLDOWN = 3;
 const STUN_TIME = 1.5;
+/** Seconds a Waker swims into its ring before it slows for a Caller (the pass is a chance too). */
+const CIRCLE_ENTRY = 10;
+/** Longest an approach may gain nothing close to the Caller (the arrival roar is 10.4 s), seconds. */
+const PASS_STALL = 30;
 // Rock sensing and contact, all scaled with the turn radius (how far ahead the animal must
 // see to get round something) or with the head radius (contact).
 const ROCK_NEAR = 70 * TK;
@@ -518,12 +541,24 @@ export function createWormSim(env, rng) {
   let passedNear = false;
   /** Seconds since the circle began (not held while waiting for the Caller). */
   let circleT = 0;
+  /** Seconds the Caller has been further than AI.IDLE_NEAR from an idle Waker. */
+  let idleAway = 0;
+  /** The Caller's own speed toward the saddle (smoothed, m/s), and where he was a step ago. */
+  let seekV = 0;
+  let lastPx = NaN;
+  let lastPz = NaN;
+  /** Seconds he has been making for the saddle over rock, and seconds since he last did at all. */
+  let seekRockT = 0;
+  let ignoredT = 0;
   let side = 1;
   let orbitSign = 1;
   let leaveE0 = 0;
   const target = { x: 0, z: 0 };
   const center = { x: 0, z: 0 };
   const cmdAi = { steer: 0, throttle: 0, surge: false, breach: false, roar: false };
+  /** Mouth driver (mouth/mouthDriver.js): spring state and its reused inputs. */
+  const mouth = createMouthState();
+  const mouthIn = { phase: 'none', sub: '', ridden: false, rear: 0, roar: false, breachOpen: false, dist: 1e9, facing: 0, emergence: 0, speed: 0, time: 0 };
   /** @type {Array<[string, any]>} */
   const queue = [];
 
@@ -880,6 +915,38 @@ export function createWormSim(env, rng) {
     return clamp(2 * wrapAngle(desired - state.heading), -1, 1);
   }
 
+  /**
+   * Is the Caller on his way to the saddle? Judged by his own movement, so a Waker that swims
+   * away from him or cannot turn tightly enough does not make a man who runs for it look idle.
+   * @param {number} dt
+   * @param {number} sd horizontal distance from him to the saddle
+   */
+  function seeking(dt, sd) {
+    const mx = target.x - lastPx;
+    const mz = target.z - lastPz;
+    lastPx = target.x;
+    lastPz = target.z;
+    let v = 0;
+    // The first step has nothing to compare with, and a jump in position is not walking.
+    if (Math.hypot(mx, mz) < 20 * dt && sd > 1e-3) {
+      v = (mx * (state.saddle[0] - target.x) + mz * (state.saddle[2] - target.z)) / (sd * dt);
+    }
+    seekV += (v - seekV) * (1 - Math.exp(-dt / 0.4));
+    let on = seekV > AI.SEEK_V;
+    if (on) {
+      seekRockT = rockLB(target.x, target.z) <= 0 && rockDistance(target.x, target.z) <= 0 ? seekRockT + dt : 0;
+      on = seekRockT < AI.SEEK_ROCK;
+    }
+    ignoredT = on ? 0 : ignoredT + dt;
+    return on;
+  }
+
+  /** Hold the visit clock (this step's dt was already added to it), leaving SEEK_KEEP on it for a seeker. */
+  function holdClock(dt, limit, seek) {
+    phaseT = Math.max(0, phaseT - dt);
+    if (seek) phaseT = Math.min(phaseT, limit - AI.SEEK_KEEP);
+  }
+
   /** Returns the AI target speed and fills cmdAi; also sets the emergence target. */
   let eTarget = 0.5;
   function runAi(dt) {
@@ -896,15 +963,21 @@ export function createWormSim(env, rng) {
     const fx = Math.sin(state.heading);
     const fz = Math.cos(state.heading);
     phaseT += dt;
+    const sd = Math.hypot(state.saddle[0] - px, state.saddle[2] - pz);
+    const seek = seeking(dt, sd);
+    // Near the saddle he need not walk to hold it, but not for ever.
+    const byIt = sd < AI.SADDLE_WAIT && ignoredT < AI.IGNORE_TIME;
     switch (state.phase) {
       case 'approach': {
-        // A recalled Waker may first have to turn round: give it time before the watchdog.
         // A recalled Waker may first have to turn round (half a lap at the minimum radius,
         // about 19 s at pass speed): the watchdog measures progress from the end of the turn.
         if (recallPass && phaseT < (Math.PI * WORM.MIN_RADIUS) / AI.V_PASS) {
           wdBest = dist;
           wdT = 0;
-        } else if (watchdog(dt, dist)) return AI.V_LEAVE;
+        } else if (watchdog(dt, dist)) {
+          giveUpPass(dist, seek);
+          return state.phase === 'leaving' ? AI.V_LEAVE : AI.V_WAIT;
+        }
         const inv = 1 / Math.max(dist, 1e-6);
         const aimX = px + dz * inv * AI.PASS_OFFSET * side;
         const aimZ = pz - dx * inv * AI.PASS_OFFSET * side;
@@ -952,25 +1025,25 @@ export function createWormSim(env, rng) {
         cmdAi.steer = steerToward(Math.atan2(vx, vz));
         // Once the ring is established (the entry pass already gives a window), a Caller
         // closing on the saddle gets a catchable animal: slow right down and hold the visit
-        // clock while they are near it. "Closing" means the Caller has left the middle of the
-        // ring (a Caller standing at the centre is SADDLE_WAIT-close to a 150 m ring all lap).
+        // clock while they make for it or are near it. "Near" also means the Caller has left the
+        // middle of the ring (standing at the centre he is SADDLE_WAIT-close to it all lap).
         circleT += dt;
-        if (
-          circleT >= 10 &&
-          Math.hypot(px - center.x, pz - center.z) > 0.15 * orbitR &&
-          Math.hypot(state.saddle[0] - px, state.saddle[2] - pz) < AI.SADDLE_WAIT
-        ) {
-          phaseT = Math.max(0, phaseT - dt);
-          return AI.V_WAIT;
+        if (seek || (circleT >= CIRCLE_ENTRY && byIt && Math.hypot(px - center.x, pz - center.z) > 0.15 * orbitR)) {
+          holdClock(dt, AI.CIRCLE_TIME, seek);
+          if (circleT >= CIRCLE_ENTRY) return AI.V_WAIT;
         }
         if (phaseT >= AI.CIRCLE_TIME) setPhase('leaving');
         return AI.V_CIRCLE;
       }
-      case 'idle':
+      case 'idle': {
         eTarget = 0.5;
-        if (Math.hypot(state.saddle[0] - px, state.saddle[2] - pz) < AI.SADDLE_WAIT) phaseT = Math.max(0, phaseT - dt);
-        if (phaseT >= 25) setPhase('leaving');
+        if (seek || byIt) holdClock(dt, AI.IDLE_TIME, seek);
+        if (sd <= AI.IDLE_NEAR) idleAway = 0;
+        else if (seek) idleAway = Math.min(idleAway, AI.IDLE_AWAY - AI.SEEK_KEEP);
+        else idleAway += dt;
+        if (phaseT >= AI.IDLE_TIME || idleAway >= AI.IDLE_AWAY) setPhase('leaving');
         return 0;
+      }
       case 'leaving': {
         eTarget = leaveE0 + (-0.2 - leaveE0) * Math.min(1, phaseT / 4);
         cmdAi.steer = dist > 1e-3 ? steerToward(Math.atan2(-dx, -dz)) : 0;
@@ -990,8 +1063,10 @@ export function createWormSim(env, rng) {
   }
 
   /**
-   * Approach watchdog: true (and phase switched to 'leaving') when the distance to the
-   * target has not dropped by 30 m in 8 s, or after two collisions on the way in.
+   * Approach watchdog: true when the distance to the target has not dropped by 30 m in 8 s, or
+   * after two collisions on the way in. Inside ARRIVE a first call may be rearing, so it gets
+   * PASS_STALL; a recall there that has not made its pass can be lapping the Caller at MIN_RADIUS,
+   * always turning toward him and never nearer, and gets no longer than elsewhere.
    * @param {number} dt
    * @param {number} dist current distance to the target
    */
@@ -1002,11 +1077,31 @@ export function createWormSim(env, rng) {
     } else {
       wdT += dt;
     }
-    if ((wdT > 8 && dist > AI.ARRIVE) || approachHits >= 2) {
+    const close = dist <= AI.ARRIVE && !(recallPass && !passedNear);
+    return wdT > (close ? PASS_STALL : 8) || approachHits >= 2;
+  }
+
+  /**
+   * The approach came to nothing. Close by on open sand that is no reason to leave: the head
+   * cannot turn in less than MIN_RADIUS, so a Caller inside that circle (above all one who runs
+   * for the saddle) keeps it from ever making the pass. It circles him instead, ready to wait at
+   * once. Against rock or far off it stops where it is for a Caller on his way to it, and
+   * otherwise leaves, so the next call can bring it up somewhere better.
+   * @param {number} dist from the head to the Caller
+   * @param {boolean} seek
+   */
+  function giveUpPass(dist, seek) {
+    const near = state.sub === 'pass' && dist < AI.IDLE_NEAR && approachHits < 2;
+    if (!near && !seek) {
       setPhase('leaving');
-      return true;
+      return;
     }
-    return false;
+    if (!arrived) {
+      arrived = true;
+      emit('worm:arrive', null);
+    }
+    setPhase(near ? 'circle' : 'idle');
+    circleT = CIRCLE_ENTRY;
   }
 
   /**
@@ -1048,6 +1143,8 @@ export function createWormSim(env, rng) {
    */
   function setPhase(phase, params) {
     phaseT = 0;
+    idleAway = 0;
+    ignoredT = 0;
     state.sub = '';
     if (phase === 'approach') {
       const d = Math.hypot(target.x - hx, target.z - hz);
@@ -1116,7 +1213,7 @@ export function createWormSim(env, rng) {
     } else {
       eTarget = 0.45 + 0.15 * speed01(state.speed);
       if (state.phase !== 'stunned') {
-        state.vSet = clamp(state.vSet + cmd.throttle * 9 * dt, WORM.V_MIN, WORM.V_CRUISE);
+        state.vSet = clamp(state.vSet + cmd.throttle * THROTTLE_RATE * dt, WORM.V_MIN, WORM.V_CRUISE);
       }
       vTarget = state.vSet;
     }
@@ -1257,14 +1354,14 @@ export function createWormSim(env, rng) {
 
     // 5. Vigor.
     if (state.surging) {
-      state.vigor -= 12 * dt;
+      state.vigor -= VIGOR_DRAIN * dt;
       if (state.vigor <= 0) {
         state.vigor = 0;
         surgeLock = true;
         state.surging = false;
       }
     } else if (!breaching) {
-      state.vigor += 6 * dt;
+      state.vigor += VIGOR_REGEN * dt;
     }
     state.vigor = clamp(state.vigor, 0, 100);
 
@@ -1363,13 +1460,26 @@ export function createWormSim(env, rng) {
     slither += (dt * 0.6 * state.speed) / SLITHER_L;
     if (slither > 1000) slither -= 1000;
 
-    // Jaw.
-    let jawT = 0.07 + 0.02 * Math.sin(TWO_PI * 0.25 * state.time);
-    if (roarT < ROAR_TIME) jawT = ROAR_JAW;
-    if (state.rear > 0.2) jawT = Math.max(jawT, ROAR_JAW);
-    if (state.phase === 'breach' && !breachLanded && state.breachT < BREACH_T - 0.3) jawT = 1;
-    const jr = (jawT > state.jaw ? 2.2 : 3.5) * dt;
-    state.jaw += clamp(jawT - state.jaw, -jr, jr);
+    // Jaw: the mouth driver picks the target (at rest, parted, at cruise, parted on the pass, wide on the
+    // arrival roar and the breach, open toward a Caller it surfaces near, a gape at rest) and
+    // a critically damped spring follows it.
+    {
+      const tdx = target.x - hx;
+      const tdz = target.z - hz;
+      const td = Math.hypot(tdx, tdz);
+      mouthIn.phase = state.phase;
+      mouthIn.sub = state.sub;
+      mouthIn.ridden = state.ridden;
+      mouthIn.rear = state.rear;
+      mouthIn.roar = roarT < ROAR_TIME;
+      mouthIn.breachOpen = state.phase === 'breach' && !breachLanded && state.breachT < BREACH_T - 0.3;
+      mouthIn.dist = td;
+      mouthIn.facing = td > 1e-6 ? (tdx * Math.sin(state.heading) + tdz * Math.cos(state.heading)) / td : 1;
+      mouthIn.emergence = state.emergence;
+      mouthIn.speed = state.speed;
+      mouthIn.time = state.time;
+      state.jaw = stepMouth(mouth, mouthTarget(mouth, mouthIn, dt), dt);
+    }
 
     // 8. Nodes.
     evalNodes();
@@ -1396,7 +1506,8 @@ export function createWormSim(env, rng) {
     state.surging = false;
     state.breachT = -1;
     state.stunT = 0;
-    state.jaw = 0.07;
+    resetMouthState(mouth);
+    state.jaw = mouth.value;
     steerS = 0;
     rearT = -1;
     headLiftT = -1;
@@ -1407,6 +1518,10 @@ export function createWormSim(env, rng) {
     rkX0 = 0;
     rkXDrift = 1e9;
     side = opts.side ?? (rng() < 0.5 ? -1 : 1);
+    seekV = 0;
+    seekRockT = 0;
+    lastPx = NaN;
+    lastPz = NaN;
     const fx = Math.sin(heading);
     const fz = Math.cos(heading);
     newest = -1;
@@ -1446,7 +1561,7 @@ export function createWormSim(env, rng) {
       target.z = z;
     },
     /**
-     * Mark ridden or not. Mounting resets the set speed to 14 m/s.
+     * Mark ridden or not. Mounting sets the set speed to V_MOUNT.
      * @param {boolean} r
      */
     setRidden(r) {
@@ -1454,12 +1569,13 @@ export function createWormSim(env, rng) {
       if (r) {
         rearT = -1;
         state.rear = 0;
-        state.vSet = 14;
+        state.vSet = V_MOUNT;
         state.phase = 'ridden';
         state.sub = '';
       } else if (state.phase === 'ridden' || state.phase === 'breach') {
         state.phase = 'idle';
         phaseT = 0;
+        idleAway = 0;
       }
     },
     /** Start a roar (jaw, rear when slow), 3 s cooldown. */

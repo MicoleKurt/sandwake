@@ -1,0 +1,802 @@
+[
+ {
+  "name": "vp-walk-side-0",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"dt\",\"KeyC\"],[0,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-walk-side-1",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"dt\",\"KeyC\"],[0,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3.143-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-walk-side-2",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"dt\",\"KeyC\"],[0,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3.286-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-walk-side-3",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"dt\",\"KeyC\"],[0,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3.429-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-walk-side-4",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"dt\",\"KeyC\"],[0,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3.571-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-walk-side-5",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"dt\",\"KeyC\"],[0,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3.714-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-walk-side-6",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"dt\",\"KeyC\"],[0,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3.857-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-walk-side-7",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"dt\",\"KeyC\"],[0,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<4-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-walk-back-0",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+0.9;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5.5,cz=q.z+-fz*5.5;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"dt\",\"KeyC\"],[0,\"d\",\"KeyW\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-walk-back-1",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+0.9;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5.5,cz=q.z+-fz*5.5;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"dt\",\"KeyC\"],[0,\"d\",\"KeyW\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3.2-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-walk-back-2",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+0.9;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5.5,cz=q.z+-fz*5.5;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"dt\",\"KeyC\"],[0,\"d\",\"KeyW\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3.4-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-walk-back-3",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+0.9;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5.5,cz=q.z+-fz*5.5;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"dt\",\"KeyC\"],[0,\"d\",\"KeyW\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3.6-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-walk-back-4",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+0.9;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5.5,cz=q.z+-fz*5.5;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"dt\",\"KeyC\"],[0,\"d\",\"KeyW\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3.8-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-jog-side-0",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.5-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-jog-side-1",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.594-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-jog-side-2",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.689-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-jog-side-3",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.783-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-jog-side-4",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.877-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-jog-side-5",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.971-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-jog-side-6",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3.066-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-jog-side-7",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3.16-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-jog-back-0",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+0.9;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5.5,cz=q.z+-fz*5.5;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyW\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.5-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-jog-back-1",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+0.9;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5.5,cz=q.z+-fz*5.5;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyW\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.61-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-jog-back-2",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+0.9;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5.5,cz=q.z+-fz*5.5;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyW\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.72-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-jog-back-3",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+0.9;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5.5,cz=q.z+-fz*5.5;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyW\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.83-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-jog-back-4",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+0.9;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5.5,cz=q.z+-fz*5.5;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyW\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.94-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-jog-back-5",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+0.9;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5.5,cz=q.z+-fz*5.5;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyW\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3.05-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-run-side-0",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"],[0,\"d\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.5-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-run-side-1",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"],[0,\"d\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.579-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-run-side-2",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"],[0,\"d\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.657-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-run-side-3",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"],[0,\"d\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.736-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-run-side-4",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"],[0,\"d\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.814-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-run-side-5",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"],[0,\"d\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.893-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-run-side-6",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"],[0,\"d\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.971-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-run-side-7",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"],[0,\"d\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3.05-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-start-side-0",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0.1,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<0.15-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-start-side-1",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0.1,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<0.27-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-start-side-2",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0.1,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<0.39-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-start-side-3",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0.1,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<0.51-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-start-side-4",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0.1,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<0.63-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-start-side-5",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0.1,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<0.75-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-start-side-6",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0.1,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<0.87-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-start-side-7",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0.1,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<0.99-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-stop-side-0",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"],[0,\"d\",\"ShiftLeft\"],[3,\"u\",\"KeyD\"],[3,\"u\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3.05-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-stop-side-1",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"],[0,\"d\",\"ShiftLeft\"],[3,\"u\",\"KeyD\"],[3,\"u\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3.2-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-stop-side-2",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"],[0,\"d\",\"ShiftLeft\"],[3,\"u\",\"KeyD\"],[3,\"u\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3.35-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-stop-side-3",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"],[0,\"d\",\"ShiftLeft\"],[3,\"u\",\"KeyD\"],[3,\"u\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3.5-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-stop-side-4",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"],[0,\"d\",\"ShiftLeft\"],[3,\"u\",\"KeyD\"],[3,\"u\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3.65-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-stop-side-5",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"],[0,\"d\",\"ShiftLeft\"],[3,\"u\",\"KeyD\"],[3,\"u\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3.8-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-stop-side-6",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"],[0,\"d\",\"ShiftLeft\"],[3,\"u\",\"KeyD\"],[3,\"u\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3.95-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-stop-side-7",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"],[0,\"d\",\"ShiftLeft\"],[3,\"u\",\"KeyD\"],[3,\"u\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<4.1-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-turn-34-0",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+0.9;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5+rx*3.4,cz=q.z+-fz*5+rz*3.4;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyW\"],[2,\"u\",\"KeyW\"],[2,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-turn-34-1",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+0.9;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5+rx*3.4,cz=q.z+-fz*5+rz*3.4;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyW\"],[2,\"u\",\"KeyW\"],[2,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.12-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-turn-34-2",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+0.9;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5+rx*3.4,cz=q.z+-fz*5+rz*3.4;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyW\"],[2,\"u\",\"KeyW\"],[2,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.24-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-turn-34-3",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+0.9;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5+rx*3.4,cz=q.z+-fz*5+rz*3.4;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyW\"],[2,\"u\",\"KeyW\"],[2,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.36-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-turn-34-4",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+0.9;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5+rx*3.4,cz=q.z+-fz*5+rz*3.4;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyW\"],[2,\"u\",\"KeyW\"],[2,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.48-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-turn-34-5",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+0.9;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5+rx*3.4,cz=q.z+-fz*5+rz*3.4;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyW\"],[2,\"u\",\"KeyW\"],[2,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.6-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-turn-34-6",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+0.9;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5+rx*3.4,cz=q.z+-fz*5+rz*3.4;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyW\"],[2,\"u\",\"KeyW\"],[2,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.72-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-turn-34-7",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+0.9;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5+rx*3.4,cz=q.z+-fz*5+rz*3.4;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyW\"],[2,\"u\",\"KeyW\"],[2,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.84-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-up-side-0",
+  "x": -1400,
+  "z": -1300,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const q=p.position,h=(x,z)=>W.heightAt(x,z);const gx=h(q.x+3,q.z)-h(q.x-3,q.z),gz=h(q.x,q.z+3)-h(q.x,q.z-3);const H=Math.atan2(-gx,-gz);p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-up-side-1",
+  "x": -1400,
+  "z": -1300,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const q=p.position,h=(x,z)=>W.heightAt(x,z);const gx=h(q.x+3,q.z)-h(q.x-3,q.z),gz=h(q.x,q.z+3)-h(q.x,q.z-3);const H=Math.atan2(-gx,-gz);p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.12-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-up-side-2",
+  "x": -1400,
+  "z": -1300,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const q=p.position,h=(x,z)=>W.heightAt(x,z);const gx=h(q.x+3,q.z)-h(q.x-3,q.z),gz=h(q.x,q.z+3)-h(q.x,q.z-3);const H=Math.atan2(-gx,-gz);p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.24-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-up-side-3",
+  "x": -1400,
+  "z": -1300,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const q=p.position,h=(x,z)=>W.heightAt(x,z);const gx=h(q.x+3,q.z)-h(q.x-3,q.z),gz=h(q.x,q.z+3)-h(q.x,q.z-3);const H=Math.atan2(-gx,-gz);p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.36-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-up-side-4",
+  "x": -1400,
+  "z": -1300,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const q=p.position,h=(x,z)=>W.heightAt(x,z);const gx=h(q.x+3,q.z)-h(q.x-3,q.z),gz=h(q.x,q.z+3)-h(q.x,q.z-3);const H=Math.atan2(-gx,-gz);p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.48-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-up-side-5",
+  "x": -1400,
+  "z": -1300,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const q=p.position,h=(x,z)=>W.heightAt(x,z);const gx=h(q.x+3,q.z)-h(q.x-3,q.z),gz=h(q.x,q.z+3)-h(q.x,q.z-3);const H=Math.atan2(-gx,-gz);p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyD\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.6-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-down-back-0",
+  "x": -1400,
+  "z": -1300,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const q=p.position,h=(x,z)=>W.heightAt(x,z);const gx=h(q.x+3,q.z)-h(q.x-3,q.z),gz=h(q.x,q.z+3)-h(q.x,q.z-3);const H=Math.atan2(gx,gz);p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5.5,cz=q.z+-fz*5.5;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyW\"],[0,\"d\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<1.5-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-down-back-1",
+  "x": -1400,
+  "z": -1300,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const q=p.position,h=(x,z)=>W.heightAt(x,z);const gx=h(q.x+3,q.z)-h(q.x-3,q.z),gz=h(q.x,q.z+3)-h(q.x,q.z-3);const H=Math.atan2(gx,gz);p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5.5,cz=q.z+-fz*5.5;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyW\"],[0,\"d\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<1.59-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-down-back-2",
+  "x": -1400,
+  "z": -1300,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const q=p.position,h=(x,z)=>W.heightAt(x,z);const gx=h(q.x+3,q.z)-h(q.x-3,q.z),gz=h(q.x,q.z+3)-h(q.x,q.z-3);const H=Math.atan2(gx,gz);p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5.5,cz=q.z+-fz*5.5;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyW\"],[0,\"d\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<1.68-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-down-back-3",
+  "x": -1400,
+  "z": -1300,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const q=p.position,h=(x,z)=>W.heightAt(x,z);const gx=h(q.x+3,q.z)-h(q.x-3,q.z),gz=h(q.x,q.z+3)-h(q.x,q.z-3);const H=Math.atan2(gx,gz);p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5.5,cz=q.z+-fz*5.5;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyW\"],[0,\"d\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<1.77-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-down-back-4",
+  "x": -1400,
+  "z": -1300,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const q=p.position,h=(x,z)=>W.heightAt(x,z);const gx=h(q.x+3,q.z)-h(q.x-3,q.z),gz=h(q.x,q.z+3)-h(q.x,q.z-3);const H=Math.atan2(gx,gz);p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5.5,cz=q.z+-fz*5.5;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyW\"],[0,\"d\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<1.86-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-down-back-5",
+  "x": -1400,
+  "z": -1300,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const q=p.position,h=(x,z)=>W.heightAt(x,z);const gx=h(q.x+3,q.z)-h(q.x-3,q.z),gz=h(q.x,q.z+3)-h(q.x,q.z-3);const H=Math.atan2(gx,gz);p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+-fx*5.5,cz=q.z+-fz*5.5;c.position.set(cx,Math.max(q.y+1.9,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=45;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyW\"],[0,\"d\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<1.95-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-land-side-0",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[1,\"js\",\"\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<1.3-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-land-side-1",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[1,\"js\",\"\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<1.52-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-land-side-2",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[1,\"js\",\"\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<1.58-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-land-side-3",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[1,\"js\",\"\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<1.66-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-land-side-4",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[1,\"js\",\"\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<1.8-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-land-side-5",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 1,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+1.2;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const q=p.position,c=ctx.camera;const cx=q.x+rx*4.6,cz=q.z+rz*4.6;c.position.set(cx,Math.max(q.y+1.1,W.heightAt(cx,cz)+0.4),cz);c.lookAt(q.x,q.y+0.95,q.z);c.fov=42;c.updateProjectionMatrix();};const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[1,\"js\",\"\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.1-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-game-cam-walk",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 3,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+0.9;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"dt\",\"KeyC\"],[0,\"d\",\"KeyW\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<3.2-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-game-cam-jog",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 3,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+0.9;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyW\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.7-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ },
+ {
+  "name": "vp-game-cam-run",
+  "x": 420,
+  "z": 180,
+  "time": 0.66,
+  "yaw": 0,
+  "pitch": 0.1,
+  "settle": 3,
+  "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space','KeyC'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller?.preview?.(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;const pl=ctx.systems.player;pl.__o=pl.__o||pl.update;pl.update=()=>{};const inp=ctx.input,W=ctx.world,S=W.sunDir;let p=ctx.state.player;inp.walk=false;p.velocity.set(0,0,0);p.stamina=100;const H=Math.atan2(-S.x,-S.z)+0.9;p.yaw=H;cam.yaw=H;cam.pitch=0.1;const fx=-Math.sin(H),fz=-Math.cos(H),rx=-fz,rz=fx;const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));const E={d:c=>key('keydown',c),u:c=>key('keyup',c),dt:c=>{key('keydown',c);key('keyup',c);},js:()=>{p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;}};const A=[[0,\"d\",\"KeyW\"],[0,\"d\",\"ShiftLeft\"]];let T=0,i=0;const s=1/60,now=()=>performance.now()/1000;while(T<2.7-1e-9){while(i<A.length&&T>=A[i][0]-1e-9){E[A[i][1]](A[i][2]);i++;}inp.update(s,now());cam.update(s,now());T+=s;pl.__o.call(pl,s,now());}let K=0;const IV=setInterval(()=>{ctx.debug.ui?.clear?.();if(++K>30)clearInterval(IV);},400);"
+ }
+]

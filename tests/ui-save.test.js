@@ -182,6 +182,44 @@ describe('store and throttle', () => {
   });
 });
 
+describe('save system: where Continue arrives', () => {
+  it('spot() is the dry place apply() starts at, and null without a valid save', async () => {
+    const { createSaveSystem } = await import('../src/core/save.js');
+    const storage = memStorage();
+    const prev = { ls: globalThis.localStorage, w: globalThis.window, d: globalThis.document };
+    globalThis.localStorage = storage;
+    globalThis.window = { addEventListener() {}, removeEventListener() {} };
+    globalThis.document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
+    try {
+      const make = () => {
+        const base = fakeCtx();
+        const position = { x: 0, y: 0, z: 0, set: (x, y, z) => Object.assign(position, { x, y, z }) };
+        const player = { position, velocity: { set() {} }, yaw: 0 };
+        const ctx = { ...base, events: { on: () => () => {}, emit() {} }, input: { requestLock() {} }, world: { ...base.world, surfaceAt: (x) => (x < 20 ? 'water' : 'sand') }, state: { ...base.state, player } };
+        return { ctx, save: createSaveSystem(ctx) };
+      };
+      expect(make().save.spot()).toBe(null);
+      storage.setItem(SAVE_KEY, 'broken');
+      expect(make().save.spot()).toBe(null);
+      const data = { ...serialize(fakeCtx(), { now: 1 }), player: { x: 10, z: -20, yaw: 1.5 } };
+      storage.setItem(SAVE_KEY, JSON.stringify(data));
+      const { ctx, save } = make();
+      const spot = save.spot();
+      expect(spot.yaw).toBe(1.5);
+      expect(spot.x).toBeGreaterThanOrEqual(20); // out of the water
+      save.apply(save.load());
+      expect(ctx.state.player.position.x).toBe(spot.x);
+      expect(ctx.state.player.position.z).toBe(spot.z);
+      save.clear();
+      expect(save.spot()).toBe(null);
+    } finally {
+      globalThis.localStorage = prev.ls;
+      globalThis.window = prev.w;
+      globalThis.document = prev.d;
+    }
+  });
+});
+
 describe('save system: reset progress', () => {
   it('does not write the save back on pagehide after clear(), until the next game:start', async () => {
     const { createSaveSystem } = await import('../src/core/save.js');

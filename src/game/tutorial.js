@@ -10,6 +10,7 @@
  * @module game/tutorial
  */
 import { MOUNT_RANGE } from '../worm/wormSim.js';
+import { DISMOUNT_TEXT } from './ride.js';
 
 export const MIN_SHOW = 2.5;
 export const MAX_SHOW = 20;
@@ -36,10 +37,10 @@ export const STEP_NAMES = [
 /** Prompt table; `k` is a stable identity used to compare without allocating. */
 const P = {
   look: { k: 'look', key: '', text: 'Move the mouse — look around' },
-  walk: { k: 'walk', key: 'W A S D', text: 'Walk' },
-  sprint: { k: 'sprint', key: 'Shift', text: 'Sprint' },
+  walk: { k: 'walk', key: 'W A S D', text: 'Move' },
+  sprint: { k: 'sprint', key: 'Shift', text: 'Run' },
   sand: { k: 'sand', key: '', text: 'Walk out onto open sand' },
-  horn: { k: 'horn', key: 'F', text: 'Hold — sound the horn' },
+  horn: { k: 'horn', key: 'F', text: 'Hold — stomp to call' },
   tether: { k: 'tether', key: '', text: 'Get close to the ridge behind its head' },
   speed: { k: 'speed', key: 'W S', text: 'Speed' },
   steer: { k: 'steer', key: 'A D', text: 'Steer' },
@@ -48,7 +49,7 @@ const P = {
   follow: { k: 'follow', key: '', text: 'Follow the diamond on the compass' },
   map: { k: 'map', key: 'M', text: 'Map' },
   slow: { k: 'slow', key: 'S', text: 'Slow down' },
-  dismount: { k: 'dismount', key: 'E', text: 'Dismount' },
+  dismount: { k: 'dismount', key: 'E', text: DISMOUNT_TEXT },
   wake: { k: 'wake', key: '', text: 'Climb the plinth and wake the beacon' },
 };
 
@@ -187,7 +188,7 @@ function progress(s, x, dt) {
   }
 }
 
-// Failed-horn toasts are emitted by the ride machine for every horn (tutorial or not).
+// Failed-call toasts are emitted by the ride machine for every call (tutorial or not).
 export { hornToast } from './ride.js';
 
 const NO_EFFECTS = Object.freeze([]);
@@ -228,7 +229,7 @@ export function tutorialReduce(state, input, into) {
     } else if (name === 'worm:leave') {
       if (s.step === 5 || s.step === 6) {
         goTo(s, 4);
-        fx({ type: 'toast', text: 'It will come again. Sound the horn.' });
+        fx({ type: 'toast', text: 'It will come again. Stomp the sand.' });
       }
     } else if (name === 'ride:dismount' && s.step < 10) {
       // A dismount before the ride lessons are through is not the end of the ride lessons:

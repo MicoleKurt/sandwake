@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="sw-icon-gold" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="76" y2="0">
+      <stop offset="0" stop-color="#b8842f"/>
+      <stop offset="0.5" stop-color="#e8b860"/>
+      <stop offset="1" stop-color="#f6dc9a"/>
+    </linearGradient>
+    <clipPath id="sw-icon-above">
+      <path d="M6 70 C26 70 40 60 54 58 C64 57 70 66 90 68 V0 H6 Z"/>
+    </clipPath>
+    <radialGradient id="sw-icon-glow" gradientUnits="userSpaceOnUse" cx="256" cy="300" r="280">
+      <stop offset="0" stop-color="#7a3d16" stop-opacity="0.3"/>
+      <stop offset="1" stop-color="#7a3d16" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="#0e0a07"/>
+  <rect width="512" height="512" fill="url(#sw-icon-glow)"/>
+  <g transform="translate(64 64) scale(4) translate(0 -8)">
+    <path d="M20.27 67.9 A28 28 0 0 1 75.73 67.9" fill="none" stroke="url(#sw-icon-gold)" stroke-width="9" stroke-dasharray="9.56 2.2" clip-path="url(#sw-icon-above)"/>
+    <path d="M6 70 C26 70 40 60 54 58 C64 57 70 66 90 68" fill="none" stroke="#f3ead8" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M62 76 C70 75.2 78 77 87 77" fill="none" stroke="#e8b860" stroke-width="1.75" stroke-linecap="round" opacity="0.6"/>
+  </g>
+</svg>

@@ -192,7 +192,9 @@ export function readFog(ctx) {
 export function serialize(ctx, extra = {}) {
   const st = ctx.state;
   const riding = st.mode === 'riding' || st.mode === 'mounting';
-  const src = riding && st.worm?.present ? st.worm.saddle : st.player.position;
+  // Getting off (the save on `ride:dismount` runs then): where he comes down, not under the Waker.
+  const off = riding && st.ride?.phase === 'dismounting' ? st.ride.dismount : null;
+  const src = off ? off.landing : riding && st.worm?.present ? st.worm.saddle : st.player.position;
   const beacons = st.objectives?.beacons ?? [];
   const tut = ctx.systems?.tutorial?.getState?.();
   /** @type {SaveV1} */
@@ -201,7 +203,7 @@ export function serialize(ctx, extra = {}) {
     seed: ctx.world.seed,
     savedAt: extra.now ?? Date.now(),
     playSeconds: Math.round(extra.playSeconds ?? 0),
-    player: { x: round2(src.x), z: round2(src.z), yaw: round2(st.player.yaw) },
+    player: { x: round2(src.x), z: round2(src.z), yaw: round2(off ? off.yaw : st.player.yaw) },
     time: round2(ctx.world.time.t, 10000),
     beacons: {
       lit: beacons.filter((b) => b.lit).map((b) => b.id),
@@ -380,19 +382,34 @@ export function createSaveStore({ storage, seed, chartHalf, beaconIds, onFail })
 // System
 // ---------------------------------------------------------------------------------------
 
+/** A continued Caller stands at least this far from a spire's middle, metres. */
+const SPIRE_CLEAR = 14;
+const SPOT_STEEP = Math.cos((34 * Math.PI) / 180);
+
 /**
- * Find a dry spot: outward spiral (8 m steps, up to 80 m) away from water.
+ * A spot a continued game can start on: dry, clear of every spire and formation and not on a
+ * steep face, found by an outward spiral (8 m steps, up to 80 m). A save written before the
+ * beacons moved (v2-play) can name a place that is inside a spire now.
  * @param {any} world
+ * @param {ReadonlyArray<{x: number, z: number}>} spires
+ * @param {((x: number, z: number) => number)|null} standAt ground with formations and boulders
  * @param {number} x
  * @param {number} z
  */
-function drySpot(world, x, z) {
-  if (world.surfaceAt(x, z) !== 'water') return { x, z };
+export function safeSpot(world, spires, standAt, x, z) {
+  const n = { x: 0, y: 1, z: 0 };
+  const bad = (px, pz) => {
+    if (world.surfaceAt(px, pz) === 'water') return true;
+    for (const s of spires) if (Math.hypot(px - s.x, pz - s.z) < SPIRE_CLEAR) return true;
+    if (standAt && standAt(px, pz) - world.heightAt(px, pz) > 1.5) return true;
+    return !!world.normalAt && (world.normalAt(px, pz, n) ?? n).y < SPOT_STEEP;
+  };
+  if (!bad(x, z)) return { x, z };
   for (let r = 8; r <= 80; r += 8) {
     for (let a = 0; a < 16; a++) {
       const px = x + Math.cos((a / 16) * Math.PI * 2) * r;
       const pz = z + Math.sin((a / 16) * Math.PI * 2) * r;
-      if (world.surfaceAt(px, pz) !== 'water') return { x: px, z: pz };
+      if (!bad(px, pz)) return { x: px, z: pz };
     }
   }
   return { x, z };
@@ -476,6 +493,9 @@ export function createSaveSystem(ctx) {
     /** @type {any} */ (state.objectives).complete = litCount === state.objectives.beacons.length;
   }
 
+  /** Where Continue puts the player for this save. @param {SaveV1} data */
+  const arrivalSpot = (data) => safeSpot(world, state.objectives.beacons, ctx.systems.scatter?.groundAt ?? null, data.player.x, data.player.z);
+
   /**
    * Continue: restore progress into ctx.state and start on foot at the saved spot.
    * Call from a user gesture (pointer lock).
@@ -499,7 +519,7 @@ export function createSaveSystem(ctx) {
       }
     }
     ctx.systems.tutorial?.setState?.(data.tutorial);
-    const spot = drySpot(world, data.player.x, data.player.z);
+    const spot = arrivalSpot(data);
     startGame(ctx, { x: spot.x, z: spot.z, yaw: data.player.yaw, continued: true });
     events.emit('save:loaded', { data });
   }
@@ -526,6 +546,11 @@ export function createSaveSystem(ctx) {
     /** Alias kept from the foundation stub. */
     hasSave: () => !!load(),
     load,
+    /** Where Continue would arrive, null without a valid save (the loader builds the ground there). */
+    spot() {
+      const data = load();
+      return data ? { ...arrivalSpot(data), yaw: data.player.yaw } : null;
+    },
     apply,
     saveNow,
     /** Alias kept from the foundation stub: save now (throttled). */

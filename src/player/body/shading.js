@@ -22,6 +22,12 @@
 import * as THREE from 'three';
 
 const TIERS = { low: 0, medium: 1, high: 2, ultra: 3 };
+
+/**
+ * Debug switches for the cloak's shading terms (ctx.debug.cape.shade, captures only): x drops the
+ * rider's self-shadow, y the sun shadow on the translucency, z the sun shadow everywhere on it, w the fold term.
+ */
+export const capeShadeDebug = { value: new THREE.Vector4() };
 let tier = 1;
 
 /** Shader tier for a quality preset name. */
@@ -49,8 +55,13 @@ export function setBodyTier(preset, mats) {
 
 /** Fibre rim strength by material key (spec item 3, K_FUZZ). */
 export const FUZZ = { cloak: 0.55, hair: 0.6, cloth: 0.3, sash: 0.25, 'sash-tail': 0.25, skin: 0.18, leather: 0.08, bone: 0.05, rope: 0.2 };
-/** Dust on upward faces by material key. */
-const DUST_UP = { cloak: 0.3, cloth: 0.22, leather: 0.22, sash: 0.08, 'sash-tail': 0.08 };
+/**
+ * Dust on upward faces by material key. Almost none on the simulated cloak (review round 2):
+ * dust keyed on the world normal swept over the cloth as it swung, dark brown smears that
+ * slid across the back in a turn and wavy bands where the folds tilt up; its dust is the tide
+ * line fixed to the cloth.
+ */
+const DUST_UP = { cloak: 0.04, cloth: 0.22, leather: 0.22, sash: 0.08, 'sash-tail': 0.08 };
 
 /**
  * Tune the rider's materials and colours for body realism, and add the shared body
@@ -80,6 +91,8 @@ export function tuneBodyMaterials(mats, COLORS, preset) {
   mats.leather.clearcoatRoughness = 0.5;
   mats.cloth.sheen = 0.2;
   mats.cloak.roughness = 0.94;
+  // A finer weave relief: the twill reads as cloth, not basket work (v2/cape R10).
+  if (mats.cloak.normalScale) mats.cloak.normalScale.set(0.35, 0.35);
   mats.brass.roughness = 0.35;
 }
 
@@ -153,12 +166,13 @@ export function patchBodyShader(sh, fs, o, t = tier) {
   const surf = fs.includes('varying vec3 vRest;');
   const cloak = key === 'cloak';
   if (!sh.uniforms.uCStorm) return fs;
-  fs = fs.replace('#include <common>', `#include <common>\n#define BODY_TIER ${t}\n${HEAD}${cloak ? 'varying float vCFold;\n' : ''}`);
+  if (cloak) sh.uniforms.uCDbg = capeShadeDebug;
+  fs = fs.replace('#include <common>', `#include <common>\n#define BODY_TIER ${t}\n${HEAD}${cloak ? 'varying float vCFold;\nuniform vec4 uCDbg;\n' : ''}`);
   fs = fs.replace('void main() {', `${FUNCS}${surf ? WRINKLE : ''}\nvoid main() {`);
   if (cloak) {
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aFold;\nvarying float vCFold;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvCFold = aFold;');
+      .replace('#include <common>', '#include <common>\nattribute float aFold;\nvarying float vCFold;\nuniform vec4 uCDbg;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvCFold = aFold * ( 1.0 - uCDbg.w );');
   }
 
   // Sun rim on fibre, inside the directional loop where the shadowed sun is known.
@@ -180,8 +194,23 @@ export function patchBodyShader(sh, fs, o, t = tier) {
   fs = fs.replace('uCBounce * ( 0.6 - 0.4 * nW.y )', 'uCBounce * cBounceK( nW )');
 
   if (cloak) {
-    // Doubled cloth in the fold valleys passes less light; single edges glow.
-    fs = fs.replace('* pow( bk, 0.8 );', '* pow( bk, 0.8 ) * ( 1.0 - 0.6 * vCFold ) * 1.45;');
+    // Doubled cloth in the fold valleys passes a little less light (review round 2: capped at
+    // 15 %; the deeper painted valley term drew dark streaks and bands across the back).
+    fs = fs.replace('* pow( bk, 0.8 );', '* pow( bk, 0.8 ) * ( 1.0 - 0.15 * vCFold ) * 1.3;');
+    fs = fs.replace('directLight.color *= swSunShadow;', 'directLight.color *= mix( swSunShadow, 1.0, uCDbg.z );');
+    fs = fs.replace('gCMain = swSunShadow;', 'gCMain = mix( swSunShadow, 1.0, uCDbg.z );');
+    // The body's shadow seen through the cloth: a soft core of at most 30 % (the shadow map's
+    // texel steps at the body's outline showed as zigzag bands at full contrast).
+    fs = fs.replace('float occ = 0.35 + 0.65 * callerSelfAt( 0.05, bk, 14.0 );', 'float occ = 0.7 + 0.3 * callerSelfAt( 0.05, bk, 14.0 );');
+    // The sun shadow on the light through the cloth at 35 %: when the sun is behind the Caller the
+    // cloak's back lies in the shadow of the body and of its own inner layer 3 mm away, and the
+    // cascade's edges crossing the folds drew hard wavy bands across the back (review round 2);
+    // the body's soft core above carries that shadow instead.
+    fs = fs.replace('* gCSun * gCMain * occ *', '* gCSun * mix( mix( 1.0, gCMain, 0.35 ), 1.0, uCDbg.y ) * occ *');
+    // The darned repairs a faint tone, not dark squares on the back.
+    fs = fs.replace('diffuseColor.rgb * vec3( 0.86, 0.84, 0.8 ), pt );', 'diffuseColor.rgb * vec3( 0.95, 0.94, 0.92 ), pt );');
+    fs = fs.replace('gCSelf = callerSelf( dot( geometryNormal, directLight.direction ) );', 'gCSelf = mix( callerSelf( dot( geometryNormal, directLight.direction ) ), 1.0, uCDbg.x );');
+    
     // The dust ramp gives way to the tide line below.
     fs = fs.replace(/smoothstep\( 0\.0, 1\.0, vDirt \* \( 0\.7 \+ 0\.6 \* dB \) \) \* [0-9.]+ \);/, '0.0 );');
     // A narrower sun-worn hem band (the dust tide line carries the rest).
@@ -207,18 +236,17 @@ export function patchBodyShader(sh, fs, o, t = tier) {
 		float cDn = 0.65 + 0.7 * cNoise( vMUv * 5.0 + 3.1 );
 		float dust = ${up.toFixed(3)} * cUp;
 #if BODY_TIER >= 1
-		dust += 0.55 * uCStorm * smoothstep( 0.1, 0.8, dot( cNW, - uCWindDir ) );
+		dust += ${cloak ? "0.16 * uCStorm * smoothstep( -0.4, 1.0, dot( cNW, - uCWindDir ) )" : "0.55 * uCStorm * smoothstep( 0.1, 0.8, dot( cNW, - uCWindDir ) )"};
 #endif`;
     if (cloak) {
       col += `
 		float cTide = smoothstep( 0.84, 0.96, vDirt + 0.07 * cNoise( vMUv * 6.0 ) );
-		dust += 0.3 * cTide + 0.4 * vCFold * vDirt;
+		dust += 0.3 * cTide + 0.04 * vCFold * vDirt;
 #if BODY_TIER >= 1
 		vec2 cWp = vMUv * vec2( 70.0, 8.0 );
-		vec2 cWf = vMUv * vec2( 9.0, 55.0 );
+		// One warp streak octave on metric UVs (fixed to the cloth, constant pitch).
 		float cFa = 1.0 - smoothstep( 0.3, 0.8, max( fwidth( cWp.x ), fwidth( cWp.y ) ) );
-		float cFb = 1.0 - smoothstep( 0.3, 0.8, max( fwidth( cWf.x ), fwidth( cWf.y ) ) );
-		diffuseColor.rgb *= 1.0 + 0.14 * ( cNoise( cWp ) - 0.5 ) * cFa + 0.08 * ( cNoise( cWf + 4.0 ) - 0.5 ) * cFb;
+		diffuseColor.rgb *= 1.0 + 0.1 * ( cNoise( cWp ) - 0.5 ) * cFa;
 #endif`;
     }
     if (key === 'leather') {
@@ -235,18 +263,52 @@ export function patchBodyShader(sh, fs, o, t = tier) {
     fs = fs.replace('#include <alphamap_fragment>', col);
   }
   if (cloak) {
-    // An antialiased hem: a clean uneven curve with two tears; the thread fringe only where a
-    // thread is wider than about a pixel and a half.
+    // An antialiased hem: a clean uneven curve with two shallow tears. The cut is a one-pixel
+    // alpha ramp that alpha to coverage turns into coverage (riderMesh.js hook H2, MSAA presets).
+    // Review round 2: the cut is analytic at every distance (the fringe texture's texels were
+    // magnified into 4 to 8 pixel blocks close up and hard-cut by the alpha test). High and
+    // Ultra add loose threads built here from the grid coordinate, each with a one-pixel ramp
+    // on both sides, so alpha to coverage has a smooth edge to work with; Low and Medium (no
+    // MSAA) keep the smooth curve alone. Above the cut a 3.5 mm turned edge, a little darker,
+    // with the roll of the fold catching the light just over it.
     fs = fs.replace(
       '#include <alphamap_fragment>',
       `{
 		float cE = 0.935 + 0.018 * sin( vCU1.x * 14.451326 + 1.1 ) + 0.008 * sin( vCU1.x * 33.300882 + 0.4 ) + 0.003 * sin( vCU1.x * 86.079639 + 2.0 );
-		float cT = 0.07 * max( 0.0, 1.0 - abs( vCU1.x - 0.31 ) / 0.0175 ) + 0.045 * max( 0.0, 1.0 - abs( vCU1.x - 0.78 ) / 0.015 );
-		float cFw = max( fwidth( vCU1.y ), 1e-5 );
-		float cEdge = clamp( ( cE - cT - vCU1.y ) / cFw + 0.5, 0.0, 1.0 );
-		float cNear = smoothstep( 1.0, 1.6, 0.0022 / max( fwidth( vCU1.x ), 1e-6 ) );
-		float cTex = texture2D( alphaMap, vAlphaMapUv ).g * ( cT > 0.0 ? cEdge : 1.0 );
-		diffuseColor.a *= mix( cEdge, cTex, cNear );
+		// Two shallow, rounded tears (a worn notch, not a spike): smooth bells 3 and 2 cm deep.
+		float cT0 = 1.0 - smoothstep( 0.0, 0.03, abs( vCU1.x - 0.31 ) );
+		float cT1 = 1.0 - smoothstep( 0.0, 0.025, abs( vCU1.x - 0.78 ) );
+		float cT = 0.028 * cT0 * cT0 + 0.018 * cT1 * cT1;
+		float cFw = max( fwidth( vCU1.y ), 1e-6 );
+		float cD = cE - cT - vCU1.y;
+		float cA = clamp( cD / cFw + 0.5, 0.0, 1.0 );
+		// Metres per unit of v (the metric UVs run down the cloth at a near-constant rate).
+		float cL = clamp( fwidth( vMUv.y ) / cFw, 0.5, 2.0 );
+		float cDm = cD * cL;
+		float cDmW = max( fwidth( cDm ), 1e-6 );
+		// The turned edge: a 3.5 mm doubled band, 14 % darker, faded where it is under a pixel.
+		float cRes = smoothstep( 0.6, 1.5, 0.0035 / cDmW );
+		float cBand = 1.0 - clamp( ( cDm - 0.0035 ) / cDmW + 0.5, 0.0, 1.0 );
+		float cRoll = clamp( 1.0 - abs( cDm - 0.0045 ) / max( 0.0012, cDmW ), 0.0, 1.0 );
+		diffuseColor.rgb *= 1.0 + cRes * ( 0.08 * cRoll - 0.14 * cBand );
+#if BODY_TIER >= 2
+		// Loose threads under the cut: one per 4 to 5 mm, under half of them hanging 0.3 to 1.5
+		// cm, tapering to the tip; shown only where a thread is wider than about 1.3 pixels.
+		float cQ = vCU1.x * 230.0;
+		float cQw = max( fwidth( cQ ), 1e-5 );
+		float cNear = 1.0 - smoothstep( 0.2, 0.32, cQw );
+		if ( cNear > 0.0 && cD < 0.0 ) {
+			float cI = floor( cQ );
+			float cH = fract( sin( cI * 12.9898 + 4.1 ) * 43758.5453 );
+			float cLen = step( 0.55, cH ) * ( 0.003 + 0.012 * cH * cH );
+			float cTip = clamp( - cD / max( cLen, 1e-4 ), 0.0, 1.0 );
+			float cX = abs( fract( cQ ) - 0.5 + 0.12 * ( cH - 0.5 ) * cTip );
+			float cWx = clamp( ( 0.16 * ( 1.0 - 0.55 * cTip ) - cX ) / cQw + 0.5, 0.0, 1.0 );
+			float cWy = clamp( ( cLen + cD ) / cFw + 0.5, 0.0, 1.0 );
+			cA = max( cA, cWx * cWy * cNear );
+		}
+#endif
+		diffuseColor.a *= cA;
 	}`,
     );
   }
@@ -279,7 +341,7 @@ export function patchBodyShader(sh, fs, o, t = tier) {
   if (cloak) {
     fs = fs.replace(
       'vec3 totalDiffuse = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;',
-      'reflectedLight.indirectDiffuse *= 1.0 - 0.5 * vCFold;\n\treflectedLight.directDiffuse *= 1.0 - 0.4 * vCFold;\n\tvec3 totalDiffuse = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;',
+      '// Fold valleys darken through their real normals; only a mild occlusion on the sky light.\n\treflectedLight.indirectDiffuse *= 1.0 - 0.12 * vCFold;\n\tvec3 totalDiffuse = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;',
     );
   }
   return fs;

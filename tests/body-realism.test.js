@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { foldProfile, restDepth, hemJitterBand, foldDepth, gatherAt, createDrape, applyDrape, edgeThickness, DRAPE } from '../src/player/body/drape.js';
 import { createLocalWind, squallEnvelope, meanWind } from '../src/player/body/wind.js';
-import { createPosture, windLean, armSwing, POSTURE } from '../src/player/body/posture.js';
+import { createPosture, windLean, POSTURE } from '../src/player/body/posture.js';
+import { armPose, createParams, gaitParams } from '../src/player/body/gait.js';
 import { bootRadius, slouch, shaftY, hoodRelief, HOOD_KEYS } from '../src/player/body/forms.js';
 import { bodyTierOf, patchBodyShader } from '../src/player/body/shading.js';
 import { printHeight } from '../src/player/footprints.js';
@@ -118,18 +119,29 @@ describe('body: posture', () => {
     expect(windLean(1, 1)).toBeLessThanOrEqual(0.26);
   });
 
-  it('arms swing opposite each other, more forward than back', () => {
-    const o = { r: 0, l: 0, er: 0, el: 0 };
-    let maxR = -1;
-    let minR = 1;
-    for (let i = 0; i < 64; i++) {
-      armSwing((i / 64) * 2 * Math.PI, 0, 1, o);
-      expect(o.r * o.l).toBeLessThanOrEqual(1e-9);
-      maxR = Math.max(maxR, o.r);
-      minR = Math.min(minR, o.r);
+  it('arms swing opposite each other, a little further forward than back on the trunk; the hand comes back to the hip', () => {
+    const P = createParams();
+    const r = { sh: 0, el: 0, out: 0, twist: 0, wr: 0, q: 0 };
+    const l = { sh: 0, el: 0, out: 0, twist: 0, wr: 0, q: 0 };
+    for (const v of [2.6, 4.25, 7.65]) {
+      gaitParams(v, P);
+      let maxR = -1;
+      let minR = 1;
+      let behind = 1;
+      for (let i = 0; i < 64; i++) {
+        armPose(i / 64, v, 1, P.r, r);
+        armPose(i / 64, v, -1, P.r, l);
+        expect(r.sh * l.sh).toBeLessThanOrEqual(1e-9);
+        maxR = Math.max(maxR, r.sh);
+        minR = Math.min(minR, r.sh);
+        // On a trunk leaning forward by P.lean.
+        behind = Math.min(behind, 0.28 * Math.sin(r.sh - P.lean) + 0.26 * Math.sin(r.sh - P.lean + r.el));
+      }
+      const bias = ((maxR + minR) / 2) * (180 / Math.PI);
+      expect(bias).toBeGreaterThan(0.5);
+      expect(bias).toBeLessThan(6);
+      expect(behind).toBeLessThan(0.08);
     }
-    expect(maxR).toBeCloseTo(0.45, 2);
-    expect(minR).toBeCloseTo(-0.35, 2);
   });
 
   it('idle feet move only while lifted, one at a time, and every output stays finite', () => {

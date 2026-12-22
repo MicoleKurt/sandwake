@@ -29,6 +29,8 @@ const ROW = SPINE_NODES * 4;
  * @property {number} [emergence]  0..1 fraction of the body height above the sand
  * @property {number} [rearHeight] metres the head rises above the sand ('rear', 'breach')
  * @property {number} [amp]  S-curve half amplitude, radians of heading swing
+ * @property {number} [curl] 'rear': degrees the head bows forward at the top (default 50; the
+ *   simulation's rear curls the head down over the Caller, about 110)
  */
 
 /**
@@ -76,7 +78,7 @@ export function buildPoseSpine(heightAt, o, out = new Float32Array(ROW * 3)) {
     // forward. Breach: a leaping arch that climbs out of the sand and levels at the head.
     const H = o.rearHeight ?? (pose === 'breach' ? BREACH_H : REAR_H);
     const pitchAt = (w) =>
-      (pose === 'breach' ? 62 * Math.pow(1 - w, 0.9) - 14 * smoothstep(0.8, 1.0, w) : 84 * smoothstep(0, 0.4, w) - 50 * smoothstep(0.78, 1.0, w)) * (Math.PI / 180);
+      (pose === 'breach' ? 62 * Math.pow(1 - w, 0.9) - 14 * smoothstep(0.8, 1.0, w) : 84 * smoothstep(0, 0.4, w) - (o.curl ?? 50) * smoothstep(0.78, 1.0, w)) * (Math.PI / 180);
     let rise = 0;
     for (let i = startNode - 1; i >= 0; i--) rise += Math.sin(pitchAt((rearBase - i * SPINE_DS) / rearBase)) * SPINE_DS;
     const k = H / Math.max(1, rise);
@@ -155,7 +157,7 @@ function smoothstep(a, b, x) {
  * @param {import('../main.js').Ctx} ctx
  * @param {PoseOptions & {
  *   jaw?: number, speed?: number, glow?: number, surge?: number, dust?: number, wet?: number,
- *   fx?: 'none'|'cruise'|'rear'|'breach'|'approach', prewarm?: number,
+ *   fx?: 'none'|'cruise'|'rear'|'breach'|'approach', prewarm?: number, lipSand?: number, jawRate?: number,
  *   eye?: number[], look?: number[], fov?: number, relEye?: number[], relLook?: number[], hidePlayer?: boolean,
  *   quality?: 'low'|'medium'|'high'|'ultra',
  *   relScale?: number, relPlayer?: boolean, silhouette?: boolean, stats?: string, travel?: number,
@@ -175,7 +177,7 @@ export function mountDevWaker(ctx, o) {
   if (!w) {
     const mats = createWormMaterial(ctx);
     const mesh = createWormMesh(ctx, mats);
-    const fx = createWormFx(ctx);
+    const fx = createWormFx(ctx, { uniforms: mats.uniforms });
     w = { mats, mesh, fx, spine: new Float32Array(ROW * 3), cam: null, src: null };
     dbg.devWaker = w;
     // Keep the uniforms and effects ticking with the game loop, after the worm system.
@@ -213,8 +215,8 @@ export function mountDevWaker(ctx, o) {
   const U = w.mesh.uniforms;
   const speed = o.speed ?? 0;
   const s01 = speed01(speed);
-  U.uJaw.value = o.jaw ?? 0.06;
-  U.uJawLow.value = o.jaw ?? 0.06;
+  U.uJaw.value = o.jaw ?? 0.15;
+  U.uJawLow.value = o.jaw ?? 0.15;
   U.uSpeed01.value = s01;
   U.uGlow.value = 0.35 + 0.45 * smoothstep(WORM.V_MIN, WORM.V_CRUISE, speed) + 1.4 * smoothstep(WORM.V_CRUISE, WORM.V_SURGE, speed);
   U.uSurge.value = o.surge ?? 0;
@@ -222,6 +224,10 @@ export function mountDevWaker(ctx, o) {
   w.mesh.glowOverride = o.glow ?? null;
   U.uDust.value = o.dust ?? 0.55;
   U.uWet.value = o.wet ?? 0.4 + 0.6 * s01;
+  // Lip sand: a fresh coat on resting jaws, poured off an open one unless pinned.
+  U.uLipSand.value = o.lipSand ?? ((o.jaw ?? 0.15) > 0.22 ? 0 : 1);
+  // One zero-time mesh tick so the lip rim points match the pose before the effects run.
+  w.mesh.update(0, w.t ?? 0);
 
   // Effects source: the same data the worm system will hand over each frame.
   const vel = new THREE.Vector3(Math.sin(o.heading) * speed, 0, Math.cos(o.heading) * speed);
@@ -233,6 +239,10 @@ export function mountDevWaker(ctx, o) {
     phase: o.fx === 'breach' ? 'breach' : o.fx === 'approach' ? 'approach' : 'ridden',
     surging: (o.surge ?? 0) > 0.5,
     rearing: o.fx === 'rear' || o.fx === 'breach' ? 1 : 0,
+    jaw: o.jaw ?? 0.15,
+    jawRate: o.jawRate ?? 0,
+    lipSand: U.uLipSand.value,
+    lipRim: w.mesh.lipRim,
   };
   if (w.src && o.prewarm) {
     const steps = Math.round(o.prewarm * 30);
@@ -245,6 +255,11 @@ export function mountDevWaker(ctx, o) {
         buildPoseSpine(ctx.world.heightAt, { ...o, hx: o.hx - Math.sin(o.heading) * back, hz: o.hz - Math.cos(o.heading) * back }, w.spine);
       }
       w.fx.update(1 / 30, t0 + i / 30, w.src);
+    }
+    // A bent pose slid along its heading has not followed its own path: lay the furrow afresh.
+    if (o.travel && o.pose !== 'cruise') {
+      w.fx.furrow.reset();
+      for (let i = 0; i < 60; i++) w.fx.update(i < 45 ? 1 / 30 : 0, 0, w.src);
     }
     // Re-upload so the hide's sand line includes the wake lift the effects just wrote.
     w.mesh.writeSpine(spine, head.x, head.y, head.z);

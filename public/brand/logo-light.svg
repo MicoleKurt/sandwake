@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 330" width="880" height="330" role="img" aria-label="Sandwake">
+  <!-- Dark-on-light lockup for light grounds (Bone #f3ead8 or white): Night strokes, Ember to Deep Gold arc. Same geometry as logo.svg. -->
+  <defs>
+    <linearGradient id="sw-logo-light-gold" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="76" y2="0">
+      <stop offset="0" stop-color="#7a3d16"/>
+      <stop offset="0.5" stop-color="#b8842f"/>
+      <stop offset="1" stop-color="#b8842f"/>
+    </linearGradient>
+    <clipPath id="sw-logo-light-above">
+      <path d="M6 70 C26 70 40 60 54 58 C64 57 70 66 90 68 V0 H6 Z"/>
+    </clipPath>
+    <clipPath id="sw-logo-light-band">
+      <rect x="-14" y="-4" width="830" height="108"/>
+    </clipPath>
+  </defs>
+  <g transform="translate(329.6 -38.5) scale(2.3)">
+    <path d="M20.27 67.9 A28 28 0 0 1 75.73 67.9" fill="none" stroke="url(#sw-logo-light-gold)" stroke-width="9" stroke-dasharray="9.56 2.2" clip-path="url(#sw-logo-light-above)"/>
+    <path d="M6 70 C26 70 40 60 54 58 C64 57 70 66 90 68" fill="none" stroke="#0e0a07" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M62 76 C70 75.2 78 77 87 77" fill="none" stroke="#7a3d16" stroke-width="1.75" stroke-linecap="round" opacity="0.6"/>
+  </g>
+  <g transform="translate(39 192)" fill="none" stroke="#0e0a07" stroke-width="8" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="10" clip-path="url(#sw-logo-light-band)">
+    <path d="M52 14 C44 4 32 0 26 0 C10 0 2 12 2 24 C2 40 14 46 28 50 C42 54 54 60 54 76 C54 90 42 100 28 100 C16 100 6 94 0 84"/>
+    <path transform="translate(90 0)" d="M-2.28 106 L38 0 L78.28 106 M14 68 H62"/>
+    <path transform="translate(197 0)" d="M0 100 V0 L70 100 V0"/>
+    <path transform="translate(301 0)" d="M0 0 H26 C54 0 68 22 68 50 C68 78 54 100 26 100 H0 Z"/>
+    <path transform="translate(403 0)" d="M-1.56 -6 L26 100 L52 22 L78 100 L105.56 -6"/>
+    <path transform="translate(538 0)" d="M-2.28 106 L38 0 L78.28 106 M14 68 H62"/>
+    <path transform="translate(648 0)" d="M0 0 V100 M68.2 -6 L2 58 M22 40 L68.2 106"/>
+    <path transform="translate(746 0)" d="M54 0 H0 V100 H54 M0 50 H44"/>
+  </g>
+</svg>

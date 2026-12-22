@@ -63,9 +63,10 @@ describe('wormSim shape functions', () => {
     expect(bodyRadius(150)).toBeCloseTo(19, 6);
     expect(bodyRadius(WORM.SADDLE_S)).toBeCloseTo(19, 6);
     expect(bodyRadius(WORM.LENGTH)).toBeCloseTo(3.5, 6);
-    expect(bodyRadius(WORM.HEAD_LEN)).toBeGreaterThan(14);
-    for (let s = 0; s < BODY.NECK_S; s += 0.5) expect(bodyRadius(s + 0.5)).toBeGreaterThanOrEqual(bodyRadius(s) - 1e-9);
-    for (let s = BODY.NECK_S; s < WORM.LENGTH; s += 0.5) expect(bodyRadius(s + 0.5)).toBeLessThanOrEqual(bodyRadius(s) + 1e-9);
+    // No taper to the front, ever (tests/worm-head.test.js): the head is a little wider than the trunk.
+    expect(bodyRadius(0)).toBeGreaterThanOrEqual(19);
+    expect(BODY.R_TIP).toBeLessThanOrEqual(21);
+    for (let s = 0; s < WORM.LENGTH; s += 0.5) expect(bodyRadius(s + 0.5)).toBeLessThanOrEqual(bodyRadius(s) + 1e-9);
   });
 
   it('turnRateAt', () => {
@@ -207,9 +208,9 @@ describe('wormSim vigor, breach, rock', () => {
     run(sim, 10, cmd({ throttle: 1 }));
     sim.addVigor(100);
     run(sim, 5, cmd({ surge: true }));
-    expect(Math.abs(sim.state.vigor - 40)).toBeLessThan(1);
+    expect(Math.abs(sim.state.vigor - 50)).toBeLessThan(1);
     run(sim, 5, cmd());
-    expect(Math.abs(sim.state.vigor - 70)).toBeLessThan(1);
+    expect(Math.abs(sim.state.vigor - 85)).toBeLessThan(1);
     let guard = 0;
     while (sim.state.vigor > 0 && guard++ < 2000) sim.step(DT, cmd({ surge: true }));
     expect(sim.state.vigor).toBe(0);
@@ -217,7 +218,7 @@ describe('wormSim vigor, breach, rock', () => {
     run(sim, 2, cmd({ surge: true }));
     expect(sim.state.surging).toBe(false);
     expect(sim.state.vigor).toBeLessThan(15);
-    run(sim, 0.6, cmd({ surge: true }));
+    run(sim, 0.3, cmd({ surge: true }));
     expect(sim.state.surging).toBe(true);
     sim.addVigor(500);
     expect(sim.state.vigor).toBe(100);
@@ -387,6 +388,29 @@ describe('wormSim AI: catching the saddle (integration review)', () => {
     expect(caught).toBe(true);
   });
 
+  it('an idle Waker waits for a Caller at the beacon and leaves one who has gone', () => {
+    const near = createWormSim(flat, mulberry32(5));
+    near.spawn(0, 0, 0, { phase: 'idle', emergence: 0.5, speed: 0 });
+    near.setTarget(300, 0);
+    run(near, AI.IDLE_TIME - 5, cmd());
+    expect(near.state.phase).toBe('idle');
+    run(near, 6, cmd());
+    expect(near.state.phase).toBe('leaving');
+    const far = createWormSim(flat, mulberry32(5));
+    far.spawn(0, 0, 0, { phase: 'idle', emergence: 0.5, speed: 0 });
+    far.setTarget(700, 0);
+    run(far, AI.IDLE_AWAY - 2, cmd());
+    expect(far.state.phase).toBe('idle');
+    // Coming back resets the clock.
+    far.setTarget(300, 0);
+    run(far, 1, cmd());
+    far.setTarget(700, 0);
+    run(far, AI.IDLE_AWAY - 2, cmd());
+    expect(far.state.phase).toBe('idle');
+    run(far, 3, cmd());
+    expect(far.state.phase).toBe('leaving');
+  });
+
   it('a recall from idle with the Caller behind the head makes a pass before circling', () => {
     const sim = createWormSim(flat, mulberry32(3));
     sim.setTarget(0, -2 * AI.PASS_OFFSET);
@@ -404,6 +428,150 @@ describe('wormSim AI: catching the saddle (integration review)', () => {
     }
     expect(sim.state.phase).toBe('circle');
     expect(nearest).toBeLessThan(AI.PASS_NEAR);
+  });
+
+  // A call must always leave a fair chance. He is judged by his own movement: a jog on sand is
+  // 3.49 m/s, a run 6.97. Two things used to take the Waker away from him: running for the saddle
+  // of a recalled one he stays inside its turning circle, so its pass never happens; and jogging
+  // after a ring at 12 m/s he settles sqrt(150^2 - 43^2) = 143.7 m behind the saddle, just out of
+  // the 140 m at which it used to start waiting.
+  const JOG = 3.49;
+  const RUN = 6.97;
+  const STEP = 1 / 20;
+
+  /** A Waker called to a Caller at (0, 0) from `from` m off. */
+  function called(start, from, seed, env = flat) {
+    const rng = mulberry32(seed * 7919 + from);
+    const sim = createWormSim(env, rng);
+    const a = rng() * Math.PI * 2;
+    const x = Math.sin(a) * from;
+    const z = Math.cos(a) * from;
+    sim.setTarget(0, 0);
+    if (start === 'first') {
+      // Also the call after a reload: the Waker is not saved, so it comes up anew.
+      sim.spawn(x, z, a + Math.PI, { phase: 'approach', emergence: 0.12, speed: AI.V_FAR });
+      return sim;
+    }
+    sim.spawn(x, z, rng() * Math.PI * 2, { phase: start, emergence: 0.5, speed: rng() * 8 });
+    run(sim, 1, cmd(), STEP);
+    sim.setPhase('approach', { recall: true });
+    return sim;
+  }
+
+  /** The hooks can be thrown (createRideMachine's mountReady, src/game/ride.js). */
+  function inReach(s, p) {
+    const up = s.phase === 'circle' || s.phase === 'idle' || (s.phase === 'approach' && s.sub === 'pass');
+    return up && Math.hypot(s.saddle[0] - p.x, s.saddle[1], s.saddle[2] - p.z) <= MOUNT_RANGE && s.emergence >= 0.35 && s.speed <= 14 && s.rear < 0.05;
+  }
+
+  /** He makes for the saddle after `wait` s of circling. Seconds from setting off to the throw. */
+  function chase(sim, pace, wait) {
+    const s = sim.state;
+    const p = { x: 0, z: 0 };
+    let circled = 0;
+    let off = wait ? -1 : 0;
+    for (let t = 0; t < 300; t += STEP) {
+      if (!s.present || s.phase === 'leaving') return Infinity;
+      if (s.phase === 'circle') circled += STEP;
+      if (off < 0 && circled >= wait) off = t;
+      if (off >= 0) {
+        if (inReach(s, p)) return t - off;
+        const dx = s.saddle[0] - p.x;
+        const dz = s.saddle[2] - p.z;
+        const l = Math.hypot(dx, dz);
+        p.x += (dx / l) * pace * STEP;
+        p.z += (dz / l) * pace * STEP;
+        sim.setTarget(p.x, p.z);
+      }
+      sim.step(STEP, cmd());
+    }
+    return Infinity;
+  }
+
+  it.each([
+    ['first', [600, 850], 0],
+    ['first', [600, 850], AI.CIRCLE_TIME - 5],
+    ['idle', [60, 100, 150, 200, 300, 450], 0],
+    ['idle', [100, 200], AI.CIRCLE_TIME - 5],
+    ['circle', [150], 0],
+    ['leaving', [60, 150, 300], 0],
+  ])('called (%s, from %j m), it stays for a Caller who sets out after %i s of circling', (start, froms, wait) => {
+    for (const pace of [JOG, RUN]) {
+      for (const from of froms) {
+        for (let seed = 1; seed <= 4; seed++) {
+          // The longest is a whole turn of the ring to be let by, then 140 m at a jog.
+          expect(chase(called(start, from, seed), pace, wait), `${pace} m/s from ${from} m, seed ${seed}`).toBeLessThan(60);
+        }
+      }
+    }
+  });
+
+  it('a recalled Waker that cannot make its pass circles a Caller who stands and waits', () => {
+    // Some left after 40 s with the saddle 82 m from him; others lapped him for ever at 95 m, out
+    // of reach at 16 m/s, neither passing nor leaving.
+    for (const from of [60, 100, 150]) {
+      for (let seed = 1; seed <= 12; seed++) {
+        const sim = called('idle', from, seed);
+        let t = 0;
+        for (; t < 90 && sim.state.phase === 'approach'; t += STEP) sim.step(STEP, cmd());
+        expect(sim.state.phase, `from ${from} m, seed ${seed}`).toBe('circle');
+      }
+    }
+  });
+
+  it('stopped by rock on its way, it waits for a Caller on his way to it and in the end leaves one who is not', () => {
+    const wall = { heightAt: () => 0, rockDistance: (x) => Math.abs(x - 60) };
+    for (const walks of [true, false]) {
+      const sim = createWormSim(wall, mulberry32(7));
+      const p = { x: 260, z: 0 };
+      sim.setTarget(p.x, p.z);
+      sim.spawn(20, 0, Math.PI / 2, { phase: 'idle', emergence: 0.5, speed: 12 });
+      sim.setPhase('approach', { recall: true });
+      let left = false;
+      for (let t = 0; t < (walks ? 50 : 200); t += STEP) {
+        if (walks) p.x -= JOG * STEP;
+        sim.setTarget(p.x, p.z);
+        sim.step(STEP, cmd());
+        left ||= !sim.state.present || sim.state.phase === 'leaving';
+      }
+      expect(left).toBe(!walks);
+    }
+  });
+
+  it('it still leaves a Caller who ignores it, walks away, or stays on rock', () => {
+    const gone = (sim, limit, move) => {
+      const p = { x: 0, z: 0 };
+      for (let t = 0; t < limit; t += STEP) {
+        if (!sim.state.present) return t;
+        move?.(p, t);
+        sim.setTarget(p.x, p.z);
+        sim.step(STEP, cmd());
+      }
+      return Infinity;
+    };
+    // Standing still where he called from.
+    expect(gone(called('first', 600, 3), 200)).toBeLessThan(200);
+    // Walking away from it all the while.
+    const away = called('idle', 150, 3);
+    const bear = Math.atan2(-away.state.saddle[0], -away.state.saddle[2]);
+    expect(
+      gone(away, 300, (p) => {
+        p.x += Math.sin(bear) * JOG * STEP;
+        p.z += Math.cos(bear) * JOG * STEP;
+      }),
+    ).toBeLessThan(300);
+    // Standing 100 m from one at rest.
+    const near = createWormSim(flat, mulberry32(5));
+    near.setTarget(0, 0);
+    near.spawn(100, 0, 0, { phase: 'idle', emergence: 0.5, speed: 0 });
+    expect(gone(near, AI.IGNORE_TIME + AI.IDLE_TIME + 20)).toBeGreaterThan(AI.IDLE_TIME);
+    expect(near.state.present).toBe(false);
+    // Pacing to and fro on a rock, half the time toward it.
+    const rocky = { heightAt: () => 0, rockDistance: (x, z) => Math.max(0, Math.hypot(x, z) - 60) };
+    const rest = createWormSim(rocky, mulberry32(5));
+    rest.setTarget(0, 0);
+    rest.spawn(300, 0, 0, { phase: 'idle', emergence: 0.5, speed: 0 });
+    expect(gone(rest, 500, (p, t) => (p.x = 40 * Math.sin(t / 10)))).toBeLessThan(500);
   });
 });
 

@@ -89,6 +89,6 @@ describe('look-terrain review fixes', () => {
     const g = { sat: 1, shadowTint: [1, 1, 1], highTint: [1, 1, 1], bloom: 0, contrast: 0 };
     expect(gradeFor(8, 0, 0, g).sat).toBeLessThanOrEqual(1.0);
     expect(gradeFor(8, 0, 0, g).sat).toBeGreaterThan(0.95);
-    expect(gradeFor(68, 0, 0, g).sat).toBeGreaterThan(1.0);
+    expect(gradeFor(68, 0, 0, g).sat).toBeGreaterThanOrEqual(1.0); // v2-terrain review 1: noon 1.0
   });
 });

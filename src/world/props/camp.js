@@ -7,7 +7,7 @@
  *    tone, dirt and sun fade toward the hem and along the folds, a few small tears near one
  *    corner; back-lit glow and wind sway kept;
  *  - ropes 12 mm with a twist, knots at both ends, a wooden toggle at each pole top; poles
- *    with bark strips and a worn top; stakes driven at 60 degrees with split heads;
+ *    with bark strips and a worn top; guy ropes wound round anchor cairns (v2-props C1.3);
  *  - fire: 12 stones of three shapes and mixed sizes, soot-darkened; three charred logs with
  *    cracked charcoal; a wide ash bed with a pale centre; embers that breathe at night (and on
  *    High and Ultra one small point light, 5 m, no shadow);
@@ -85,13 +85,29 @@ diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.95, 0.93, 0.9 ), clPanel );
 float clSeamD = abs( clUv.x - uClothSize.z );
 float clSeam = 1.0 - smoothstep( 0.002, 0.0045, clSeamD );
 float clStitch = step( 0.5, fract( clUv.y / 0.009 ) ) * ( 1.0 - smoothstep( 0.006, 0.008, abs( clSeamD - 0.007 ) ) );
-// A patch of another tone, with stitched borders.
-vec2 clPc = ( clUv - vec2( uClothSize.x * 0.3, uClothSize.y * 0.62 ) ) / vec2( 0.3, 0.22 );
-clPc = vec2( clPc.x + 0.12 * clPc.y, clPc.y - 0.08 * clPc.x );
-float clPatchD = max( abs( clPc.x ), abs( clPc.y ) ) + 0.03 * ( clNoise( clUv * 40.0 ) - 0.5 );
-float clPatch = 1.0 - smoothstep( 0.98, 1.0, clPatchD );
-diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 0.93, 0.88, 0.8 ) * ( 0.94 + 0.1 * clNoise( clUv * 31.0 ) ), clPatch );
-float clPatchSt = step( 0.5, fract( ( clUv.x + clUv.y ) / 0.01 ) ) * ( 1.0 - smoothstep( 0.02, 0.035, abs( clPatchD - 0.94 ) * 0.34 ) );
+// v2-props C1.2: three patches of different cloth where cloth wears (a ridge end, a corner,
+// mid-panel), turned and skewed, their sides uneven, each its own tone and weave
+// direction, stitched with uneven stitches (was one centred rectangle).
+float clPatchSt = 0.0;
+for ( int k = 0; k < 3; k++ ) {
+	float fk = float( k );
+	vec2 cc = k == 0 ? vec2( 0.1, 0.86 ) : ( k == 1 ? vec2( 0.9, 0.16 ) : vec2( 0.62, 0.44 ) );
+	vec2 hs = k == 0 ? vec2( 0.2, 0.15 ) : ( k == 1 ? vec2( 0.15, 0.23 ) : vec2( 0.27, 0.18 ) );
+	float rot = k == 0 ? 0.22 : ( k == 1 ? -0.38 : 0.52 );
+	vec2 q = clUv - cc * uClothSize.xy;
+	q = mat2( cos( rot ), -sin( rot ), sin( rot ), cos( rot ) ) * q;
+	q.x += ( k == 1 ? -0.3 : 0.22 ) * q.y;
+	vec2 hv = hs * ( 1.0 + 0.16 * vec2( sin( q.y * 9.0 + fk ), sin( q.x * 7.0 - fk * 2.0 ) ) );
+	vec2 pc = q / hv;
+	float pd = max( abs( pc.x ), abs( pc.y ) ) + 0.03 * ( clNoise( clUv * 40.0 + fk * 7.0 ) - 0.5 );
+	float inP = 1.0 - smoothstep( 0.98, 1.0, pd );
+	vec3 tone = k == 0 ? vec3( 0.84, 0.78, 0.68 ) : ( k == 1 ? vec3( 0.74, 0.72, 0.68 ) : vec3( 0.96, 0.87, 0.7 ) );
+	vec2 qw = q * 240.0;
+	float wv = 1.0 + clFw * 0.08 * ( step( 0.0, sin( floor( qw.x ) * 3.1416 + floor( qw.y ) * 3.1416 + 1.57 ) ) - 0.5 );
+	diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * tone * wv * ( 0.94 + 0.1 * clNoise( q.yx * 31.0 ) ), inP );
+	float st = step( 0.5, fract( ( q.x + q.y ) / 0.011 + 0.35 * clNoise( q * 60.0 ) ) ) * ( 1.0 - smoothstep( 0.02, 0.035, abs( pd - 0.94 ) * 0.34 ) );
+	clPatchSt = max( clPatchSt, st );
+}
 diffuseColor.rgb *= 1.0 - 0.25 * clStitch * clFw - 0.2 * clSeam - 0.3 * clPatchSt * clFw;
 // Dust and sun fade toward the hem; grime collects along the folds.
 float clEdge = min( min( clUv.x, clUv.y ), min( uClothSize.x - clUv.x, uClothSize.y - clUv.y ) );
@@ -183,6 +199,21 @@ function vessel(profile, h, r, seed, base, opts = {}) {
     // Dust in the lower third.
     c.copy(baseC).multiplyScalar(n * dark);
     c.lerp(new THREE.Color(0xb59a76), 0.25 * smoothstep(0.35, 0, hn));
+    // v2-props C1.5: a darker slip band on the shoulder, throwing ridges, pale clay where
+    // the rim is chipped, dust settled on the shoulder.
+    // (strong enough to read from 6 m: a dark red-brown slip band with a pale line above)
+    // (v2-props review 2: a third of the height, 0.42-0.76, and stronger, with pale lines at both
+    // edges: the narrower band did not read at 6 m)
+    const band = smoothstep(0.41, 0.44, hn) * smoothstep(0.77, 0.74, hn);
+    c.lerp(new THREE.Color(0x3f1c12), 0.82 * band);
+    if ((hn > 0.765 && hn < 0.805) || (hn > 0.385 && hn < 0.415)) c.lerp(new THREE.Color(0xd9bb94), 0.6);
+    // v2-props review 2: the jar that stands nearest the fire is smoked dark round its base.
+    if (opts.sootBase) c.lerp(new THREE.Color(0x1d1510), 0.75 * smoothstep(0.38, 0.05, hn) * (0.75 + 0.25 * Math.cos(a - ph)));
+    if (opts.soot) c.lerp(new THREE.Color(0x0b0907), 0.9 * smoothstep(0.75, 0.15, hn) * (0.8 + 0.2 * Math.sin(a * 5 + y * 60)));
+    c.multiplyScalar(0.96 + 0.06 * Math.sin(y * 140 + a * 0.5));
+    const chip = Math.sin(a * 5 + ph * 3) * Math.sin(a * 2.3 - ph);
+    if (hn > 0.93 && chip > 0.55) c.lerp(new THREE.Color(0xd8b48c), 0.65);
+    c.lerp(new THREE.Color(0xb59a76), 0.3 * smoothstep(0.6, 0.75, hn) * smoothstep(0.92, 0.8, hn) * (0.5 + 0.5 * Math.cos(a - ph - 1.2)));
     if (opts.crack) {
       // A dark hairline crack running down one side.
       const ca = ph + 0.6 + 0.18 * Math.sin(hn * 14) + 0.06 * Math.sin(hn * 37);
@@ -191,6 +222,8 @@ function vessel(profile, h, r, seed, base, opts = {}) {
     }
   });
   g.computeVertexNormals();
+  // v2-props C1.5: thrown by hand, standing on rock: a lean of 1-3 degrees.
+  g.rotateX((rand() - 0.5) * 0.07).rotateZ((rand() - 0.5) * 0.07);
   return g;
 }
 
@@ -251,24 +284,74 @@ function pole(w, h, r0, r1, lean, seed) {
   return g;
 }
 
-/** Stake driven at about 60 degrees toward `dir` (xz unit), with a split head. */
-function stake(w, dir) {
-  const L = 0.4;
+/**
+ * v2-props C1.3: anchor cairn for a guy rope on bare rock (nothing can be staked): 5-9
+ * angular stones of 20-40 cm stacked on a ring of base stones, the rope wound twice round
+ * the bottom of the pile. `w` world xyz of the centre on the ground. Returns the geometry
+ * (vertex colour) and the height where the rope leaves the pile.
+ * @param {number[]} w
+ * @param {number} seed
+ * @returns {{geometry: THREE.BufferGeometry, ropeY: number}}
+ */
+function cairn(w, seed) {
+  const rand = mulberry32(seed);
   const parts = [];
-  const shaft = new THREE.CylinderGeometry(0.02, 0.006, L, 6);
-  parts.push(shaft);
-  for (const s of [-1, 1]) {
-    const half = new THREE.CylinderGeometry(0.019, 0.02, 0.05, 6, 1, false, s > 0 ? 0 : Math.PI, Math.PI);
-    half.translate(s * 0.006, L / 2 + 0.02, 0).rotateZ(-s * 0.12);
-    parts.push(half);
+  const n = 5 + Math.floor(rand() * 5);
+  const nBase = Math.min(n - 1, 3 + Math.floor(rand() * 2));
+  let top = 0;
+  for (let i = 0; i < n; i++) {
+    const base = i < nBase;
+    const s = base ? 0.15 + 0.05 * rand() : 0.11 + 0.06 * rand();
+    const g = new THREE.IcosahedronGeometry(1, 1);
+    const p = g.attributes.position;
+    // Angular: flatten, and push vertices onto a few random cutting planes.
+    const planes = [];
+    for (let k = 0; k < 5; k++) {
+      const a = rand() * TAU;
+      const b = (rand() - 0.5) * 1.6;
+      planes.push([Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b), 0.6 + 0.3 * rand()]);
+    }
+    for (let k = 0; k < p.count; k++) {
+      let x = p.getX(k);
+      let y = p.getY(k) * 0.62;
+      let z = p.getZ(k);
+      for (const [nx, ny, nz, d] of planes) {
+        const t = x * nx + y * ny + z * nz - d;
+        if (t > 0) {
+          x -= nx * t;
+          y -= ny * t;
+          z -= nz * t;
+        }
+      }
+      p.setXYZ(k, x * s, y * s, z * s * (0.8 + 0.3 * rand()));
+    }
+    g.computeVertexNormals();
+    const a = (i / Math.max(1, nBase)) * TAU + rand() * 0.5;
+    const r = base ? 0.1 + 0.04 * rand() : 0.04 * rand();
+    const y = base ? s * 0.45 : top + s * 0.45;
+    if (!base) top += s * 0.75;
+    else top = Math.max(top, s * 0.75);
+    g.rotateY(rand() * TAU).rotateX((rand() - 0.5) * 0.4);
+    g.translate(w[0] + Math.cos(a) * r, w[1] + y - 0.02, w[2] + Math.sin(a) * r);
+    const tone = 0.75 + 0.35 * rand();
+    const hue = rand();
+    colorize(g, (x, yy, z, c) => {
+      // Local red-brown sandstone, some paler; dust on the upward faces.
+      // (linear values: about #6e4a35 in sRGB)
+      c.setRGB(0.15 + 0.04 * hue, 0.065 + 0.02 * hue, 0.033 + 0.01 * hue).multiplyScalar(tone);
+      if (yy - w[1] > y + s * 0.2) c.lerp(new THREE.Color(0.3, 0.2, 0.11), 0.3);
+    });
+    parts.push(plain(g));
   }
-  const g = mergeGeometries(parts.map((q) => plain(q)));
-  colorize(g, (x, y, z, c) => c.setRGB(0.42, 0.33, 0.24).multiplyScalar(y > L / 2 - 0.02 ? 1.3 : 0.9));
-  // Lean back away from the load: 60 degrees from the ground.
-  const ang = Math.atan2(dir[1], dir[0]);
-  g.rotateZ(-0.52).rotateY(-ang);
-  g.translate(w[0], w[1] + 0.06, w[2]);
-  return g;
+  // Two turns of rope round the bottom of the pile.
+  for (let t = 0; t < 2; t++) {
+    const ring = new THREE.TorusGeometry(0.2 + 0.012 * t, 0.007, 5, 40);
+    ring.scale(1, 1, 0.85).rotateX(Math.PI / 2).rotateZ(0.06 * (t - 0.5)).translate(w[0], w[1] + 0.06 + 0.02 * t, w[2]);
+    parts.push(plain(colorize(ring, (x, y, z, c) => c.setRGB(0.5, 0.42, 0.3))));
+  }
+  const geometry = mergeGeometries(parts);
+  for (const q of parts) q.dispose();
+  return { geometry, ropeY: 0.09 };
 }
 
 /** Upright sack: flat base, slumped body, gathered neck tied below a flared ruffle. */
@@ -343,35 +426,118 @@ function softBody(rx, ry, rz, seed, color, neck = 0.35) {
   return g;
 }
 
-/** Woven mat texture (reed weave with two dyed bands), RGBA. */
-function matTexture() {
-  const n = 128;
+/**
+ * v2-props C1.6: flat-woven rug texture (our own simple pattern): plain bands in four dyes,
+ * a row of small stepped lozenges, a weft texture, faded and worn through to the pale warp
+ * along the middle, dirt toward the edges. u across the rug, v along it.
+ * @param {number} seed
+ */
+function rugTexture(seed) {
+  const n = 256;
   const data = new Uint8Array(n * n * 4);
+  const rr = mulberry32(seed);
+  const dyes = [
+    [0.47, 0.17, 0.11],
+    [0.2, 0.15, 0.12],
+    [0.62, 0.45, 0.22],
+    [0.26, 0.3, 0.33],
+  ];
+  const warp = [0.72, 0.64, 0.5];
+  // Bands along v: [start, end, dye or -1 plain, lozenge row].
+  const bands = [];
+  let v = 0;
+  while (v < n) {
+    const w = 6 + Math.floor(rr() * 26);
+    bands.push([v, v + w, Math.floor(rr() * 5) - 1, rr() < 0.25]);
+    v += w;
+  }
+  const hash = (x, y) => {
+    const s = Math.sin(x * 127.1 + y * 311.7 + seed) * 43758.5453;
+    return s - Math.floor(s);
+  };
   for (let j = 0; j < n; j++) {
+    const b = bands.find((q) => j >= q[0] && j < q[1]);
     for (let i = 0; i < n; i++) {
-      const u = i % 8;
-      const v = j % 8;
-      const over = (Math.floor(i / 8) + Math.floor(j / 8)) % 2 === 0;
-      const along = over ? u : v;
-      const ridge = 0.75 + 0.25 * Math.sin((along / 8) * Math.PI);
-      const band = (j > 30 && j < 38) || (j > 90 && j < 96);
-      const n0 = 0.9 + 0.2 * Math.sin(i * 1.7 + j * 0.3) * Math.sin(j * 2.3);
-      const base = band ? [0.42, 0.2, 0.14] : [0.66, 0.55, 0.36];
+      let col = b[2] < 0 ? [0.55, 0.42, 0.28] : dyes[b[2]];
+      if (b[3]) {
+        // Stepped lozenges, 16 px wide, centred in the band.
+        const cy = (b[0] + b[1]) / 2;
+        const hy = (b[1] - b[0]) / 2;
+        const lx = Math.abs(((i % 16) - 7.5));
+        const ly = Math.abs(j - cy);
+        if (Math.floor(lx / 2) + Math.floor((ly / hy) * 4) <= 3) col = dyes[(b[2] + 2 + 4) % 4];
+      }
+      // Weft ridges and thread noise.
+      const weft = 0.85 + 0.15 * Math.sin(j * Math.PI) * (i % 2 ? 1 : 0.6);
+      const nz = 0.9 + 0.2 * hash(i >> 1, j);
+      // Worn through to the warp along the middle; sun-faded overall.
+      const mid = Math.abs(i / n - 0.5);
+      const wear = smoothstep(0.22, 0.02, mid) * smoothstep(0.55, 0.75, hash(i >> 3, j >> 4) * 0.6 + hash(i >> 2, j >> 2) * 0.4);
       const o = (j * n + i) * 4;
-      for (let c = 0; c < 3; c++) data[o + c] = Math.round(255 * Math.min(1, base[c] * ridge * n0));
+      for (let c = 0; c < 3; c++) {
+        let x = col[c] * weft * nz;
+        x = lerp(x, warp[c], wear * 0.8);
+        x = lerp(x, 0.55, 0.3);
+        // Dirt toward the edges.
+        x *= 1 - 0.25 * smoothstep(0.38, 0.5, mid);
+        data[o + c] = Math.round(255 * Math.min(1, x));
+      }
       data[o + 3] = 255;
     }
   }
   const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = THREE.RepeatWrapping;
+  t.wrapS = THREE.ClampToEdgeWrapping;
   t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** v2-props C1.7: soot and ash stain blown downwind: dark at the fire end, thinning out. */
+function stainTexture() {
+  const n = 128;
+  const data = new Uint8Array(n * n * 4);
+  const h = (x, y) => {
+    const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+    return s - Math.floor(s);
+  };
+  const vn = (x, y) => {
+    const xi = Math.floor(x);
+    const yi = Math.floor(y);
+    const fx = x - xi;
+    const fy = y - yi;
+    return lerp(lerp(h(xi, yi), h(xi + 1, yi), fx), lerp(h(xi, yi + 1), h(xi + 1, yi + 1), fx), fy);
+  };
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const u = (i + 0.5) / n - 0.5;
+      const v = 1 - (j + 0.5) / n;
+      // v = 1 at the fire end (plane +z toward the fire after placement).
+      const width = 0.18 + 0.26 * (1 - v);
+      const along = smoothstep(0.0, 0.55, v) * (1 - smoothstep(0.93, 1.0, v));
+      const nz = 0.6 * vn(u * 9 + 3, v * 7) + 0.4 * vn(u * 23, v * 19);
+      const a = along * (1 - smoothstep(width * 0.4, width, Math.abs(u + 0.06 * Math.sin(v * 6)))) * (0.55 + 0.6 * nz);
+      const o = (j * n + i) * 4;
+      const c = 0.07 + 0.12 * nz + 0.1 * smoothstep(0.5, 0.0, v);
+      data[o] = Math.round(255 * c);
+      data[o + 1] = Math.round(255 * c * 0.95);
+      data[o + 2] = Math.round(255 * c * 0.9);
+      data[o + 3] = Math.round(255 * Math.min(0.85, a));
+    }
+  }
+  const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.colorSpace = THREE.SRGBColorSpace;
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
   t.needsUpdate = true;
   return t;
 }
+
 
 /** Ash bed: wide, soft-edged, pale centre, charcoal specks, a sooty ring. */
 function ashTexture() {
@@ -469,7 +635,8 @@ export function buildCampLook(ctx, world, rockMat, archOf, dep) {
   const fx = -3.2;
   const fz = -5.4;
   const gF = ground(fx, fz);
-  const sootMat = createRockMaterial(ctx, { color: 0x7a685c });
+  // v2-props C1.7: the ring stones are sooted (dark grey-brown, not camp-rock orange).
+  const sootMat = createRockMaterial(ctx, { color: 0x4c4038 });
   mats.push(sootMat);
   const stoneTypes = [
     [0, 0],
@@ -509,6 +676,76 @@ export function buildCampLook(ctx, world, rockMat, archOf, dep) {
     group.add(im);
   }
   blob(fx, fz, 1.15);
+  // v2-props C1.7: soot and ash blown 1.6 m downwind over the rock (away from the shelter),
+  // a cooking pot on three stones at the ring's edge, and a stack of dead wood 2 m away.
+  const dwx = -0.92;
+  const dwz = 0.38;
+  const stainTex = stainTexture();
+  const stainMat = new THREE.MeshStandardMaterial({ map: stainTex, roughness: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -1.5 });
+  mats.push(stainMat);
+  {
+    const g = new THREE.PlaneGeometry(1.5, 2.6, 12, 18).rotateX(-Math.PI / 2);
+    const yaw = Math.atan2(dwx, dwz);
+    const p = g.attributes.position;
+    const cy = Math.cos(yaw);
+    const sy = Math.sin(yaw);
+    for (let i = 0; i < p.count; i++) {
+      const lx2 = p.getX(i);
+      const lz2 = p.getZ(i) - 1.05;
+      const x = fx + lx2 * cy - lz2 * sy;
+      const z = fz - lx2 * sy - lz2 * cy;
+      p.setXYZ(i, FIRST_CAMP.x + x, ground(x, z) + 0.014, FIRST_CAMP.z + z);
+    }
+    addMesh(g, stainMat, false);
+  }
+  {
+    const px = fx + 0.32;
+    const pz = fz + 0.12;
+    const gy = ground(px, pz);
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * TAU + 0.3;
+      const s = 0.07 + 0.02 * rand();
+      const st = new THREE.IcosahedronGeometry(1, 0).scale(s, s * 0.8, s * 1.1).rotateY(rand() * TAU).translate(...W(px + Math.cos(a) * 0.12, gy + s * 0.5, pz + Math.sin(a) * 0.12));
+      props.push(colorize(st, (x, y, z, c) => c.setRGB(0.05, 0.04, 0.035).multiplyScalar(0.8 + 0.5 * rand())));
+    }
+    const pot = vessel(
+      [
+        [0.0, 0],
+        [0.6, 0.04],
+        [0.95, 0.3],
+        [1.0, 0.55],
+        [0.86, 0.82],
+        [0.78, 0.9],
+        [0.84, 1.0],
+        [0.78, 1.0],
+      ],
+      0.24,
+      0.17,
+      91,
+      0x7a4a30,
+      { soot: true },
+    );
+    pot.translate(...W(px, gy + 0.11, pz));
+    props.push(pot);
+  }
+  {
+    // Dead wood: grey, checked branches, crossed in a low pile, a few dry twigs.
+    const wx = fx - 1.4;
+    const wz = fz - 1.45;
+    const gy = ground(wx, wz);
+    for (let k = 0; k < (low ? 5 : 9); k++) {
+      const L = 0.7 + 0.6 * rand();
+      const r = 0.02 + 0.025 * rand();
+      const a = (k % 2 ? 0.2 : 1.5) + (rand() - 0.5) * 0.5;
+      const b = new THREE.CylinderGeometry(r * 0.7, r, L, 6, 4);
+      const p = b.attributes.position;
+      for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + 0.03 * Math.sin(p.getY(i) * 5 + k));
+      b.rotateZ(Math.PI / 2 + (rand() - 0.5) * 0.15).rotateY(a).translate(...W(wx + (rand() - 0.5) * 0.3, gy + r + 0.035 * Math.floor(k / 2), wz + (rand() - 0.5) * 0.3));
+      // (linear: a weathered grey-brown, about #6a5e52 in sRGB)
+      woods.push(colorize(b, (x, y, z, c) => c.setRGB(0.14, 0.11, 0.085).multiplyScalar(0.7 + 0.45 * Math.abs(Math.sin(x * 31 + z * 17 + k)))));
+    }
+    blob(wx, wz, 0.55, 0.4);
+  }
   const ashTex = ashTexture();
   const ashMat = new THREE.MeshStandardMaterial({ map: ashTex, roughness: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   mats.push(ashMat);
@@ -570,102 +807,81 @@ export function buildCampLook(ctx, world, rockMat, archOf, dep) {
     if (fireLight) fireLight.intensity = night * 1.6 * (0.8 + 0.2 * Math.sin(emberU.uClothTime.value * 1.885));
   };
 
-  // ---- Shade cloth on two poles and two stakes (same tie points as before)
+  // ---- v2-props C1.1: ridge shelter. Two forked poles carry a ridge rope; one cloth hangs
+  // over it, down to 0.5 m on the windward side and held out as an awning at 1.5 m on the lee
+  // side by two shorter poles. The cloth is relaxed at build (pinned ties, gravity, a steady
+  // push from the wind), so the ridge sags and the hem scallops between ties.
   const p1 = [1.4, -8.6, 2.05];
-  const p2 = [4.3, -7.2, 1.85];
+  const p2 = [4.3, -7.2, 1.95];
   const lx = p2[0] - p1[0];
   const lz = p2[1] - p1[1];
   const ll = Math.hypot(lx, lz);
-  const bx = (lz / ll) * -2.3;
-  const bz = (-lx / ll) * -2.3;
-  const tie = [
-    [p1[0], ground(p1[0], p1[1]) + p1[2], p1[1]],
-    [p2[0], ground(p2[0], p2[1]) + p2[2], p2[1]],
-    [p2[0] + bx, ground(p2[0] + bx, p2[1] + bz) + 0.35, p2[1] + bz],
-    [p1[0] + bx, ground(p1[0] + bx, p1[1] + bz) + 0.35, p1[1] + bz],
-  ];
-  for (const [x, z, h] of [p1, p2]) {
-    woods.push(pole(W(x, ground(x, z), z), h + 0.2, 0.04, 0.03, 0.035, Math.round(x * 100)));
-    blob(x, z, 0.2);
-    // Wooden toggle across the pole top.
-    const tg = new THREE.CylinderGeometry(0.012, 0.012, 0.13, 6).rotateX(Math.PI / 2).rotateY(rand()).translate(...W(x + 0.04, ground(x, z) + h + 0.02, z));
-    woods.push(colorize(tg, (a, b, c2, c) => c.setRGB(0.5, 0.4, 0.28)));
-  }
   const dirF = [lx / ll, lz / ll];
-  const stakes = [
-    [p1[0] - dirF[0] * 0.95 + (lz / ll) * 0.2, p1[1] - dirF[1] * 0.95 - (lx / ll) * 0.2, [-dirF[0], -dirF[1]]],
-    [p2[0] + dirF[0] * 0.95 + (lz / ll) * 0.2, p2[1] + dirF[1] * 0.95 - (lx / ll) * 0.2, [dirF[0], dirF[1]]],
-    [tie[2][0] + bx * 0.25, tie[2][2] + bz * 0.25, [bx / 2.3, bz / 2.3]],
-    [tie[3][0] + bx * 0.25, tie[3][2] + bz * 0.25, [bx / 2.3, bz / 2.3]],
-  ];
-  for (const [x, z, d] of stakes) {
-    woods.push(stake(W(x, ground(x, z), z), d));
-    blob(x, z, 0.1);
-  }
-  const tieW = (t) => [FIRST_CAMP.x + t[0], t[1], FIRST_CAMP.z + t[2]];
-  const stakeW = ([x, z]) => W(x, ground(x, z) + 0.2, z);
-  const ropeEnds = [
-    [tieW(tie[0]), stakeW(stakes[0]), 0.04],
-    [tieW(tie[1]), stakeW(stakes[1]), 0.04],
-    [tieW(tie[2]), stakeW(stakes[2]), 0.015],
-    [tieW(tie[3]), stakeW(stakes[3]), 0.015],
-  ];
-  for (const [a, b, sag] of ropeEnds) {
-    ropes.push(rope(a, b, sag));
-    ropes.push(knot(a), knot(b, 0.02));
-  }
-  // The cloth.
+  // Windward (the low side) and lee directions, horizontal.
+  const wv = [-lz / ll, lx / ll];
+  const bx = wv[0] * 2.3;
+  const bz = wv[1] * 2.3;
+  const over = 0.45; // cloth past each pole along the ridge
+  const cw = ll + 2 * over;
+  const cd = 3.6;
+  const vR = 2.15 / cd; // ridge line, from the windward hem
   const NU = low ? 22 : 48;
   const NV = low ? 16 : 36;
-  const cw = ll;
-  const cd = 2.3;
-  const corner = (u, v) => {
-    const top = [lerp(tie[0][0], tie[1][0], u), lerp(tie[0][1], tie[1][1], u), lerp(tie[0][2], tie[1][2], u)];
-    const bot = [lerp(tie[3][0], tie[2][0], u), lerp(tie[3][1], tie[2][1], u), lerp(tie[3][2], tie[2][2], u)];
-    const sag = 0.18 * Math.sin(Math.PI * u) + 0.12 * Math.sin(Math.PI * v) + 0.12 * Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
-    return [FIRST_CAMP.x + lerp(bot[0], top[0], v), lerp(bot[1], top[1], v) - sag, FIRST_CAMP.z + lerp(bot[2], top[2], v)];
+  const topA = [p1[0], ground(p1[0], p1[1]) + p1[2], p1[1]];
+  const topB = [p2[0], ground(p2[0], p2[1]) + p2[2], p2[1]];
+  const ridgeAt = (u) => {
+    const s = u * cw - over;
+    const t = s / ll;
+    return [p1[0] + dirF[0] * s, lerp(topA[1], topB[1], t), p1[1] + dirF[1] * s];
   };
-  // Tension folds radiating from each tie point (local metres), fading toward the middle.
-  const cornersUV = [
-    [0, 1],
-    [1, 1],
-    [1, 0],
-    [0, 0],
+  // Rope sag (15 cm at mid span), only between the poles.
+  const ropeSag = (u) => {
+    const t = (u * cw - over) / ll;
+    return t > 0 && t < 1 ? 0.6 * t * (1 - t) : 0;
+  };
+  const relax = relaxShelterCloth({ NU, NV, cw, cd, vR, over, ll, ridgeAt, ropeSag, wv, ground, seed: 0x5e17 });
+  const { pos: clothPos, uv: clothUv, flap, fold: foldA, ties } = relax;
+  // Lee awning poles and windward hem ties (world-local, from the relaxation's pins).
+  const awnA = ties.lee[0];
+  const awnB = ties.lee[1];
+  for (const [x, z, h] of [p1, p2]) {
+    woods.push(pole(W(x, ground(x, z), z), h + 0.16, 0.042, 0.032, 0.03, Math.round(x * 100)));
+    blob(x, z, 0.2);
+    // Fork at the pole top, the ridge rope lashed in it.
+    const gy = ground(x, z) + h;
+    for (const s of [-1, 1]) {
+      const f = new THREE.CylinderGeometry(0.014, 0.02, 0.2, 6).translate(0, 0.1, 0).rotateZ(s * 0.45).rotateY(Math.atan2(dirF[0], dirF[1]));
+      woods.push(colorize(f.translate(...W(x, gy - 0.02, z)), (a, b, c2, c) => c.setRGB(0.42, 0.33, 0.22)));
+    }
+    ropes.push(colorize(new THREE.TorusGeometry(0.045, 0.006, 5, 16).rotateX(Math.PI / 2).translate(...W(x, gy - 0.04, z)), (a, b, c2, c) => c.setRGB(0.5, 0.41, 0.29)));
+  }
+  for (const a of [awnA, awnB]) {
+    woods.push(pole(W(a[0], ground(a[0], a[2]), a[2]), a[1] - ground(a[0], a[2]) + 0.1, 0.032, 0.026, -0.05, Math.round(a[0] * 77)));
+    blob(a[0], a[2], 0.16);
+  }
+  // Ridge rope from cairn to pole top to pole top to cairn.
+  ropes.push(rope(W(topA[0], topA[1] - 0.01, topA[2]), W(topB[0], topB[1] - 0.01, topB[2]), 0.15, 0.007));
+  // Guy ropes (six): the two ridge ends, the two awning poles, two windward hem ties; the
+  // middle windward tie only rests on a stone (its rope hangs slack).
+  const anchors = [
+    [p1[0] - dirF[0] * 1.1, p1[1] - dirF[1] * 1.1, topA, 0.03],
+    [p2[0] + dirF[0] * 1.1, p2[1] + dirF[1] * 1.1, topB, 0.03],
+    [awnA[0] - wv[0] * 1.0 - dirF[0] * 0.3, awnA[2] - wv[1] * 1.0 - dirF[1] * 0.3, awnA, 0.03],
+    [awnB[0] - wv[0] * 1.0 + dirF[0] * 0.3, awnB[2] - wv[1] * 1.0 + dirF[1] * 0.3, awnB, 0.03],
+    ...ties.wind.map((t, i) => [t[0] + wv[0] * 0.75, t[2] + wv[1] * 0.75, t, i === 1 ? 0.09 : 0.012]),
   ];
-  const folds = cornersUV.map(() => ({ n: 5 + Math.floor(rand() * 3), a: 0.05 + 0.04 * rand(), ph: rand() * TAU }));
-  const foldAt = (u, v) => {
-    let d = 0;
-    let amt = 0;
-    for (let c = 0; c < 4; c++) {
-      const du = (u - cornersUV[c][0]) * cw;
-      const dv = (v - cornersUV[c][1]) * cd;
-      const r = Math.hypot(du, dv);
-      const th = Math.atan2(Math.abs(dv), Math.abs(du));
-      const f = folds[c];
-      const k = Math.exp(-r / 1.1) * smoothstep(0.02, 0.25, r);
-      const s = Math.sin(th * f.n * 2 + f.ph + r * 1.5);
-      d += f.a * s * k;
-      amt += Math.abs(s) * k;
-    }
-    // Belly folds: long shallow waves across the sag.
-    d += 0.03 * Math.sin(u * Math.PI * 3.2 + v * 1.4) * Math.sin(Math.PI * v) * Math.sin(Math.PI * u) + 0.012 * Math.sin(u * 23 + v * 5) * Math.sin(Math.PI * v);
-    return [d, Math.min(1, amt)];
-  };
-  const clothPos = [];
-  const clothUv = [];
-  const flap = [];
-  const foldA = [];
-  for (let j = 0; j <= NV; j++) {
-    for (let i = 0; i <= NU; i++) {
-      const u = i / NU;
-      const v = j / NV;
-      const p = corner(u, v);
-      const [d, amt] = low ? [0, 0] : foldAt(u, v);
-      clothPos.push(p[0], p[1] + d, p[2]);
-      clothUv.push(u * cw, v * cd);
-      flap.push(Math.sin(Math.PI * u) * (0.3 + 0.7 * Math.max(Math.sin(Math.PI * v), v > 0.85 ? 1 : 0)) * Math.min(1, Math.min(u, 1 - u) * 6));
-      foldA.push(amt);
-    }
+  let cairnSeed = 0x5a17;
+  for (const [x, z, t, sag] of anchors) {
+    const c = cairn(W(x, ground(x, z), z), cairnSeed++);
+    props.push(c.geometry);
+    blob(x, z, 0.42);
+    const a = W(t[0], t[1], t[2]);
+    const b = W(x, ground(x, z) + 0.09, z);
+    ropes.push(rope(a, b, sag));
+    ropes.push(knot(a), knot(b, 0.02));
+    // Wooden toggle at the cloth end.
+    const tg = new THREE.CylinderGeometry(0.011, 0.011, 0.11, 6).rotateX(Math.PI / 2).rotateY(rand() * TAU).translate(a[0], a[1] - 0.02, a[2]);
+    woods.push(colorize(tg, (q1, q2, q3, c) => c.setRGB(0.5, 0.4, 0.28)));
   }
   const clothIdx = [];
   for (let j = 0; j < NV; j++) {
@@ -725,32 +941,80 @@ export function buildCampLook(ctx, world, rockMat, archOf, dep) {
       .replace('#include <normal_fragment_maps>', CLOTH_FRAG_NORMAL)
       .replace('#include <emissivemap_fragment>', CLOTH_FRAG_EMISSIVE);
   };
-  clothMat.customProgramCacheKey = () => 'sandwake-camp-cloth-look-1';
+  clothMat.customProgramCacheKey = () => 'sandwake-camp-cloth-look-2';
   mats.push(clothMat);
   addMesh(clothGeo, clothMat);
   addMesh(hemGeo, clothMat);
-  blob((p1[0] + p2[0]) / 2 + bx / 2, (p1[1] + p2[1]) / 2 + bz / 2, 1.3, 1.6, Math.atan2(lx, lz));
+  blob((p1[0] + p2[0]) / 2 + wv[0] * 0.3, (p1[1] + p2[1]) / 2 + wv[1] * 0.3, 1.5, 1.9, Math.atan2(lx, lz));
 
-  // ---- Woven mat under the cloth
-  const mcx = (p1[0] + p2[0]) / 2 + bx * 0.45;
-  const mcz = (p1[1] + p2[1]) / 2 + bz * 0.45;
-  const matTex = matTexture();
-  matTex.repeat.set(6, 4);
-  const matMat = new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  // ---- v2-props C1.6: two flat-woven rugs (2.4 x 1.4 m under the awning, 1.6 x 0.9 m by the
+  // fire) lying on the drawn rock with small wrinkles, edges curled, one corner folded over,
+  // a fringe of warp ends; plain bands in four dyes and a row of small stepped lozenges,
+  // faded and worn to the warp along the middle.
+  const mcx = (p1[0] + p2[0]) / 2 - wv[0] * 0.95;
+  const mcz = (p1[1] + p2[1]) / 2 - wv[1] * 0.95;
+  const matTex = rugTexture(0x2b);
+  const matMat = new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.94, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   mats.push(matMat);
-  {
-    const g = new THREE.PlaneGeometry(2, 1.2, 16, 10).rotateX(-Math.PI / 2);
-    const yaw = -Math.atan2(lz, lx);
-    g.rotateY(yaw);
+  const rugs = [];
+  const rug = (cx, cz, w, h, yaw, seed, fold) => {
+    const nx = Math.round(w * 14);
+    const nz = Math.round(h * 14);
+    const g = new THREE.PlaneGeometry(w, h, nx, nz).rotateX(-Math.PI / 2);
     const p = g.attributes.position;
+    const uv = g.attributes.uv;
+    const rr = mulberry32(seed);
+    const ph = [rr() * TAU, rr() * TAU, rr() * TAU];
+    const cy = Math.cos(yaw);
+    const sy = Math.sin(yaw);
+    const fl = Math.hypot(1 / w, 1 / h);
+    const fa = [1 / w / fl, -1 / h / fl];
     for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i) + mcx;
-      const z = p.getZ(i) + mcz;
-      // Lies on the rock, one corner turned up a little.
-      const curl = 0.025 * smoothstep(0.75, 1, Math.hypot(p.getX(i), p.getZ(i)) / 1.15);
-      p.setXYZ(i, FIRST_CAMP.x + x, ground(x, z) + 0.012 + curl, FIRST_CAMP.z + z);
+      let lx2 = p.getX(i);
+      let lz2 = p.getZ(i);
+      let up = 0;
+      // One corner folded back over the rug: mirrored across a line `fold` m in from it.
+      const fd = fold > 0 ? (lx2 - w / 2) * fa[0] + (lz2 + h / 2) * fa[1] + fold : 0;
+      if (fd > 0) {
+        lx2 -= 2 * fd * fa[0];
+        lz2 -= 2 * fd * fa[1];
+        up = 0.01 + 0.03 * Math.min(1, fd / 0.04) * (1 - 0.5 * Math.min(1, fd / fold));
+      }
+      const ex = Math.min(lx2 + w / 2, w / 2 - lx2);
+      const ez = Math.min(lz2 + h / 2, h / 2 - lz2);
+      // Curled edges and 1-2 cm wrinkles.
+      up += 0.02 * smoothstep(0.12, 0, Math.min(ex, ez)) + 0.012 * Math.max(0, Math.sin(lx2 * 5.1 + ph[0]) * Math.sin(lz2 * 3.7 + ph[1])) + 0.006 * Math.sin(lx2 * 11 + lz2 * 7 + ph[2]);
+      const x = cx + lx2 * cy + lz2 * sy;
+      const z = cz - lx2 * sy + lz2 * cy;
+      p.setXYZ(i, FIRST_CAMP.x + x, ground(x, z) + 0.008 + up, FIRST_CAMP.z + z);
+      // u across the rug (wear down its middle), v along it (bands repeat every 1.2 m).
+      const u0 = uv.getX(i);
+      uv.setXY(i, uv.getY(i), (u0 * w) / 1.2);
     }
     g.computeVertexNormals();
+    rugs.push(g);
+    // Fringe: twisted warp ends along both short sides.
+    for (const s of [-1, 1]) {
+      for (let k = 0; k < Math.round(h / 0.035); k++) {
+        const lz2 = -h / 2 + (k + 0.5) * 0.035;
+        const lx2 = s * w / 2;
+        const L = 0.05 + 0.03 * rr();
+        const a = s * (0.15 * (rr() - 0.5));
+        const x0 = cx + lx2 * cy + lz2 * sy;
+        const z0 = cz - lx2 * sy + lz2 * cy;
+        const x1 = x0 + s * L * (cy * Math.cos(a) + sy * Math.sin(a));
+        const z1 = z0 - s * L * (sy * Math.cos(a) - cy * Math.sin(a));
+        const f = new THREE.CylinderGeometry(0.0025, 0.0035, L, 3).translate(0, L / 2, 0).rotateZ(-Math.PI / 2).rotateY(Math.atan2(-(z1 - z0), x1 - x0));
+        f.translate(FIRST_CAMP.x + x0, ground(x0, z0) + 0.011, FIRST_CAMP.z + z0);
+        props.push(colorize(f, (q1, q2, q3, c) => c.setRGB(0.5, 0.42, 0.3)));
+      }
+    }
+  };
+  rug(mcx, mcz, 2.4, 1.4, -Math.atan2(lz, lx), 0x71, 0.16);
+  if (!low) rug(fx + 1.35, fz + 0.75, 1.6, 0.9, 0.5, 0x72, 0);
+  {
+    const g = mergeGeometries(rugs);
+    for (const q of rugs) q.dispose();
     const m = addMesh(g, matMat, false);
     m.receiveShadow = true;
   }
@@ -772,6 +1036,7 @@ export function buildCampLook(ctx, world, rockMat, archOf, dep) {
     0.2,
     11,
     0x9a5a3a,
+    { sootBase: true }, // v2-props review 2: nearest the fire (2.5 m)
   );
   jarA.rotateY(0.6).translate(...W(-1.9, ground(-1.9, -7.6) - 0.02, -7.6));
   props.push(jarA);
@@ -862,7 +1127,7 @@ export function buildCampLook(ctx, world, rockMat, archOf, dep) {
   }
   {
     // Bedroll: rolled blanket with ties (original stripes).
-    const g = new THREE.CylinderGeometry(0.16, 0.16, 0.95, 24, 8, false).rotateZ(Math.PI / 2);
+    let g = new THREE.CylinderGeometry(0.16, 0.16, 0.95, 24, 8, true).rotateZ(Math.PI / 2);
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i);
@@ -875,11 +1140,30 @@ export function buildCampLook(ctx, world, rockMat, archOf, dep) {
     colorize(g, (x, y, z, c) => {
       const u = x / 0.95 + 0.5;
       const e = Math.min(u, 1 - u) * 0.95;
-      if (Math.abs(Math.abs(x) - 0.27) < 0.015) c.setRGB(0.3, 0.22, 0.15);
-      else if (e < 0.06) c.setRGB(0.36, 0.2, 0.17);
-      else if (Math.sin(u * 0.95 * 40) > 0.85) c.setRGB(0.46, 0.36, 0.25);
-      else c.setRGB(0.7, 0.63, 0.5);
+      // v2-props C1.5: a used wool blanket, not a white capsule: mid brown-grey with worn
+      // bands, the rolled layers showing as rings on the ends, dust on the lower side.
+      const rr = Math.hypot(y, z);
+      // (linear values)
+      if (Math.abs(Math.abs(x) - 0.27) < 0.015) c.setRGB(0.05, 0.035, 0.02);
+      else if (Math.abs(x) > 0.47) c.setRGB(0.17, 0.12, 0.08).multiplyScalar(Math.sin(rr * 120) > 0.2 ? 1 : 0.55);
+      else if (e < 0.06) c.setRGB(0.13, 0.05, 0.04);
+      else if (Math.sin(u * 0.95 * 40) > 0.85) c.setRGB(0.12, 0.075, 0.045);
+      else c.setRGB(0.2, 0.15, 0.1).multiplyScalar(0.9 + 0.1 * Math.sin(u * 63 + z * 20));
+      if (y < -0.08) c.lerp(new THREE.Color(0.33, 0.22, 0.12), 0.35);
     });
+    // Ends: the rolled layers as rings (a ring mesh with 10 radial steps per end).
+    const ends = [-1, 1].map((s) => {
+      const r = new THREE.RingGeometry(0.004, 0.155, 24, 12).rotateY((s * Math.PI) / 2).translate(s * 0.475, 0, 0);
+      r.scale(1, 0.93, 1);
+      return plain(colorize(r, (x, y, z, c) => {
+        const rr = Math.hypot(y, z) + 0.004 * Math.atan2(z, y);
+        c.setRGB(0.18, 0.13, 0.085).multiplyScalar(Math.sin(rr * 125) > 0.1 ? 1 : 0.5);
+      }));
+    });
+    const side = plain(g);
+    g = mergeGeometries([side, ...ends]);
+    side.dispose();
+    for (const q of ends) q.dispose();
     g.rotateY(0.5).translate(...W(-4.7, ground(-4.7, -3.4) + 0.14, -3.4));
     props.push(g);
     blob(-4.7, -3.4, 0.62, 0.3, 0.5);
@@ -991,8 +1275,200 @@ export function buildCampLook(ctx, world, rockMat, archOf, dep) {
     dispose() {
       for (const g of disposables) g.dispose();
       ashTex.dispose();
+      stainTex.dispose();
       matTex.dispose();
       for (const m of mats) m.dispose();
     },
   };
+}
+
+/**
+ * v2-props C1.1: relax the shelter cloth over its ridge rope (pure, deterministic). The
+ * cloth is a NU x NV grid, `cw` along the ridge and `cd` across it (windward hem at v = 0,
+ * ridge at v = vR, lee awning edge at v = 1). Pins: the ridge at the two pole tops, three
+ * windward hem ties 0.5 m above the rock and the two lee corners on 1.5 m awning poles, each
+ * set a little inside the cloth's rest size so it hangs in scallops; the ridge rests on the
+ * sagging rope between the poles. Verlet under gravity and a steady push from the windward
+ * side, 80 steps of 5 distance-constraint passes.
+ * @param {{NU: number, NV: number, cw: number, cd: number, vR: number, over: number, ll: number,
+ *   ridgeAt: (u: number) => number[], ropeSag: (u: number) => number, wv: number[],
+ *   ground: (x: number, z: number) => number}} o  local x, z (camp frame), world y
+ * @returns {{pos: number[], uv: number[], flap: number[], fold: number[], ties: {wind: number[][], lee: number[][]}}}
+ *   pos in world coordinates; ties in camp-local x, z with world y
+ */
+export function relaxShelterCloth(o) {
+  const { NU, NV, cw, cd, vR, over, ll, ridgeAt, ropeSag, wv, ground } = o;
+  const W1 = NU + 1;
+  const n = W1 * (NV + 1);
+  const P = new Float64Array(n * 3);
+  const Q = new Float64Array(n * 3);
+  const pinned = new Uint8Array(n);
+  const jR = Math.round(vR * NV);
+  const iA = Math.round((over / cw) * NU);
+  const iB = Math.round(((over + ll) / cw) * NU);
+  const iM = Math.round((iA + iB) / 2);
+  const runW = jR * (cd / NV);
+  const runL = (NV - jR) * (cd / NV);
+  for (let j = 0; j <= NV; j++) {
+    for (let i = 0; i <= NU; i++) {
+      const r = ridgeAt(i / NU);
+      const gR = ground(r[0], r[2]);
+      const k = (j * W1 + i) * 3;
+      let x;
+      let y;
+      let z;
+      if (j <= jR) {
+        const sin = Math.min(0.95, Math.max(0.2, (r[1] - gR - 0.5) / runW));
+        const cos = Math.sqrt(1 - sin * sin);
+        const s = (jR - j) * (cd / NV);
+        x = r[0] + wv[0] * s * cos;
+        z = r[2] + wv[1] * s * cos;
+        y = r[1] - s * sin;
+      } else {
+        const sin = Math.min(0.9, Math.max(0.05, (r[1] - gR - 1.5) / runL));
+        const cos = Math.sqrt(1 - sin * sin);
+        const s = (j - jR) * (cd / NV);
+        x = r[0] - wv[0] * s * cos;
+        z = r[2] - wv[1] * s * cos;
+        y = r[1] - s * sin;
+      }
+      P[k] = x;
+      P[k + 1] = y;
+      P[k + 2] = z;
+    }
+  }
+  const ties = { wind: [], lee: [] };
+  const pin = (i, j, x, y, z) => {
+    const k = j * W1 + i;
+    pinned[k] = 1;
+    P[k * 3] = x;
+    P[k * 3 + 1] = y;
+    P[k * 3 + 2] = z;
+  };
+  // Ridge at the pole tops.
+  for (const i of [iA, iB]) {
+    const r = ridgeAt(i / NU);
+    pin(i, jR, r[0], r[1], r[2]);
+  }
+  // Windward hem ties: 4% inside the rest size, 0.5 m above the rock.
+  for (const i of [iA, iM, iB]) {
+    const k = i * 3;
+    const r = ridgeAt(i / NU);
+    const x = lerp(r[0], P[k], 0.96);
+    const z = lerp(r[2], P[k + 2], 0.96);
+    const y = ground(x, z) + 0.5;
+    pin(i, 0, x, y, z);
+    ties.wind.push([x, y, z]);
+  }
+  // Lee corners on the awning poles at 1.5 m.
+  for (const i of [iA, iB]) {
+    const k = (NV * W1 + i) * 3;
+    const r = ridgeAt(i / NU);
+    const x = lerp(r[0], P[k], 0.95);
+    const z = lerp(r[2], P[k + 2], 0.95);
+    const y = ground(x, z) + 1.5;
+    pin(i, NV, x, y, z);
+    ties.lee.push([x, y, z]);
+  }
+  Q.set(P);
+  // Constraints: structural and shear.
+  const ru = cw / NU;
+  const rv = cd / NV;
+  const rd = Math.hypot(ru, rv);
+  const ca = [];
+  const cr = [];
+  for (let j = 0; j <= NV; j++) {
+    for (let i = 0; i <= NU; i++) {
+      const k = j * W1 + i;
+      if (i < NU) ca.push(k, k + 1), cr.push(ru);
+      if (j < NV) ca.push(k, k + W1), cr.push(rv);
+      if (i < NU && j < NV) ca.push(k, k + W1 + 1, k + 1, k + W1), cr.push(rd, rd);
+    }
+  }
+  const A = Int32Array.from(ca);
+  const R = Float64Array.from(cr);
+  const g = -9.8 / 3600;
+  const push = 0.9 / 3600;
+  for (let step = 0; step < 80; step++) {
+    const gust = 1 + 0.3 * Math.sin(step * 0.7);
+    for (let k = 0; k < n; k++) {
+      if (pinned[k]) continue;
+      const o3 = k * 3;
+      for (let c = 0; c < 3; c++) {
+        const p = P[o3 + c];
+        P[o3 + c] += (p - Q[o3 + c]) * 0.92;
+        Q[o3 + c] = p;
+      }
+      P[o3 + 1] += g;
+      P[o3] -= wv[0] * push * gust;
+      P[o3 + 2] -= wv[1] * push * gust;
+    }
+    for (let pass = 0; pass < 5; pass++) {
+      for (let c = 0; c < R.length; c++) {
+        const a = A[c * 2];
+        const b = A[c * 2 + 1];
+        const pa = pinned[a];
+        const pb = pinned[b];
+        if (pa && pb) continue;
+        const dx = P[b * 3] - P[a * 3];
+        const dy = P[b * 3 + 1] - P[a * 3 + 1];
+        const dz = P[b * 3 + 2] - P[a * 3 + 2];
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9;
+        const f = (d - R[c]) / d;
+        const wa = pa ? 0 : pb ? 1 : 0.5;
+        const wb = pb ? 0 : pa ? 1 : 0.5;
+        P[a * 3] += dx * f * wa;
+        P[a * 3 + 1] += dy * f * wa;
+        P[a * 3 + 2] += dz * f * wa;
+        P[b * 3] -= dx * f * wb;
+        P[b * 3 + 1] -= dy * f * wb;
+        P[b * 3 + 2] -= dz * f * wb;
+      }
+      // The ridge row rests on the rope between the poles.
+      for (let i = iA + 1; i < iB; i++) {
+        const k = (jR * W1 + i) * 3;
+        const u = i / NU;
+        const ry = ridgeAt(u)[1] - ropeSag(u);
+        if (P[k + 1] < ry) P[k + 1] = ry;
+      }
+    }
+  }
+  // Clear of the rock.
+  for (let k = 0; k < n; k++) {
+    const gy = ground(P[k * 3], P[k * 3 + 2]) + 0.03;
+    if (P[k * 3 + 1] < gy) P[k * 3 + 1] = gy;
+  }
+  // Fold weight (compression) and sway weight (distance to the nearest tie).
+  const comp = new Float64Array(n);
+  const cnt = new Float64Array(n);
+  for (let c = 0; c < R.length; c++) {
+    const a = A[c * 2];
+    const b = A[c * 2 + 1];
+    const d = Math.hypot(P[b * 3] - P[a * 3], P[b * 3 + 1] - P[a * 3 + 1], P[b * 3 + 2] - P[a * 3 + 2]);
+    const s = (R[c] - d) / R[c];
+    comp[a] += s;
+    comp[b] += s;
+    cnt[a]++;
+    cnt[b]++;
+  }
+  const pins = [];
+  for (let k = 0; k < n; k++) if (pinned[k]) pins.push([k % W1, Math.floor(k / W1)]);
+  const pos = [];
+  const uv = [];
+  const flap = [];
+  const fold = [];
+  for (let j = 0; j <= NV; j++) {
+    for (let i = 0; i <= NU; i++) {
+      const k = j * W1 + i;
+      pos.push(FIRST_CAMP.x + P[k * 3], P[k * 3 + 1], FIRST_CAMP.z + P[k * 3 + 2]);
+      uv.push((i / NU) * cw, (j / NV) * cd);
+      let dm = Infinity;
+      for (const [pi, pj] of pins) dm = Math.min(dm, Math.hypot((i - pi) * ru, (j - pj) * rv));
+      // The ridge is held all along by the rope.
+      if (j === jR && i > iA && i < iB) dm = Math.min(dm, 0.15);
+      flap.push(Math.min(1, dm / 1.4));
+      fold.push(Math.min(1, Math.max(0, (comp[k] / Math.max(1, cnt[k])) * 12)));
+    }
+  }
+  return { pos, uv, flap, fold, ties };
 }

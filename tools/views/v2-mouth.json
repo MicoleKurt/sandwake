@@ -1,0 +1,192 @@
+[
+  {
+    "name": "mouth-open-34",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 6,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"rear\",\"hx\":-2100,\"hz\":1000,\"heading\":3.14159,\"fx\":\"none\",\"hidePlayer\":true,\"jaw\":1,\"relEye\":[0,-38,16,44],\"relLook\":[8,0,0,-4],\"fov\":60}))"
+  },
+  {
+    "name": "mouth-throat",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 6,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"rear\",\"hx\":-2100,\"hz\":1000,\"heading\":3.14159,\"fx\":\"none\",\"hidePlayer\":true,\"jaw\":1,\"relEye\":[0,0.5,1,40],\"relLook\":[0,0,0,-10],\"fov\":55}))"
+  },
+  {
+    "name": "mouth-closed-cruise",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 6,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"cruise\",\"hx\":-2080,\"hz\":740,\"heading\":2.3,\"emergence\":0.7,\"jaw\":0.06,\"fx\":\"none\",\"relEye\":[0,-40,12,42],\"relLook\":[12,0,2],\"fov\":45,\"hidePlayer\":true}))"
+  },
+  {
+    "name": "mouth-breach-300",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 6,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"breach\",\"hx\":-2100,\"hz\":1000,\"heading\":3.14159,\"jaw\":1,\"fx\":\"breach\",\"prewarm\":1.5,\"speed\":30,\"relEye\":[0,-200,-60,230],\"relLook\":[0,0,0,0],\"fov\":50,\"hidePlayer\":true}))"
+  },
+  {
+    "name": "mouth-half",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 6,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"rear\",\"hx\":-2100,\"hz\":1000,\"heading\":3.14159,\"fx\":\"none\",\"hidePlayer\":true,\"jaw\":0.55,\"relEye\":[0,-38,16,44],\"relLook\":[8,0,0,-4],\"fov\":60}))"
+  },
+  {
+    "name": "mouth-called-45",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 6,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"rear\",\"curl\":110,\"relPlayer\":true,\"hx\":3.4,\"hz\":108.4,\"heading\":3.14159,\"jaw\":0.8,\"lipSand\":1,\"jawRate\":1.5,\"fx\":\"rear\",\"prewarm\":1.5,\"eye\":[0,1.7,0],\"look\":[0,100,45],\"fov\":70,\"hidePlayer\":true}))"
+  },
+  {
+    "name": "mouth-noon",
+    "x": -2100,
+    "z": 750,
+    "time": 0.5,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 6,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"rear\",\"hx\":-2100,\"hz\":1000,\"heading\":3.14159,\"fx\":\"none\",\"hidePlayer\":true,\"jaw\":1,\"relEye\":[0,-38,16,44],\"relLook\":[8,0,0,-4],\"fov\":60}))"
+  },
+  {
+    "name": "mouth-night",
+    "x": -2100,
+    "z": 750,
+    "time": 0.02,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 6,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"rear\",\"hx\":-2100,\"hz\":1000,\"heading\":3.14159,\"fx\":\"none\",\"hidePlayer\":true,\"jaw\":1,\"glow\":1,\"relEye\":[0,-38,16,44],\"relLook\":[8,0,0,-4],\"fov\":60}))"
+  },
+  {
+    "name": "mouth-low",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 6,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"low\",\"pose\":\"rear\",\"hx\":-2100,\"hz\":1000,\"heading\":3.14159,\"fx\":\"none\",\"hidePlayer\":true,\"jaw\":1,\"relEye\":[0,-38,16,44],\"relLook\":[8,0,0,-4],\"fov\":60}))"
+  },
+  {
+    "name": "mouth-jaw20",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 6,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"rear\",\"hx\":-2100,\"hz\":1000,\"heading\":3.14159,\"fx\":\"none\",\"hidePlayer\":true,\"jaw\":0.2,\"relEye\":[0,-38,16,44],\"relLook\":[8,0,0,-4],\"fov\":60}))"
+  },
+  {
+    "name": "mouth-jaw30",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 6,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"rear\",\"hx\":-2100,\"hz\":1000,\"heading\":3.14159,\"fx\":\"none\",\"hidePlayer\":true,\"jaw\":0.3,\"relEye\":[0,-38,16,44],\"relLook\":[8,0,0,-4],\"fov\":60}))"
+  },
+  {
+    "name": "mouth-pass-front",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 6,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"rear\",\"hx\":-2100,\"hz\":1000,\"heading\":3.14159,\"fx\":\"none\",\"hidePlayer\":true,\"jaw\":0.6,\"relEye\":[0,0,4,62],\"relLook\":[0,0,0,0],\"fov\":55}))"
+  },
+  {
+    "name": "mouth-near-front",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 6,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"rear\",\"hx\":-2100,\"hz\":1000,\"heading\":3.14159,\"fx\":\"none\",\"hidePlayer\":true,\"jaw\":0.8,\"relEye\":[0,0,4,62],\"relLook\":[0,0,0,0],\"fov\":55}))"
+  },
+  {
+    "name": "mouth-side",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 6,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"rear\",\"hx\":-2100,\"hz\":1000,\"heading\":3.14159,\"fx\":\"none\",\"hidePlayer\":true,\"jaw\":0.8,\"relEye\":[0,-70,4,2],\"relLook\":[4,0,0,-4],\"fov\":50}))"
+  },
+  {
+    "name": "mouth-lod-305",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 6,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"rear\",\"hx\":-2100,\"hz\":1000,\"heading\":3.14159,\"fx\":\"none\",\"hidePlayer\":true,\"jaw\":1,\"relEye\":[0,0,30,304],\"relLook\":[0,0,0,0],\"fov\":18}))"
+  },
+  {
+    "name": "mouth-lod-330",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 6,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"rear\",\"hx\":-2100,\"hz\":1000,\"heading\":3.14159,\"fx\":\"none\",\"hidePlayer\":true,\"jaw\":1,\"relEye\":[0,0,30,329],\"relLook\":[0,0,0,0],\"fov\":17}))"
+  },
+  {
+    "name": "mouth-night-throat",
+    "x": -2100,
+    "z": 750,
+    "time": 0.02,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 6,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"rear\",\"hx\":-2100,\"hz\":1000,\"heading\":3.14159,\"fx\":\"none\",\"hidePlayer\":true,\"jaw\":1,\"glow\":1,\"relEye\":[0,0.5,1,40],\"relLook\":[0,0,0,-10],\"fov\":55}))"
+  },
+  {
+    "name": "mouth-spill-35",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 6,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"rear\",\"hx\":-2100,\"hz\":1000,\"heading\":3.14159,\"fx\":\"rear\",\"hidePlayer\":true,\"jaw\":0.8,\"lipSand\":1,\"jawRate\":1.5,\"prewarm\":1.5,\"relEye\":[0,-38,16,44],\"relLook\":[8,0,0,-4],\"fov\":60}))"
+  },
+  {
+    "name": "mouth-spill-side",
+    "x": -2100,
+    "z": 750,
+    "time": 0.69,
+    "yaw": 0,
+    "pitch": 0.1,
+    "settle": 6,
+    "js": "import('/src/worm/devPose.js').then((m) => m.mountDevWaker(ctx, {\"quality\":\"high\",\"pose\":\"rear\",\"hx\":-2100,\"hz\":1000,\"heading\":3.14159,\"fx\":\"rear\",\"hidePlayer\":true,\"jaw\":0.8,\"lipSand\":1,\"jawRate\":1.5,\"prewarm\":2.5,\"relEye\":[0,-55,-12,18],\"relLook\":[0,0,-22,-2],\"fov\":70}))"
+  }
+]

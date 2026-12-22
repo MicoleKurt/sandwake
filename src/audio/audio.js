@@ -202,8 +202,8 @@ export function createAudioSystem(ctx) {
   let lastSlider = 0;
   /** Crossfade position: 0 = score, 1 = user track. */
   const xf = { from: 0, to: 0, t0: 0 };
-  /** Held horn charge voice (released on cancel or when the call sounds). @type {any} */
-  let charge = null;
+  /** Last rein creak (audio time), so a creak plays at most once per 0.8 s. */
+  let lastCreak = -9;
   /** @type {ReturnType<typeof createMeter>|null} */
   let meter = null;
   /** Dev only: every live source on the context. @type {ReturnType<typeof countSources>|null} */
@@ -356,18 +356,21 @@ export function createAudioSystem(ctx) {
     if (list.length && list.every((b) => b.lit)) synths.complete();
   }
   const on = (name, fn) => offs.push(ev.on(name, (p) => ready && fn(p ?? {})));
-  on('horn:start', () => {
-    charge = synths.play('hornCharge');
+  // The call is three stomps (v2-call-and-ride A.6): the third carries the call's sound (its
+  // `ok` is the call's real result); `horn:sound` itself plays nothing any more.
+  on('call:stomp', (p) => {
+    if (p.ok === false) synths.play('stompFail');
+    else if ((p.n ?? 1) >= 3) synths.play('stompCall', { rockiness });
+    else synths.play('stomp');
   });
-  on('horn:cancel', () => {
-    charge?.kill(0.04);
-    charge = null;
-  });
-  on('horn:sound', (p) => {
-    charge?.kill(0.02);
-    charge = null;
-    if (p.ok === false) synths.play('hornFail');
-    else synths.play('horn', { rockiness });
+
+  on('ride:hooks:set', () => synths.play('hookSet'));
+  on('ride:hooks:free', () => synths.play('hookFree'));
+  on('ride:line:creak', (p) => {
+    const now = ac?.currentTime ?? 0;
+    if (now - lastCreak < 0.8) return;
+    lastCreak = now;
+    synths.play('lineCreak', { db: p.db ?? -30 });
   });
   on('worm:summoned', () => {
     const g = st.worm.present ? wormGeom() : { distance: 525, pan: (Math.random() * 2 - 1) * 0.5 };
@@ -613,7 +616,7 @@ export function createAudioSystem(ctx) {
       w.saddle.copy(p);
       st.mode = 'riding';
       ev.emit('worm:surge:start');
-      later(1200, () => ev.emit('horn:sound', { ok: true }));
+      later(1200, () => ev.emit('call:stomp', { n: 3, ok: true }));
       later(2200, () => ev.emit('worm:breach:land', { intensity: 1 }));
       meterOn();
     } else if (name === 'beacon') {
@@ -849,7 +852,7 @@ export async function runAudioCheck() {
     el.textContent = `audio check: rendering… ${results.length} done`;
   }
 
-  const shotDur = { horn: 4.5, hornCharge: 2.2, reply: 5, roar: 4.5, breach: 4, beaconStrike: 4, dive: 3, exhale: 2.2, tether: 2.2 };
+  const shotDur = { stompCall: 1.5, reply: 5, roar: 4.5, breach: 4, beaconStrike: 4, dive: 3, exhale: 2.2, tether: 2.2 };
   for (const name of ONE_SHOTS) {
     const variants = name === 'step' ? STEP_SURFACES : [null];
     for (const surface of variants) {
@@ -903,7 +906,7 @@ export async function runAudioCheck() {
   }
 
   await render(
-    'MIX: surge+storm+breach+horn+score',
+    'MIX: surge+storm+breach+stomp+score',
     6,
     (oc, kit, G) => {
       const s = createSynths(oc, { kit, budget, buses: G });
@@ -916,7 +919,7 @@ export async function runAudioCheck() {
       s.setSurge(true);
       s.update(1, c);
       s.play('breach', { at: 1, distance: 0, intensity: 1 });
-      s.play('horn', { at: 0.5 });
+      s.play('stompCall', { at: 0.5 });
       s.play('roar', { at: 1.2, distance: 0 });
       const m = createMusic(oc, { kit, budget, sendLong: G.sendLongMusic });
       m.out.connect(G.score);

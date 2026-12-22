@@ -7,7 +7,8 @@
  * @module world/weatherLook/saltation
  */
 import * as THREE from 'three';
-import { makeLookMaterial } from './dustKit.js';
+import { makeLookMaterial, DUST_ALBEDO } from './dustKit.js';
+import { groundSandAt } from '../terrainLook/propLook.js';
 
 /** Inner grid: 96 cells at 0.75 m (+-36 m); outer grid: 96 cells sized to the tier radius. */
 const N = 96;
@@ -43,7 +44,11 @@ void main() {
 	vP = wp;
 	vLayer = aShell.y;
 	vK = aShell.x;
-	vec4 mvPosition = viewMatrix * vec4( wp, 1.0 );
+	// Drawn a little nearer along its own view ray (same pixel): the grid's chords cut under a
+	// dune that curves up, and the depth test chopped the streams off along the crest.
+	vec3 toCam = cameraPosition - wp;
+	float camD = length( toCam );
+	vec4 mvPosition = viewMatrix * vec4( wp + toCam / max( camD, 1e-3 ) * min( 0.6, 0.05 + 0.015 * camD ), 1.0 );
 	gl_Position = projectionMatrix * mvPosition;
 	#include <fog_vertex>
 }
@@ -51,6 +56,7 @@ void main() {
 
 const FRAG = /* glsl */ `
 uniform float uSheetAlpha;
+uniform vec3 uSheetAlb;  // the dust, in the colour of the region's sand
 uniform vec2 uRange;     // fade in from, fade out to (m)
 uniform float uInner;    // 1 inner grid, 0 outer grid
 varying vec3 vP;
@@ -104,7 +110,7 @@ void main() {
 	float ndl = max( dot( vN, uKeyDir ), 0.0 );
 	float ph = max( mix( 0.28 + 0.9 * hg( mu, 0.70 ), 0.32, 0.3 ), 0.98 * ndl );
 	vec3 amb = mix( uGroundAmb, uSkyAmb, 0.65 );
-	vec3 alb = uDustAlb * 1.08 * mix( 0.97, 1.06, s1 );
+	vec3 alb = uSheetAlb * 1.08 * mix( 0.97, 1.06, s1 );
 	vec3 col = alb * ( amb + uKeyCol * vSunVis * ph ) * 0.3183;
 	vec3 ground = alb * ( amb + uKeyCol * vSunVis * max( ndl, max( uKeyDir.y, 0.0 ) ) ) * 0.3183;
 	float cap = mix( 1.15, 1.6, smoothstep( 0.5, 1.0, mu ) * uDay ) * dkLum( ground );
@@ -153,11 +159,15 @@ export function createSaltation(ctx, tier) {
   const outerGrid = new THREE.Vector3(3, 0, 0);
   const alpha = { value: 0 };
   const lift = { value: 1 };
+  const alb = { value: new THREE.Color().fromArray(DUST_ALBEDO) };
+  const dust = alb.value.clone();
+  let albX = Infinity;
+  let albZ = Infinity;
   const range = { value: new THREE.Vector2(100, 110) };
   const innerGeo = gridGeo(N, 0);
   let outerGeo = gridGeo(N, 6);
-  const innerMat = makeLookMaterial({ name: 'sand-sheet-inner', vertexShader: VERT, fragmentShader: FRAG, uniforms: { uGrid: { value: innerGrid }, uSheetAlpha: alpha, uLift: lift, uRange: range, uInner: { value: 1 } } });
-  const outerMat = makeLookMaterial({ name: 'sand-sheet-outer', vertexShader: VERT, fragmentShader: FRAG, uniforms: { uGrid: { value: outerGrid }, uSheetAlpha: alpha, uLift: lift, uRange: range, uInner: { value: 0 } } });
+  const innerMat = makeLookMaterial({ name: 'sand-sheet-inner', vertexShader: VERT, fragmentShader: FRAG, uniforms: { uGrid: { value: innerGrid }, uSheetAlpha: alpha, uLift: lift, uRange: range, uInner: { value: 1 }, uSheetAlb: alb } });
+  const outerMat = makeLookMaterial({ name: 'sand-sheet-outer', vertexShader: VERT, fragmentShader: FRAG, uniforms: { uGrid: { value: outerGrid }, uSheetAlpha: alpha, uLift: lift, uRange: range, uInner: { value: 0 }, uSheetAlb: alb } });
   const inner = new THREE.Mesh(innerGeo, innerMat);
   const outer = new THREE.Mesh(outerGeo, outerMat);
   for (const m of [inner, outer]) {
@@ -196,6 +206,11 @@ export function createSaltation(ctx, tier) {
       lift.value = s.lift ?? 1;
       const cx = camera.position.x;
       const cz = camera.position.z;
+      if (Math.abs(cx - albX) + Math.abs(cz - albZ) > 8) {
+        albX = cx;
+        albZ = cz;
+        groundSandAt(cx, cz, dust, alb.value);
+      }
       innerGrid.y = Math.floor(cx / innerGrid.x) * innerGrid.x;
       innerGrid.z = Math.floor(cz / innerGrid.x) * innerGrid.x;
       outerGrid.y = Math.floor(cx / outerGrid.x) * outerGrid.x;

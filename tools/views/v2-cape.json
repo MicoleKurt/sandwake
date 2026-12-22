@@ -1,0 +1,592 @@
+[
+  {
+    "name": "cape-idle-back",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+3.49;ctx.state.player.yaw=H;cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.6,cz=p.z+Math.cos(y)*3.6;c.position.set(cx,Math.max(p.y+1.3,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.95,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-idle-front",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+0.5;ctx.state.player.yaw=H;cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+3.141592653589793;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.6,cz=p.z+Math.cos(y)*3.6;c.position.set(cx,Math.max(p.y+1.3,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.95,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-idle-side",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+1.9;ctx.state.player.yaw=H;cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+1.5707963267948966;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.6,cz=p.z+Math.cos(y)*3.6;c.position.set(cx,Math.max(p.y+1.2,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.95,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-idle-back-shade",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+0.3;ctx.state.player.yaw=H;cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.25;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.6,cz=p.z+Math.cos(y)*3.6;c.position.set(cx,Math.max(p.y+1.3,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.95,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-shoulders-close",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+3.3;ctx.state.player.yaw=H;cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.5;const c=ctx.camera;const cx=p.x+Math.sin(y)*1.25,cz=p.z+Math.cos(y)*1.25;c.position.set(cx,Math.max(p.y+1.75,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1.42,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-shoulder-front-close",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+0.6;ctx.state.player.yaw=H;cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+2.541592653589793;const c=ctx.camera;const cx=p.x+Math.sin(y)*1.2,cz=p.z+Math.cos(y)*1.2;c.position.set(cx,Math.max(p.y+1.6,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1.4,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-hem-close",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+3.3;ctx.state.player.yaw=H;cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.35;const c=ctx.camera;const cx=p.x+Math.sin(y)*1.5,cz=p.z+Math.cos(y)*1.5;c.position.set(cx,Math.max(p.y+0.45,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.4,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-hem-under",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+2.4;ctx.state.player.yaw=H;cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+1.2;const c=ctx.camera;const cx=p.x+Math.sin(y)*1.3,cz=p.z+Math.cos(y)*1.3;c.position.set(cx,Math.max(p.y+0.25,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.55,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-hem-close-low",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+3.3;ctx.state.player.yaw=H;ctx.settings.set('quality','low');cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.35;const c=ctx.camera;const cx=p.x+Math.sin(y)*1.5,cz=p.z+Math.cos(y)*1.5;c.position.set(cx,Math.max(p.y+0.45,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.4,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-hem-under-low",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+2.4;ctx.state.player.yaw=H;ctx.settings.set('quality','low');cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+1.2;const c=ctx.camera;const cx=p.x+Math.sin(y)*1.3,cz=p.z+Math.cos(y)*1.3;c.position.set(cx,Math.max(p.y+0.25,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.55,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-walk-back",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+1.2;ctx.state.player.yaw=H;window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.3;const c=ctx.camera;const cx=p.x+Math.sin(y)*4,cz=p.z+Math.cos(y)*4;c.position.set(cx,Math.max(p.y+1.5,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 1.2
+  },
+  {
+    "name": "cape-run-side",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+1.2;ctx.state.player.yaw=H;ctx.debug.caller.preview({\"mode\":\"foot\",\"speed\":7.65});cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+1.5707963267948966;const c=ctx.camera;const cx=p.x+Math.sin(y)*4,cz=p.z+Math.cos(y)*4;c.position.set(cx,Math.max(p.y+1.15,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.95,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 1.5
+  },
+  {
+    "name": "cape-run-back",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+1.2;ctx.state.player.yaw=H;window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));window.dispatchEvent(new KeyboardEvent('keydown',{code:'ShiftLeft'}));cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.25;const c=ctx.camera;const cx=p.x+Math.sin(y)*4,cz=p.z+Math.cos(y)*4;c.position.set(cx,Math.max(p.y+1.6,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 1.3
+  },
+  {
+    "name": "cape-turn",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+1.2;ctx.state.player.yaw=H;window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));window.dispatchEvent(new KeyboardEvent('keydown',{code:'ShiftLeft'}));setTimeout(()=>{window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyW'}));window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyS'}));},2600);cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.6;const c=ctx.camera;const cx=p.x+Math.sin(y)*4.5,cz=p.z+Math.cos(y)*4.5;c.position.set(cx,Math.max(p.y+1.7,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=50;c.updateProjectionMatrix();};",
+    "settle": 0.4
+  },
+  {
+    "name": "cape-ride-still",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+0.9;ctx.state.player.yaw=H;ctx.debug.caller.preview({\"mode\":\"ride\",\"speed\":0,\"saddle\":true});cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.5;const c=ctx.camera;const cx=p.x+Math.sin(y)*3,cz=p.z+Math.cos(y)*3;c.position.set(cx,Math.max(p.y+1.4,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.75,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-ride-62-side",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+0.9;ctx.state.player.yaw=H;ctx.debug.caller.preview({\"mode\":\"ride\",\"speed\":62,\"saddle\":true});cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+1.5707963267948966;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.4,cz=p.z+Math.cos(y)*3.4;c.position.set(cx,Math.max(p.y+1.2,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.8,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-ride-62-back",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+0.9;ctx.state.player.yaw=H;ctx.debug.caller.preview({\"mode\":\"ride\",\"speed\":62,\"saddle\":true});cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.45;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.2,cz=p.z+Math.cos(y)*3.2;c.position.set(cx,Math.max(p.y+1.6,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.8,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 2.4
+  },
+  {
+    "name": "cape-ride-30-side",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+0.9;ctx.state.player.yaw=H;ctx.debug.caller.preview({\"mode\":\"ride\",\"speed\":30,\"saddle\":true});cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+1.5707963267948966;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.4,cz=p.z+Math.cos(y)*3.4;c.position.set(cx,Math.max(p.y+1.2,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.8,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-far-30m",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+3.3;ctx.state.player.yaw=H;cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.3;const c=ctx.camera;const cx=p.x+Math.sin(y)*30,cz=p.z+Math.cos(y)*30;c.position.set(cx,Math.max(p.y+4,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=50;c.updateProjectionMatrix();};",
+    "settle": 1
+  },
+  {
+    "name": "cape-wire-back",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+3.49;ctx.state.player.yaw=H;ctx.debug.cape?.view(\"wire\");cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0;const c=ctx.camera;const cx=p.x+Math.sin(y)*2.6,cz=p.z+Math.cos(y)*2.6;c.position.set(cx,Math.max(p.y+1.3,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-wire-side",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+1.9;ctx.state.player.yaw=H;ctx.debug.cape?.view(\"wire\");cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+1.5707963267948966;const c=ctx.camera;const cx=p.x+Math.sin(y)*2.6,cz=p.z+Math.cos(y)*2.6;c.position.set(cx,Math.max(p.y+1.2,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-normals-back",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+3.49;ctx.state.player.yaw=H;ctx.debug.cape?.view(\"normals\");cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.2;const c=ctx.camera;const cx=p.x+Math.sin(y)*2.6,cz=p.z+Math.cos(y)*2.6;c.position.set(cx,Math.max(p.y+1.3,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-normals-run",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+1.2;ctx.state.player.yaw=H;window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));window.dispatchEvent(new KeyboardEvent('keydown',{code:'ShiftLeft'}));ctx.debug.cape?.view(\"normals\");cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.25;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.4,cz=p.z+Math.cos(y)*3.4;c.position.set(cx,Math.max(p.y+1.6,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 1.3
+  },
+  {
+    "name": "cape-dbg-self",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+3.49;ctx.state.player.yaw=H;ctx.debug.cape.shade.set(1,0,0,0);cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.6,cz=p.z+Math.cos(y)*3.6;c.position.set(cx,Math.max(p.y+1.3,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.95,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-dbg-trans",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+3.49;ctx.state.player.yaw=H;ctx.debug.cape.shade.set(0,1,0,0);cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.6,cz=p.z+Math.cos(y)*3.6;c.position.set(cx,Math.max(p.y+1.3,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.95,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-dbg-sun",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+3.49;ctx.state.player.yaw=H;ctx.debug.cape.shade.set(0,0,1,0);cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.6,cz=p.z+Math.cos(y)*3.6;c.position.set(cx,Math.max(p.y+1.3,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.95,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-dbg-fold",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+3.49;ctx.state.player.yaw=H;ctx.debug.cape.shade.set(0,0,0,1);cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.6,cz=p.z+Math.cos(y)*3.6;c.position.set(cx,Math.max(p.y+1.3,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.95,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-dbgbl-self",
+    "x": 420,
+    "z": 220,
+    "time": 0.72,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+0;ctx.state.player.yaw=H;ctx.debug.cape.shade.set(1,0,0,0);cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.2,cz=p.z+Math.cos(y)*3.2;c.position.set(cx,Math.max(p.y+1.2,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-dbgbl-trans",
+    "x": 420,
+    "z": 220,
+    "time": 0.72,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+0;ctx.state.player.yaw=H;ctx.debug.cape.shade.set(0,1,0,0);cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.2,cz=p.z+Math.cos(y)*3.2;c.position.set(cx,Math.max(p.y+1.2,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-dbgbl-sun",
+    "x": 420,
+    "z": 220,
+    "time": 0.72,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+0;ctx.state.player.yaw=H;ctx.debug.cape.shade.set(0,0,1,0);cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.2,cz=p.z+Math.cos(y)*3.2;c.position.set(cx,Math.max(p.y+1.2,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-dbgbl-fold",
+    "x": 420,
+    "z": 220,
+    "time": 0.72,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+0;ctx.state.player.yaw=H;ctx.debug.cape.shade.set(0,0,0,1);cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.2,cz=p.z+Math.cos(y)*3.2;c.position.set(cx,Math.max(p.y+1.2,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-dbgbl-none",
+    "x": 420,
+    "z": 220,
+    "time": 0.72,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+0;ctx.state.player.yaw=H;ctx.debug.cape.shade.set(0,0,0,0);cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.2,cz=p.z+Math.cos(y)*3.2;c.position.set(cx,Math.max(p.y+1.2,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-dbgturn-self",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+1.2;ctx.state.player.yaw=H;ctx.debug.cape.shade.set(1,0,0,0);window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));window.dispatchEvent(new KeyboardEvent('keydown',{code:'ShiftLeft'}));let TT=0;const TI=setInterval(()=>{TT++;const k=TT%2?'KeyA':'KeyD';window.dispatchEvent(new KeyboardEvent('keyup',{code:TT%2?'KeyD':'KeyA'}));window.dispatchEvent(new KeyboardEvent('keydown',{code:k}));if(TT>8){clearInterval(TI);window.dispatchEvent(new KeyboardEvent('keyup',{code:k}));}},400);cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.6;const c=ctx.camera;const cx=p.x+Math.sin(y)*4.5,cz=p.z+Math.cos(y)*4.5;c.position.set(cx,Math.max(p.y+1.7,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=50;c.updateProjectionMatrix();};",
+    "settle": 2.2
+  },
+  {
+    "name": "cape-dbgturn-sun",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+1.2;ctx.state.player.yaw=H;ctx.debug.cape.shade.set(0,0,1,0);window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));window.dispatchEvent(new KeyboardEvent('keydown',{code:'ShiftLeft'}));let TT=0;const TI=setInterval(()=>{TT++;const k=TT%2?'KeyA':'KeyD';window.dispatchEvent(new KeyboardEvent('keyup',{code:TT%2?'KeyD':'KeyA'}));window.dispatchEvent(new KeyboardEvent('keydown',{code:k}));if(TT>8){clearInterval(TI);window.dispatchEvent(new KeyboardEvent('keyup',{code:k}));}},400);cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.6;const c=ctx.camera;const cx=p.x+Math.sin(y)*4.5,cz=p.z+Math.cos(y)*4.5;c.position.set(cx,Math.max(p.y+1.7,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=50;c.updateProjectionMatrix();};",
+    "settle": 2.2
+  },
+  {
+    "name": "cape-dbgturn-none",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+1.2;ctx.state.player.yaw=H;ctx.debug.cape.shade.set(0,0,0,0);window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));window.dispatchEvent(new KeyboardEvent('keydown',{code:'ShiftLeft'}));let TT=0;const TI=setInterval(()=>{TT++;const k=TT%2?'KeyA':'KeyD';window.dispatchEvent(new KeyboardEvent('keyup',{code:TT%2?'KeyD':'KeyA'}));window.dispatchEvent(new KeyboardEvent('keydown',{code:k}));if(TT>8){clearInterval(TI);window.dispatchEvent(new KeyboardEvent('keyup',{code:k}));}},400);cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.6;const c=ctx.camera;const cx=p.x+Math.sin(y)*4.5,cz=p.z+Math.cos(y)*4.5;c.position.set(cx,Math.max(p.y+1.7,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=50;c.updateProjectionMatrix();};",
+    "settle": 2.2
+  },
+  {
+    "name": "cape-lining-only",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+3.49;ctx.state.player.yaw=H;ctx.debug.cape?.view(\"lining\");cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0;const c=ctx.camera;const cx=p.x+Math.sin(y)*2.6,cz=p.z+Math.cos(y)*2.6;c.position.set(cx,Math.max(p.y+1.3,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-hidden",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+3.49;ctx.state.player.yaw=H;ctx.debug.cape?.view(\"hidden\");cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0;const c=ctx.camera;const cx=p.x+Math.sin(y)*2.6,cz=p.z+Math.cos(y)*2.6;c.position.set(cx,Math.max(p.y+1.3,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-backlit",
+    "x": 420,
+    "z": 220,
+    "time": 0.72,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+0;ctx.state.player.yaw=H;cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.2,cz=p.z+Math.cos(y)*3.2;c.position.set(cx,Math.max(p.y+1.2,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-noon",
+    "x": 420,
+    "z": 220,
+    "time": 0.5,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+3.3;ctx.state.player.yaw=H;cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.3;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.4,cz=p.z+Math.cos(y)*3.4;c.position.set(cx,Math.max(p.y+1.4,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-night",
+    "x": 420,
+    "z": 220,
+    "time": 0.02,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+3.3;ctx.state.player.yaw=H;cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.3;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.4,cz=p.z+Math.cos(y)*3.4;c.position.set(cx,Math.max(p.y+1.4,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-mount-close",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+0.9;ctx.state.player.yaw=H;ctx.debug.caller.preview({\"mode\":\"mount\",\"speed\":20,\"saddle\":true});cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.75;const c=ctx.camera;const cx=p.x+Math.sin(y)*1.8,cz=p.z+Math.cos(y)*1.8;c.position.set(cx,Math.max(p.y+1.9,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1.35,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 1.2
+  },
+  {
+    "name": "cape-mount-close2",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+0.9;ctx.state.player.yaw=H;ctx.debug.caller.preview({\"mode\":\"mount\",\"speed\":20,\"saddle\":true});cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+1.2;const c=ctx.camera;const cx=p.x+Math.sin(y)*1.6,cz=p.z+Math.cos(y)*1.6;c.position.set(cx,Math.max(p.y+1.8,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1.4,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 1.8
+  },
+  {
+    "name": "cape-mount",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+0.9;ctx.state.player.yaw=H;ctx.debug.caller.preview({\"mode\":\"mount\",\"speed\":20,\"saddle\":true});cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.9;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.2,cz=p.z+Math.cos(y)*3.2;c.position.set(cx,Math.max(p.y+1.4,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.8,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 1.2
+  },
+  {
+    "name": "cape-stomp",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+1.2;ctx.state.player.yaw=H;window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyF'}));cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.5;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.6,cz=p.z+Math.cos(y)*3.6;c.position.set(cx,Math.max(p.y+1.3,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.9,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 0.3
+  },
+  {
+    "name": "cape-ride-62-gust",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+0.9;ctx.state.player.yaw=H;ctx.debug.gust&&ctx.debug.gust(0.9);ctx.debug.caller.preview({\"mode\":\"ride\",\"speed\":62,\"saddle\":true});cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.6;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.2,cz=p.z+Math.cos(y)*3.2;c.position.set(cx,Math.max(p.y+1.5,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.8,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-storm-side",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+1.6;ctx.state.player.yaw=H;ctx.debug.stormAt&&ctx.debug.stormAt(30);cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+1.5707963267948966;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.6,cz=p.z+Math.cos(y)*3.6;c.position.set(cx,Math.max(p.y+1.2,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.95,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-storm-head",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=Math.atan2(ctx.world.wind.dir.x,ctx.world.wind.dir.y);ctx.state.player.yaw=H;ctx.debug.stormAt&&ctx.debug.stormAt(30);cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+1.5707963267948966;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.6,cz=p.z+Math.cos(y)*3.6;c.position.set(cx,Math.max(p.y+1.2,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.95,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-storm-cross",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=Math.atan2(ctx.world.wind.dir.x,ctx.world.wind.dir.y)+Math.PI/2;ctx.state.player.yaw=H;ctx.debug.stormAt&&ctx.debug.stormAt(30);cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.3;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.6,cz=p.z+Math.cos(y)*3.6;c.position.set(cx,Math.max(p.y+1.3,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.95,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-storm-tail",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=Math.atan2(ctx.world.wind.dir.x,ctx.world.wind.dir.y)+Math.PI;ctx.state.player.yaw=H;ctx.debug.stormAt&&ctx.debug.stormAt(30);cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+1.8707963267948966;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.6,cz=p.z+Math.cos(y)*3.6;c.position.set(cx,Math.max(p.y+1.2,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.95,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-low",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+3.3;ctx.state.player.yaw=H;ctx.settings.set('quality','low');cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.3;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.4,cz=p.z+Math.cos(y)*3.4;c.position.set(cx,Math.max(p.y+1.4,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-medium",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+3.3;ctx.state.player.yaw=H;ctx.settings.set('quality','medium');cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.3;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.4,cz=p.z+Math.cos(y)*3.4;c.position.set(cx,Math.max(p.y+1.4,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=40;c.updateProjectionMatrix();};",
+    "settle": 2
+  },
+  {
+    "name": "cape-seq-run",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+1.2;ctx.state.player.yaw=H;window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));window.dispatchEvent(new KeyboardEvent('keydown',{code:'ShiftLeft'}));setTimeout(()=>{const src=ctx.renderer.domElement;const W=src.width,H=src.height;const cw=Math.round(W*0.2),ch=Math.round(H*0.6);const cols=Math.ceil(12/2);const out=document.createElement('canvas');out.width=cw*cols;out.height=ch*2;const g=out.getContext('2d');let k=0;const pn=performance.now.bind(performance);let fake=pn();performance.now=()=>fake;const raf=window.requestAnimationFrame.bind(window);const orig=window.requestAnimationFrame;window.__capeSeqStop=()=>{window.requestAnimationFrame=orig;performance.now=pn;};window.requestAnimationFrame=(cb)=>raf(()=>{fake+=1000/60;cb(fake);if(k<12){g.drawImage(src,(W-cw)/2,H*0.2,cw,ch,(k%cols)*cw,Math.floor(k/cols)*ch,cw,ch);g.fillStyle='#fff';g.font='18px monospace';g.fillText('f'+k+' +'+(k*1000/60).toFixed(0)+' ms',(k%cols)*cw+8,Math.floor(k/cols)*ch+22);k++;if(k===12){window.__capeSeqStop();const im=document.createElement('div');im.id='cape-ov';im.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;background:#111;z-index:99999;display:flex;align-items:center;justify-content:center';out.style.cssText='max-width:100vw;max-height:100vh';im.appendChild(out);document.body.appendChild(im);}}});},1500);cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.25;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.4,cz=p.z+Math.cos(y)*3.4;c.position.set(cx,Math.max(p.y+1.4,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 3
+  },
+  {
+    "name": "cape-seq-ride",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+0.9;ctx.state.player.yaw=H;ctx.debug.caller.preview({\"mode\":\"ride\",\"speed\":62,\"saddle\":true});setTimeout(()=>{const src=ctx.renderer.domElement;const W=src.width,H=src.height;const cw=Math.round(W*0.2),ch=Math.round(H*0.6);const cols=Math.ceil(12/2);const out=document.createElement('canvas');out.width=cw*cols;out.height=ch*2;const g=out.getContext('2d');let k=0;const pn=performance.now.bind(performance);let fake=pn();performance.now=()=>fake;const raf=window.requestAnimationFrame.bind(window);const orig=window.requestAnimationFrame;window.__capeSeqStop=()=>{window.requestAnimationFrame=orig;performance.now=pn;};window.requestAnimationFrame=(cb)=>raf(()=>{fake+=1000/60;cb(fake);if(k<12){g.drawImage(src,(W-cw)/2,H*0.2,cw,ch,(k%cols)*cw,Math.floor(k/cols)*ch,cw,ch);g.fillStyle='#fff';g.font='18px monospace';g.fillText('f'+k+' +'+(k*1000/60).toFixed(0)+' ms',(k%cols)*cw+8,Math.floor(k/cols)*ch+22);k++;if(k===12){window.__capeSeqStop();const im=document.createElement('div');im.id='cape-ov';im.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;background:#111;z-index:99999;display:flex;align-items:center;justify-content:center';out.style.cssText='max-width:100vw;max-height:100vh';im.appendChild(out);document.body.appendChild(im);}}});},1500);cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.5;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.2,cz=p.z+Math.cos(y)*3.2;c.position.set(cx,Math.max(p.y+1.5,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.8,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 3
+  },
+  {
+    "name": "cape-seq-turn",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+1.2;ctx.state.player.yaw=H;window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));window.dispatchEvent(new KeyboardEvent('keydown',{code:'ShiftLeft'}));setTimeout(()=>{window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyW'}));window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyS'}));},1400);setTimeout(()=>{const src=ctx.renderer.domElement;const W=src.width,H=src.height;const cw=Math.round(W*0.2),ch=Math.round(H*0.6);const cols=Math.ceil(12/2);const out=document.createElement('canvas');out.width=cw*cols;out.height=ch*2;const g=out.getContext('2d');let k=0;const pn=performance.now.bind(performance);let fake=pn();performance.now=()=>fake;const raf=window.requestAnimationFrame.bind(window);const orig=window.requestAnimationFrame;window.__capeSeqStop=()=>{window.requestAnimationFrame=orig;performance.now=pn;};window.requestAnimationFrame=(cb)=>raf(()=>{fake+=1000/60;cb(fake);if(k<12){g.drawImage(src,(W-cw)/2,H*0.2,cw,ch,(k%cols)*cw,Math.floor(k/cols)*ch,cw,ch);g.fillStyle='#fff';g.font='18px monospace';g.fillText('f'+k+' +'+(k*1000/60).toFixed(0)+' ms',(k%cols)*cw+8,Math.floor(k/cols)*ch+22);k++;if(k===12){window.__capeSeqStop();const im=document.createElement('div');im.id='cape-ov';im.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;background:#111;z-index:99999;display:flex;align-items:center;justify-content:center';out.style.cssText='max-width:100vw;max-height:100vh';im.appendChild(out);document.body.appendChild(im);}}});},1300);cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.6;const c=ctx.camera;const cx=p.x+Math.sin(y)*4.2,cz=p.z+Math.cos(y)*4.2;c.position.set(cx,Math.max(p.y+1.6,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=50;c.updateProjectionMatrix();};",
+    "settle": 3
+  },
+  {
+    "name": "cape-probe-run",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+1.2;ctx.state.player.yaw=H;window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));window.dispatchEvent(new KeyboardEvent('keydown',{code:'ShiftLeft'}));setTimeout(()=>{const P=ctx.debug.cape.probe(2);const iv=setInterval(()=>{if(!P.result)return;clearInterval(iv);const r=P.result;const d=document.createElement('div');d.id='cape-ov';d.style.cssText='position:fixed;left:20px;top:80px;z-index:99999;background:rgba(0,0,0,.75);color:#fff;font:22px monospace;padding:14px;white-space:pre';d.textContent='cape probe '+2+' s\\nmean accel '+r.mean.toFixed(2)+' m/s2\\nmax accel  '+r.max.toFixed(0)+' m/s2\\nframes '+r.frames+'  dt '+(r.dtMin*1000).toFixed(1)+'..'+(r.dtMax*1000).toFixed(1)+' ms\\nband '+ctx.debug.cape.stats.band+'  sim '+ctx.debug.cape.stats.step.toFixed(2)+' ms  mesh '+ctx.debug.cape.stats.write.toFixed(2)+' ms';document.body.appendChild(d);},100);},600);cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.25;const c=ctx.camera;const cx=p.x+Math.sin(y)*4,cz=p.z+Math.cos(y)*4;c.position.set(cx,Math.max(p.y+1.6,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 10
+  },
+  {
+    "name": "cape-probe-ride62",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+0.9;ctx.state.player.yaw=H;ctx.debug.caller.preview({\"mode\":\"ride\",\"speed\":62,\"saddle\":true});setTimeout(()=>{const P=ctx.debug.cape.probe(2);const iv=setInterval(()=>{if(!P.result)return;clearInterval(iv);const r=P.result;const d=document.createElement('div');d.id='cape-ov';d.style.cssText='position:fixed;left:20px;top:80px;z-index:99999;background:rgba(0,0,0,.75);color:#fff;font:22px monospace;padding:14px;white-space:pre';d.textContent='cape probe '+2+' s\\nmean accel '+r.mean.toFixed(2)+' m/s2\\nmax accel  '+r.max.toFixed(0)+' m/s2\\nframes '+r.frames+'  dt '+(r.dtMin*1000).toFixed(1)+'..'+(r.dtMax*1000).toFixed(1)+' ms\\nband '+ctx.debug.cape.stats.band+'  sim '+ctx.debug.cape.stats.step.toFixed(2)+' ms  mesh '+ctx.debug.cape.stats.write.toFixed(2)+' ms';document.body.appendChild(d);},100);},600);cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=H;cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.45;const c=ctx.camera;const cx=p.x+Math.sin(y)*3.2,cz=p.z+Math.cos(y)*3.2;c.position.set(cx,Math.max(p.y+1.6,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+0.8,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 10
+  },
+  {
+    "name": "cape-probe-turn",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+1.2;ctx.state.player.yaw=H;window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));window.dispatchEvent(new KeyboardEvent('keydown',{code:'ShiftLeft'}));let TT=0;const TI=setInterval(()=>{TT++;const k=TT%2?'KeyA':'KeyD';window.dispatchEvent(new KeyboardEvent('keyup',{code:TT%2?'KeyD':'KeyA'}));window.dispatchEvent(new KeyboardEvent('keydown',{code:k}));if(TT>8){clearInterval(TI);window.dispatchEvent(new KeyboardEvent('keyup',{code:k}));}},400);setTimeout(()=>{const P=ctx.debug.cape.probe(2);const iv=setInterval(()=>{if(!P.result)return;clearInterval(iv);const r=P.result;const d=document.createElement('div');d.id='cape-ov';d.style.cssText='position:fixed;left:20px;top:80px;z-index:99999;background:rgba(0,0,0,.75);color:#fff;font:22px monospace;padding:14px;white-space:pre';d.textContent='cape probe '+2+' s\\nmean accel '+r.mean.toFixed(2)+' m/s2\\nmax accel  '+r.max.toFixed(0)+' m/s2\\nframes '+r.frames+'  dt '+(r.dtMin*1000).toFixed(1)+'..'+(r.dtMax*1000).toFixed(1)+' ms\\nband '+ctx.debug.cape.stats.band+'  sim '+ctx.debug.cape.stats.step.toFixed(2)+' ms  mesh '+ctx.debug.cape.stats.write.toFixed(2)+' ms';document.body.appendChild(d);},100);},600);cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.6;const c=ctx.camera;const cx=p.x+Math.sin(y)*4.5,cz=p.z+Math.cos(y)*4.5;c.position.set(cx,Math.max(p.y+1.7,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=50;c.updateProjectionMatrix();};",
+    "settle": 10
+  },
+  {
+    "name": "cape-probe-run-low",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+1.2;ctx.state.player.yaw=H;ctx.settings.set('quality','low');window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));window.dispatchEvent(new KeyboardEvent('keydown',{code:'ShiftLeft'}));setTimeout(()=>{const P=ctx.debug.cape.probe(2);const iv=setInterval(()=>{if(!P.result)return;clearInterval(iv);const r=P.result;const d=document.createElement('div');d.id='cape-ov';d.style.cssText='position:fixed;left:20px;top:80px;z-index:99999;background:rgba(0,0,0,.75);color:#fff;font:22px monospace;padding:14px;white-space:pre';d.textContent='cape probe '+2+' s\\nmean accel '+r.mean.toFixed(2)+' m/s2\\nmax accel  '+r.max.toFixed(0)+' m/s2\\nframes '+r.frames+'  dt '+(r.dtMin*1000).toFixed(1)+'..'+(r.dtMax*1000).toFixed(1)+' ms\\nband '+ctx.debug.cape.stats.band+'  sim '+ctx.debug.cape.stats.step.toFixed(2)+' ms  mesh '+ctx.debug.cape.stats.write.toFixed(2)+' ms';document.body.appendChild(d);},100);},1600);cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.25;const c=ctx.camera;const cx=p.x+Math.sin(y)*4,cz=p.z+Math.cos(y)*4;c.position.set(cx,Math.max(p.y+1.6,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 11
+  },
+  {
+    "name": "cape-probe-run-medium",
+    "x": 420,
+    "z": 220,
+    "time": 0.66,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);ctx.debug.cape?.view(null);ctx.debug.cape?.shade?.set(0,0,0,0);ctx.debug.gust&&ctx.debug.gust(null);window.__capeSeqStop&&window.__capeSeqStop();document.getElementById(\"cape-ov\")?.remove();let NF=0;const H=SY()+1.2;ctx.state.player.yaw=H;ctx.settings.set('quality','medium');window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));window.dispatchEvent(new KeyboardEvent('keydown',{code:'ShiftLeft'}));setTimeout(()=>{const P=ctx.debug.cape.probe(2);const iv=setInterval(()=>{if(!P.result)return;clearInterval(iv);const r=P.result;const d=document.createElement('div');d.id='cape-ov';d.style.cssText='position:fixed;left:20px;top:80px;z-index:99999;background:rgba(0,0,0,.75);color:#fff;font:22px monospace;padding:14px;white-space:pre';d.textContent='cape probe '+2+' s\\nmean accel '+r.mean.toFixed(2)+' m/s2\\nmax accel  '+r.max.toFixed(0)+' m/s2\\nframes '+r.frames+'  dt '+(r.dtMin*1000).toFixed(1)+'..'+(r.dtMax*1000).toFixed(1)+' ms\\nband '+ctx.debug.cape.stats.band+'  sim '+ctx.debug.cape.stats.step.toFixed(2)+' ms  mesh '+ctx.debug.cape.stats.write.toFixed(2)+' ms';document.body.appendChild(d);},100);},1600);cam.update=(dt,t)=>{cam.__o.call(cam,dt,t);const p=ctx.state.player.position;const y=H+0.25;const c=ctx.camera;const cx=p.x+Math.sin(y)*4,cz=p.z+Math.cos(y)*4;c.position.set(cx,Math.max(p.y+1.6,ctx.world.heightAt(cx,cz)+0.3),cz);c.lookAt(p.x,p.y+1,p.z);c.fov=45;c.updateProjectionMatrix();};",
+    "settle": 11
+  }
+]

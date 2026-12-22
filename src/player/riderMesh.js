@@ -35,12 +35,21 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createClothRig, CLOTH_BUDGET, SPHERE, CAPSULE } from './cloth.js';
+import { createSlungGear } from './cape/slung.js';
 import { shadowHints } from '../world/shadows.js';
 import { createCallerHead } from './head/head.js';
+import { wornGoggleOrigin, wornStrapPath } from './head/hairGoggle.js'; // v2/face hook
+import { dismountPose, dismountWeight } from '../rideRig/dismountPose.js'; // v2-play
 import { patchBodyShader, tuneBodyMaterials, updateBodyUniforms, setBodyTier, bodyTier } from './body/shading.js';
 import { hemJitterBand } from './body/drape.js';
 import { createPosture } from './body/posture.js';
 import { bootRadius, shaftY, FOOT, SOLE, HOOD_KEYS, hoodRelief } from './body/forms.js';
+import {
+  LEG, createParams, gaitParams, terrainParams, footGroundClamp, footPose, pelvisCurve, pelYawAmp, armPose,
+  createGroundSpeed, updateGroundSpeed, createFeet, createFeetInput, updateFeet, resetFeet, stepLean, liftFoot, armShift,
+  LATCH, BRAKE, INITIATE, SAND_SINK, stepLatch, brakeParams, pelvisBase, swayCurve, listCurve, chestLag, sandSink, stepSpring, stepCritical, rollAnkle,
+  STANCE, SWING,
+} from './body/gait.js';
 
 const CONV = {
   /** Ankle height above the sole, metres. */
@@ -50,8 +59,6 @@ const CONV = {
   shin: 0.42,
   /** Pelvis height standing, metres. */
   pelvisY: 0.95,
-  /** Feet sink this far into deep sand (matches player.js). */
-  sandSink: 0.06,
   /** Robe hem ring heights, metres. */
   hemTopY: 0.95,
   hemBottomY: 0.34,
@@ -72,12 +79,15 @@ const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 // ---------------------------------------------------------------------------------------
 // Gait maths (pure, tested).
 
+const gaitTmp = createParams();
+
 /**
- * Step length for a ground speed (WP2 spec 1.5): 5 m/s gives 1.6 m, 9 m/s gives 2.44 m.
+ * Step length (foot to other foot) for a gait speed: the table of docs/specs/v2-motion.md
+ * section 4 with the v2-play columns (1.44 m at 4.25 m/s, 2.07 m at 7.65 m/s, 2.13 m from 9).
  * @param {number} v speed, m/s
  */
 export function stepLength(v) {
-  return clamp(0.55 + 0.21 * v, 0.6, 2.45);
+  return gaitParams(v, gaitTmp).step;
 }
 
 /**
@@ -92,8 +102,8 @@ export function advanceGait(phi, v, dt) {
 }
 
 /**
- * Pull the phase toward the nearest footfall (a multiple of pi). Used on `player:step`
- * so footfalls, audio and prints agree.
+ * Pull the phase toward the nearest footfall (a multiple of pi). Kept for compatibility; no
+ * longer called (the feet own the footfalls, v2-motion 9.1).
  * @param {number} phi
  * @param {number} gain 0..1
  */
@@ -103,17 +113,16 @@ export function phaseLock(phi, gain) {
 }
 
 /**
- * Half the distance a planted foot travels under the body (metres) and the matching
- * stance fraction of the gait cycle. Stance length equals body travel, so feet do not slide.
+ * Half the ankle excursion under the body (metres, (Lf + Lb) / 2) and the duty factor (the
+ * share of the cycle a foot is planted) for a gait speed (v2-motion section 4).
  * @param {number} v speed, m/s
  * @param {{ reach: number, stance: number }} [out]
  * @returns {{ reach: number, stance: number }}
  */
 export function stanceShape(v, out = { reach: 0, stance: 0 }) {
-  const s = stepLength(v);
-  const g = smoothstep(1.8, 8.5, v);
-  out.reach = Math.min(s * 0.62, 0.3 + 0.08 * g);
-  out.stance = out.reach / s;
+  gaitParams(v, gaitTmp);
+  out.reach = (gaitTmp.Lf + gaitTmp.Lb) / 2;
+  out.stance = gaitTmp.beta;
   return out;
 }
 
@@ -1156,7 +1165,7 @@ function createPartSet() {
      * @param {THREE.BufferGeometry} geo
      * @param {{ color: THREE.Color | ((x: number, y: number, z: number, out: THREE.Color, i: number) => void),
      *   dirt?: number | ((x: number, y: number, z: number) => number),
-     *   skin: number | ((x: number, y: number, z: number) => void) }} o
+     *   skin: number | ((x: number, y: number, z: number, i: number) => void) }} o
      */
     add(geo, o) {
       if (!geo.attributes.normal) geo.computeVertexNormals();
@@ -1178,7 +1187,7 @@ function createPartSet() {
         AOX.push((typeof o.ao === 'function' ? o.ao(x, y, z) : (o.ao ?? 1)) * (o.noAO ? -1 : 1));
         TS.push(o.twoSided ? 1 : 0);
         if (typeof o.skin === 'number') setW(o.skin, 1);
-        else o.skin(x, y, z);
+        else o.skin(x, y, z, i);
         const sum = W.w[0] + W.w[1] + W.w[2] + W.w[3] || 1;
         for (let k = 0; k < 4; k++) {
           SI.push(W.i[k]);
@@ -1335,6 +1344,12 @@ function bakeAO(sets, extra, occluders = []) {
   }
 }
 
+/**
+ * Rings of the horn's strap, from the mouthpiece to the bell, and those with a bone of their own:
+ * from the left shoulder down to the bell. The rest lies under the cloak and on the chest.
+ */
+const STRAP_RINGS = 100;
+const STRAP_BONES = [60, 64, 67, 70, 72, 74, 76, 78, 80, 84, 88, 92, 96, 99];
 /** The bone horn: a 0.5 m tube swept along a 100 degree arc. */
 const HORN = { length: 0.5, arc: (100 * Math.PI) / 180 };
 HORN.radius = HORN.length / HORN.arc;
@@ -1876,13 +1891,16 @@ export function createRiderMesh(ctx) {
   for (const s of [1, -1]) iFing[s] = bone(`finger${s > 0 ? 'R' : 'L'}`, B[`wrist${s > 0 ? 'R' : 'L'}`], s * -0.004, -0.085, 0);
   // Alternative wear, swapped by scaling (like the horn): goggles on the brow or over the
   // eyes, veil loose at the collar or over the mouth.
-  const iGogBrow = bone('gogBrow', B.head, 0, 0.12, 0);
+  const iGogBrow = bone('gogBrow', B.chest, 0, 0.2, -0.12); // v2/face hook: at rest the goggles hang at the neck
   const iGogEyes = bone('gogEyes', B.head, 0, 0.1, 0);
   // Handhold rope while riding: one strand per hand from a ring on the saddle ahead of the
   // knees; each bone points at its hand and is scaled to the distance (unit tube along +Y).
   const ROPE_ANCHOR = new THREE.Vector3(0, 0.03, -0.66);
   const iRope = {};
   for (const s of [1, -1]) iRope[s] = bone(`rope${s > 0 ? 'R' : 'L'}`, rig, ROPE_ANCHOR.x + s * 0.03, ROPE_ANCHOR.y, ROPE_ANCHOR.z);
+  // The horn's strap lies on the cloak over the left shoulder (cape/slung.js): bones at these rings.
+  const iStrap = new Map();
+  for (const q of STRAP_BONES) iStrap.set(q, bone(`strap${q}`, B.chest, 0, 0, 0));
   root.updateMatrixWorld(true);
   const skeleton = new THREE.Skeleton(bones);
 
@@ -2125,8 +2143,8 @@ export function createRiderMesh(ctx) {
     [1.33, 0.178, 0.121, -0.012],
     [1.4, 0.184, 0.115, -0.006],
     [1.45, 0.17, 0.098, 0.0],
-    [1.49, 0.13, 0.08, 0.004],
-    [1.535, 0.07, 0.058, 0.006],
+    [1.482, 0.128, 0.08, 0.004],
+    [1.51, 0.066, 0.057, 0.006], // v2/face hook: the collar ends below the jaw, so the neck shows
   ]);
   const LACE_A = -Math.PI / 2;
   const laceBand = (y) => smoothstep(0.885, 0.905, y) * smoothstep(1.3, 1.28, y);
@@ -2142,11 +2160,16 @@ export function createRiderMesh(ctx) {
     l += 0.0009 * Math.sin(y * 170 + a * 2) * smoothstep(0.7, 0.15, Math.abs(a)) * smoothstep(0.99, 1.03, y) * smoothstep(1.17, 1.12, y);
     return l;
   };
+  // v2/face hook: the neckline scoops 34 mm down in front, its edge still close round the neck.
+  const neckTop = (a) => 1.51 - 0.034 * (0.5 + 0.5 * Math.cos(a)) ** 1.6;
   /** Jerkin surface at height y and angle a (0 front, +a toward +x), lifted along its normal. */
   const torsoPoint = (y, a, lift, out) => {
-    const rx = TORSO(y, 1);
-    const rz = TORSO(y, 2);
-    const zc = TORSO(y, 3);
+    const nt = neckTop(a);
+    const nk = smoothstep(nt - 0.06, nt, y);
+    const yn = y + (1.51 - nt) * nk;
+    const rx = TORSO(yn, 1) * (1 - 0.21 * nk);
+    const rz = TORSO(yn, 2) + 0.008 * nk * Math.max(0, Math.cos(a));
+    const zc = TORSO(yn, 3);
     const sa = Math.sin(a);
     const ca = Math.cos(a);
     let nx = rz * sa;
@@ -2165,13 +2188,14 @@ export function createRiderMesh(ctx) {
   const SEAMS = [0.52, -0.52, Math.PI - 0.6, -(Math.PI - 0.6)];
   {
     const y0 = 0.845;
-    const y1 = 1.535;
+    const y1 = 1.51;
     const geo = gridGeo(
       40,
       77,
       (v, u, out) => {
         const t = v < 0.25 ? v * 0.6 : 0.15 + (v - 0.25) * (0.85 / 0.75);
-        return torsoPoint(y0 + (y1 - y0) * t, u * TAU - Math.PI, 0, out);
+        const a = u * TAU - Math.PI;
+        return torsoPoint(y0 + (Math.min(y1, neckTop(a)) - y0) * t, a, 0, out);
       },
       true,
     );
@@ -2301,7 +2325,7 @@ export function createRiderMesh(ctx) {
 
   // --- Neck --------------------------------------------------------------------------------
   {
-    const neck = sweep({ rings: 8, radial: 20, path: vline(0, 1.44, 1.575, 0.006), radius: (t, a) => ellR(a, 0.047, 0.054) });
+    const neck = sweep({ rings: 8, radial: 20, path: vline(0, 1.44, 1.575, 0.006), radius: (t, a) => ellR(a, 0.039, 0.0375) }); // v2/face hook (round 8: the head's neck is 88 mm wide): inside the head's neck (it showed as a darker strip behind the jaw)
     parts.skin.add(neck, { color: COLORS.skin.clone().multiplyScalar(0.94), skin: (x, y) => torsoW(y) });
   }
 
@@ -3411,10 +3435,10 @@ export function createRiderMesh(ctx) {
   // --- Cowl: bunched soft cloth at the neck (down), hood with face wrap (storm) --------------
   {
     // Two loose turns of soft cloth, the lower one lying out over the yoke and slumping at
-    // the front, the upper one closer round the neck.
+    // the front, the upper one closer round the neck (v2/face hook: 25 mm lower, under the chin).
     const turns = [
-      { y: 1.5, drop: 0.022, rx: 0.104, rxf: 0.018, rz: 0.094, rzf: 0.026, h: 0.027, w: 0.021, ph: 0.6, k: 7 },
-      { y: 1.543, drop: 0.03, rx: 0.084, rxf: 0.01, rz: 0.079, rzf: 0.02, h: 0.022, w: 0.018, ph: 2.3, k: 5 },
+      { y: 1.486, drop: 0.022, rx: 0.104, rxf: 0.018, rz: 0.094, rzf: 0.026, h: 0.027, w: 0.021, ph: 0.6, k: 7 },
+      { y: 1.518, drop: 0.03, rx: 0.084, rxf: 0.01, rz: 0.079, rzf: 0.02, h: 0.022, w: 0.018, ph: 2.3, k: 5 },
     ];
     for (const T of turns) {
       const cowl = sweep({
@@ -3515,7 +3539,7 @@ export function createRiderMesh(ctx) {
      */
     const goggles = (M, boneI, bandPath, occluder) => {
       for (const s of [1, -1]) {
-        const m = new THREE.Matrix4().makeRotationY(-s * 0.2).setPosition(s * 0.032, 0, 0).premultiply(M);
+        const m = new THREE.Matrix4().makeRotationY(-s * 0.33).setPosition(s * 0.032, 0, 0).premultiply(M); // v2/face hook: cups toe in to seat on the orbits
         const rim = new THREE.TorusGeometry(0.0168, 0.0034, 8, 28);
         rim.scale(1.28, 1, 1);
         rim.applyMatrix4(m);
@@ -3545,35 +3569,21 @@ export function createRiderMesh(ctx) {
       });
       bridge.applyMatrix4(M);
       parts.brass.add(bridge, { color: COLORS.brass, noAO: !occluder, skin: boneI });
-      const band = sweep({ rings: 44, radial: 4, path: bandPath, normal: new THREE.Vector3(0, 1, 0), radius: (t, a) => ellR(a, 0.008, 0.0022) });
+      const band = sweep({ rings: 44, radial: 8, path: bandPath, normal: new THREE.Vector3(0, 1, 0), radius: (t, a) => ellR(a, 0.0065, 0.0009) }); // v2/face hook: a flat band
       parts.leather.add(band, { color: COLORS.leather, noAO: !occluder, skin: boneI });
     };
-    // Resting on the forehead, over the hair (default).
-    const browM = new THREE.Matrix4().makeRotationX(0.78).setPosition(0, 1.724, -0.097);
+    // v2/face hook: at rest the goggles hang at the throat, the strap round the neck under the hair.
+    const browM = new THREE.Matrix4().makeRotationX(-0.12).scale(new THREE.Vector3(1.25, 1.25, 1.25)).setPosition(0, 1.435, -0.178);
     goggles(
       browM,
       iGogBrow,
-      (t, out) => {
-        // Round the head over the hair, dropping to the back of the skull.
-        const a = lerp(0.62, TAU - 0.62, t);
-        const y = lerp(1.712, 1.668, (1 - Math.cos(a)) * 0.5);
-        const k = Math.sqrt(Math.max(0, 1 - ((y - HC.y) / HR.y) ** 2));
-        return out.set(Math.sin(a) * (HR.x * k + 0.016), y, HC.z - Math.cos(a) * (HR.z * k + 0.016));
-      },
+      (t, out, a = lerp(0.72, TAU - 0.72, t), w = 0.5 - 0.5 * Math.cos(a)) => out.set(Math.sin(a) * 0.1, 1.437 + 0.095 * w, -0.005 - Math.cos(a) * (0.215 - 0.13 * w)),
       true,
     );
     // Over the eyes (riding, storms).
-    const eyeP = facePoint(0, 0.006, new THREE.Vector3());
-    const eyesM = new THREE.Matrix4().makeRotationX(0.05).setPosition(0, eyeP.y, eyeP.z - 0.009);
-    goggles(
-      eyesM,
-      iGogEyes,
-      (t, out) => {
-        const a = lerp(0.66, TAU - 0.66, t);
-        return out.set(Math.sin(a) * 0.092, eyeP.y + 0.004 + 0.01 * Math.cos(a), 0.004 - Math.cos(a) * 0.114);
-      },
-      false,
-    );
+    const eyeP = wornGoggleOrigin(); // v2/face hook: cups on the new head's orbits, strap under the hair
+    const eyesM = new THREE.Matrix4().makeRotationX(0.05).setPosition(eyeP.x, eyeP.y, eyeP.z);
+    goggles(eyesM, iGogEyes, wornStrapPath, false);
   }
 
   // --- The cloak: a rigid yoke over the shoulders; below it, simulated cloth ----------------
@@ -3698,6 +3708,8 @@ export function createRiderMesh(ctx) {
     parts.rope.add(loop, { color: COLORS.leather.clone().multiplyScalar(1.2), skin: yokeW });
   }
 
+  /** Horn and strap for cape/slung.js: the horn's line and the strap's carried rings. */
+  const slung = { line: [], strap: [] };
   // --- The bone horn, slung across the back on a braided strap ---------------------------------
   // Smooth polished bone with growth bands, a strong taper, a carved mouthpiece and two brass
   // bands. It lies across the upper back on the yoke like a crescent: the mouthpiece at the
@@ -3750,6 +3762,10 @@ export function createRiderMesh(ctx) {
     const chord = hornPoint(1, new THREE.Vector3());
     const packM = new THREE.Matrix4().fromArray(arcFrame({ x: 0.16, y: 1.452, z: 0.088 }, { x: 0.0, y: 1.31, z: 0.165 }, { x: -0.2, y: 1.3, z: 0.15 }, chord));
     build(packM, iHornPack, true);
+    for (const t of [0, 0.08, 0.18, 0.3, 0.42, 0.55, 0.68, 0.8, 0.9, 1]) {
+      const p = hornPoint(t, new THREE.Vector3()).applyMatrix4(packM).applyMatrix4(skeleton.boneInverses[iChest]);
+      slung.line.push({ p, r: radius(t) });
+    }
     // The hand copy lives in the hornHand bone's own frame (rest: at the right wrist);
     // the animation places that bone so the mouthpiece meets the lips.
     build(new THREE.Matrix4().makeTranslation(0.205, Y.shoulder - 0.55, 0.01), iHornHand, false);
@@ -3772,7 +3788,7 @@ export function createRiderMesh(ctx) {
     ];
     const strapCurve = new THREE.CatmullRomCurve3(strapPts.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
     const sLen = strapCurve.getLength();
-    const RINGS = 100;
+    const RINGS = STRAP_RINGS;
     const frames = [];
     const T = new THREE.Vector3();
     for (let i = 0; i < RINGS; i++) {
@@ -3810,8 +3826,36 @@ export function createRiderMesh(ctx) {
         const ph = Math.sin(((v * sLen) / 0.014) * TAU + across * 5);
         out.copy(ph > 0 ? COLORS.braidB : COLORS.braidA).multiplyScalar(0.85 + 0.15 * across);
       },
-      skin: yokeW,
+      skin: (x, y, z, i) => {
+        const q = Math.floor(i / 17);
+        let k = -1;
+        while (k < STRAP_BONES.length - 2 && STRAP_BONES[k + 1] <= q) k++;
+        if (k < 0) return yokeW(x, y);
+        const [a, b] = [STRAP_BONES[k], STRAP_BONES[k + 1]];
+        setW(iStrap.get(a), (b - q) / (b - a), iStrap.get(b), (q - a) / (b - a));
+      },
     });
+    for (const q of STRAP_BONES) {
+      const c = frames[q].c.clone().addScaledVector(frames[q].n, 0.0035); // the middle of the plait
+      W.i[3] = 0;
+      W.w[3] = 0;
+      yokeW(c.x, c.y);
+      const entries = [];
+      let sum = 0;
+      for (let k = 0; k < 4; k++) {
+        if (W.w[k] <= 1e-4) continue;
+        entries.push({ b: bones[W.i[k]], w: W.w[k], local: c.clone().applyMatrix4(skeleton.boneInverses[W.i[k]]) });
+        sum += W.w[k];
+      }
+      for (const e of entries) e.w /= sum;
+      // Fastened to the bell, going over to the body within a hand's width; the first ring is
+      // where the strap still lies on the chest.
+      const inner = q === STRAP_BONES[0];
+      const fromEnd = STRAP_RINGS - 1 - q;
+      // Out of the cloth: round the line through both shoulders (up on top, back behind it).
+      const out = new THREE.Vector3(0, Math.max(c.z > 0 ? 0 : -1, c.y - 1.4), c.z).normalize();
+      slung.strap.push({ bone: bones[iStrap.get(q)], rest: c.clone().applyMatrix4(skeleton.boneInverses[iChest]), out, tie: inner ? -1 : 1 - smoothstep(0, 14, fromEnd), entries });
+    }
   }
 
   // --- Handhold rope (riding) and the saddle ring it is tied to ---------------------------
@@ -3939,6 +3983,7 @@ export function createRiderMesh(ctx) {
     chest: B.chest,
     head: B.head,
     handR: B.wristR,
+    handL: B.wristL, // v2-callride: the left rein ends on this fist
     // The sash knot at the left hip; the tail hangs with its broad side along the body.
     hipKnot: (() => {
       const k = socket(B.pelvis, -0.158, 1.036 - Y.pelvis, -0.066);
@@ -3965,6 +4010,7 @@ export function createRiderMesh(ctx) {
   const smoothPose = new Float32Array(NCH);
   let poseInit = false;
   let clock = 0;
+  /** Gait phase in radians (Phi * 2 pi) for posture.js. */
   let phi = 0;
   let moveW = 0;
   let airW = 0;
@@ -3987,10 +4033,72 @@ export function createRiderMesh(ctx) {
   let shiftT = 0;
   let shiftV = 0;
   const posture = createPosture();
-  let landY = 0;
-  let landV = 0;
-  let lastSpeed = 0;
-  let accelS = 0;
+  /** Landing compression and jump crouch: critical spring, its rate by the ground landed on. */
+  const landSt = { x: 0, v: 0 };
+  let landW = 16;
+  /** Set by player.js while he crouches for a jump. */
+  const jump = { dip: false };
+  // Gait (docs/specs/v2-motion.md): feet, clock, measured inputs, lean spring, breathing.
+  const gaitP = createParams();
+  const terrainK = { kStep: 1, slopeLean: 0, base: 0, arms: 1, armsOut: 0 };
+  const groundSpeed = createGroundSpeed();
+  const feetM = createFeet();
+  const feetIn = createFeetInput();
+  const fpose = { f: 0, y: 0, x: 0, pitch: 0, planted: false, sp: 0, w: 0, heel: 0 };
+  const armO = { sh: 0, el: 0, out: 0, twist: 0, wr: 0, q: 0 };
+  const leanSt = { x: 0, v: 0 };
+  let feetReset = true;
+  /** The player's target velocity (world, m/s), written by player.js each frame on foot. */
+  const wish = { x: 0, z: 0, set: false, decel: BRAKE.decel };
+  /** Walk-run latch, gait initiation, braking run, arm pendulums (fore-aft, turning), turn lead. */
+  const latch = { on: false, w: 0 };
+  let initK = 0;
+  let brakeW = 0;
+  let stopW = 0;
+  let stopNow = false;
+  let stopV = 0;
+  const armSwing = { x: 0, v: 0 };
+  const armTurn = { x: 0, v: 0 };
+  let elbowR = 0;
+  let lastYawRate = 0;
+  let aLat = 0;
+  let lastVx = 0;
+  let lastVz = 0;
+  let leadHead = 0;
+  let leadChest = 0;
+  let vg = 0;
+  let lastV = 0;
+  let aLong = 0;
+  let yawRate = 0;
+  let lastYaw = NaN;
+  let riseS = 0;
+  let sideS = 0;
+  let exertion = 0;
+  let breathPh = 0;
+  let previewPhi = 0;
+  let lowestS = 0;
+  /** Pelvis clamp drop, rate-limited (rig units). */
+  let dropS = 0;
+  let dropV = 0;
+  const rollA = { x: 0, y: 0 };
+  const rollB = { x: 0, y: 0 };
+  let travelX = 0;
+  let travelZ = -1;
+  let lowQ = qName === 'low';
+  let clampRun = 0;
+  let clampLogged = false;
+  /** Rig-space foot targets from the feet (filled in computePose, used in applyPose). */
+  const footRig = {
+    [-1]: { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, n: new THREE.Vector3(0, 1, 0), planted: true, g: 0, swing: false, g1: 0, w: 0 },
+    [1]: { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, n: new THREE.Vector3(0, 1, 0), planted: true, g: 0, swing: false, g1: 0, w: 0 },
+  };
+  /** Overlay (v2-callride: stomp and other poses) and hand targets (rein grip), section 15. */
+  let overlay = null;
+  const overlayInfo = { freeFoot: 0, onFoot: true, speed: 0, phase: 0 };
+  let freeFootSide = 0;
+  const handT = { [-1]: new THREE.Vector3(), [1]: new THREE.Vector3() };
+  const handOn = { [-1]: false, [1]: false };
+  let handW = 0;
   let headYaw = 0;
   let headPitchLook = 0;
   let surge = 0;
@@ -4003,11 +4111,6 @@ export function createRiderMesh(ctx) {
   let bounceV = 0;
   /** @type {null | { speed?: number, mode?: string, horn?: boolean, onGround?: boolean, idle?: number }} */
   let preview = null;
-  const cyc = { f: 0, h: 0, planted: false, w: 0 };
-  const feet = {
-    [-1]: { planted: false, wx: 0, wz: 0, lock: false },
-    [1]: { planted: false, wx: 0, wz: 0, lock: false },
-  };
   /**
    * Foot plants for the footprint system: `count` increments per plant; the latest is also
    * in x, z, yaw, side, sprint; the last PLANT_LOG plants are in `log` (slot count % size).
@@ -4020,7 +4123,46 @@ export function createRiderMesh(ctx) {
     yaw: 0,
     side: 1,
     sprint: false,
-    log: Array.from({ length: PLANT_LOG }, () => ({ x: 0, z: 0, yaw: 0, side: 1, sprint: false })),
+    stomp: false,
+    log: Array.from({ length: PLANT_LOG }, () => ({ x: 0, z: 0, yaw: 0, side: 1, sprint: false, stomp: false })),
+  };
+  /** A reported strike from the feet: fill `plants` and its log. */
+  const onStrike = (foot, rep) => {
+    if (!rep) return;
+    const L = feetM.last;
+    plants.x = L.x;
+    plants.z = L.z;
+    plants.yaw = L.yaw;
+    plants.side = L.side;
+    plants.sprint = L.sprint;
+    plants.stomp = L.stomp;
+    const e = plants.log[(plants.count + 1) % PLANT_LOG];
+    e.x = L.x;
+    e.z = L.z;
+    e.yaw = L.yaw;
+    e.side = L.side;
+    e.sprint = L.sprint;
+    e.stomp = L.stomp;
+    plants.count++;
+  };
+
+  // v2-play: the way down from the Waker (ride.js `ride.dismount`), and the two boot prints
+  // where he lands.
+  const dismountOf = (st) => (st.ride?.phase === 'dismounting' && st.mode === 'riding' ? st.ride.dismount ?? null : null);
+  let landPrints = false;
+  const printLanding = () => {
+    landPrints = false;
+    for (const side of SIDES) {
+      const f = feetM.feet[side];
+      const L = feetM.last;
+      L.x = f.ax;
+      L.z = f.az;
+      L.yaw = f.yaw;
+      L.side = side;
+      L.sprint = true;
+      L.stomp = false;
+      onStrike(f, true);
+    }
   };
 
   const offs = [
@@ -4034,18 +4176,15 @@ export function createRiderMesh(ctx) {
       if (hornKeyLatch) hornKeySpent = true;
     }),
     ctx.events.on('player:land', (e) => {
-      landV = -1.2 * clamp((e?.speed ?? 4) / 8, 0, 1);
-    }),
-    ctx.events.on('player:step', () => {
-      if (!preview) phi = phaseLock(phi, 0.35);
+      // Knees give 12 to 14 cm, deepest after 0.125 s on firm ground and 0.2 s on sand.
+      const soft = ctx.state.player.surface === 'sand';
+      landW = soft ? 5 : 8;
+      landSt.v = -(soft ? 2.0 : 3.0) * clamp((e?.speed ?? 4) / 6, 0, 1);
     }),
     ctx.events.on('worm:surge:start', () => (surging = true)),
     ctx.events.on('worm:surge:end', () => (surging = false)),
-    ctx.events.on('player:teleport', () => {
-      feet[1].lock = false;
-      feet[-1].lock = false;
-      feet[1].px = feet[-1].px = undefined;
-    }),
+    ctx.events.on('player:teleport', () => resetGait()),
+    ctx.events.on('game:start', () => resetGait()),
   ];
 
   // Scratch objects (no allocation per frame).
@@ -4072,6 +4211,12 @@ export function createRiderMesh(ctx) {
   const az = new THREE.Vector3();
   const basis = new THREE.Matrix4();
   const footTarget = new THREE.Vector3();
+  const footT = { [-1]: new THREE.Vector3(), [1]: new THREE.Vector3() };
+  const footPitch = { [-1]: 0, [1]: 0 };
+  const footYaw = { [-1]: 0, [1]: 0 };
+  const armQ = new THREE.Quaternion();
+  let poseInitLow = false;
+  let lowestHold = 0;
   const footN = { [-1]: new THREE.Vector3(0, 1, 0), [1]: new THREE.Vector3(0, 1, 0) };
   const upLocal = new THREE.Vector3();
   const rigTargetQ = new THREE.Quaternion();
@@ -4080,7 +4225,6 @@ export function createRiderMesh(ctx) {
   const extra = { x: 0, y: 0, z: 0 };
   const IDENTITY = new THREE.Matrix4();
   const ik = { hip: 0, knee: 0, d: 0 };
-  const shape = { reach: 0, stance: 0 };
   const info = { onFoot: true, speed: 0 };
   const hX = new THREE.Vector3();
   const hY = new THREE.Vector3();
@@ -4104,7 +4248,7 @@ export function createRiderMesh(ctx) {
    * @param {THREE.Vector3} T ankle target (rig space)
    * @param {THREE.Quaternion} fq desired foot orientation (rig space)
    */
-  function solveLeg(side, T, fq) {
+  function solveLeg(side, T, fq, out = 0.12) {
     const pel = B.pelvis;
     const hip = side > 0 ? B.hipR : B.hipL;
     const knee = side > 0 ? B.kneeR : B.kneeL;
@@ -4115,7 +4259,7 @@ export function createRiderMesh(ctx) {
     const sol = twoBoneAngles(CONV.thigh, CONV.shin, D, ik);
     dvec.multiplyScalar(1 / Math.max(D, 1e-5));
     // Knees point forward and a little outward.
-    pole.set(side * 0.12, 0, -1).applyQuaternion(pel.quaternion);
+    pole.set(side * out, 0, -1).applyQuaternion(pel.quaternion);
     pole.addScaledVector(dvec, -pole.dot(dvec));
     if (pole.lengthSq() < 1e-6) pole.set(0, 0, -1);
     pole.normalize();
@@ -4133,10 +4277,14 @@ export function createRiderMesh(ctx) {
     ankle.quaternion.multiplyQuaternions(qb, fq);
   }
 
-  /** Foot orientation in rig space from a rig-space ground normal, toe-out and pitch. */
-  function footOrientation(side, n, pitch, out) {
+  /**
+   * Foot orientation in rig space from a rig-space ground normal, the foot's yaw relative to
+   * the rig (toe-out included; 0 points down -Z) and pitch.
+   */
+  function footOrientation(side, n, pitch, yawRel, out) {
     ay.copy(n);
-    az.set(side * 0.07, 0, -1).addScaledVector(n, -(side * 0.07 * n.x - n.z)).normalize().negate();
+    az.set(-Math.sin(yawRel), 0, -Math.cos(yawRel));
+    az.addScaledVector(n, -az.dot(n)).normalize().negate();
     ax.crossVectors(ay, az).normalize();
     az.crossVectors(ax, ay).normalize();
     basis.makeBasis(ax, ay, az);
@@ -4146,13 +4294,199 @@ export function createRiderMesh(ctx) {
     return out;
   }
 
-  /** Ground height (world) under a world xz on foot. */
+  /**
+   * Ground height (world) under a world xz on foot, without the sand sink (the feet sink
+   * by their own rule): the heightfield, or rock pavement and talus when they stand more
+   * than 0.05 above it (the player's own rule).
+   */
   function groundY(x, z) {
-    const sink = ctx.state.player.surface === 'sand' ? CONV.sandSink : 0;
-    return ctx.world.heightAt(x, z) - sink;
+    const h = ctx.world.heightAt(x, z);
+    const top = ctx.systems?.scatter?.groundAt?.(x, z);
+    return top !== undefined && top > h + 0.05 ? top : h;
+  }
+
+  /** Ground for the feet: a landing more than 0.45 from the root's ground is a ledge. */
+  const feetGround = (x, z) =>
+    footGroundClamp(groundY(x, z), root.position.y, Math.hypot(x - root.position.x, z - root.position.z));
+  /** Ground normal for a foot (the root's on Low), tilted at most 0.5 from level. */
+  const feetNormal = (foot, x, z) => {
+    if (lowQ) v2.copy(nrm);
+    else ctx.world.normalAt(x, z, v2);
+    if (v2.y < 0.8776) {
+      const h = Math.hypot(v2.x, v2.z) || 1;
+      const k = 0.4794 / h;
+      v2.set(v2.x * k, 0.8776, v2.z * k);
+    }
+    foot.nx = v2.x;
+    foot.ny = v2.y;
+    foot.nz = v2.z;
+  };
+
+  /** Any foot in a gait swing (keeps the upper body moving until the last step lands). */
+  function gaitSwinging() {
+    return feetM.feet[-1].mode === SWING || feetM.feet[1].mode === SWING;
+  }
+
+  /** Drop the locks and the measured inputs (teleport, game start). */
+  function resetGait() {
+    feetReset = true;
+    aLong = 0;
+    yawRate = 0;
+    lastYaw = NaN;
+    leanSt.x = 0;
+    leanSt.v = 0;
+    latch.on = false;
+    latch.w = 0;
+    initK = 0;
+    brakeW = 0;
+    stopW = 0;
+    armSwing.x = 0;
+    armSwing.v = 0;
+    armTurn.x = 0;
+    armTurn.v = 0;
+    lastYawRate = 0;
+    aLat = 0;
+    leadHead = 0;
+    leadChest = 0;
+    groundSpeed.set = false;
+    vg = 0;
+    lastV = 0;
+    for (const s of SIDES) {
+      feetM.feet[s].px = NaN;
+      feetM.feet[s].pz = NaN;
+    }
+  }
+
+  /**
+   * Run the foot state machine (live) or the closed form (preview) and fill `footRig` with
+   * rig-space ankle targets, pitch, yaw, normal and the ground under each foot.
+   */
+  function runFeet(dt, st, v, onFoot, onGround, sand, m, gk) {
+    const S = rig.scale.x;
+    if (preview) {
+      for (const side of SIDES) {
+        const fr = footRig[side];
+        const pf = posture.feet[side];
+        footPose(previewPhi + (side > 0 ? 0.5 : 0), gaitP, side, fpose);
+        const ix = side * (0.105 + pf.wx);
+        const iz = pf.wz;
+        fr.x = lerp(ix, fpose.x, m);
+        fr.z = lerp(iz, target[CH.pelZ] - fpose.f, m);
+        toWorld(v1.set(fr.x, 0, fr.z), v1);
+        toRig(v2.set(v1.x, groundY(v1.x, v1.z), v1.z), v2);
+        fr.g = v2.y;
+        fr.y = v2.y + lerp(CONV.ankleH, fpose.y, m);
+        fr.pitch = fpose.pitch * m;
+        fr.yaw = -side * lerp(0.12, 0.07, gaitP.r);
+        fr.planted = fpose.planted || m < 0.5;
+        fr.swing = !fr.planted;
+        ctx.world.normalAt(v1.x, v1.z, fr.n);
+        fr.n.applyQuaternion(rigQWorldInv).normalize();
+      }
+      return;
+    }
+    if (!onFoot) return;
+    const I = feetIn;
+    I.dt = dt;
+    I.x = root.position.x;
+    I.y = root.position.y;
+    I.z = root.position.z;
+    I.yaw = root.rotation.y;
+    I.tx = travelX;
+    I.tz = travelZ;
+    I.ds = groundSpeed.ds;
+    I.v = v;
+    I.vg = vg;
+    I.aLong = aLong;
+    I.yawRate = yawRate;
+    I.onGround = onGround;
+    I.sand = sand;
+    I.rise = riseS;
+    I.S = S;
+    I.pelFwd = -target[CH.pelZ];
+    // The pelvis stands on the lowest planted foot (sunk in sand): the reach is measured there.
+    I.pelY = target[CH.pelY] + lowestS;
+    // Stopping (section 9.2): the wish along the travel is nothing, or reversed.
+    I.stop = onGround && stopNow;
+    I.vStop = stopV;
+    I.decel = wish.decel;
+    I.go = wish.set && Math.hypot(wish.x, wish.z) > 0.3;
+    I.loadSide = posture.state.w > 0.3 ? 1 : posture.state.w < -0.3 ? -1 : 0;
+    I.kStep = terrainK.kStep;
+    I.m = lodFar ? 0 : m;
+    I.ground = feetGround;
+    I.normal = feetNormal;
+    I.predict = !lowQ;
+    I.slip = !lowQ;
+    for (const side of SIDES) {
+      const pf = posture.feet[side];
+      const id = I.idle[side];
+      id.x = side * (0.105 + pf.wx + 0.06 * hornW * (1 - m));
+      id.f = -pf.wz;
+    }
+    if (slideW > 0.3) {
+      // Slope slide: feet braced under the slide pose, carried with the body.
+      I.idle[-1].x = -0.16;
+      I.idle[-1].f = 0.22;
+      I.idle[1].x = 0.16;
+      I.idle[1].f = -0.2;
+      feetReset = true;
+    }
+    I.idleStep = posture.feet[1].t >= 0 ? 1 : posture.feet[-1].t >= 0 ? -1 : 0;
+    const fr0 = I.free;
+    fr0.side = freeFootSide;
+    if (freeFootSide) {
+      const R = freeFootSide > 0;
+      fr0.x = target[R ? CH.fRx : CH.fLx];
+      fr0.f = -target[R ? CH.fRz : CH.fLz];
+      fr0.y = target[R ? CH.fRy : CH.fLy] + CONV.ankleH;
+      fr0.pitch = target[R ? CH.toeR : CH.toeL];
+      target[R ? CH.fRx : CH.fLx] = 0;
+      target[R ? CH.fRy : CH.fLy] = 0;
+      target[R ? CH.fRz : CH.fLz] = 0;
+      target[R ? CH.toeR : CH.toeL] = 0;
+    }
+    if (feetReset) {
+      resetFeet(feetM, I);
+      feetReset = false;
+      if (landPrints && onFoot) printLanding(); // v2-play: down from the Waker, both boots
+    }
+    updateFeet(feetM, I, gaitP, onStrike);
+    for (const side of SIDES) {
+      const f = feetM.feet[side];
+      const fr = footRig[side];
+      toRig(v1.set(f.ax, f.ay, f.az), v1);
+      fr.x = v1.x;
+      fr.y = v1.y;
+      fr.z = v1.z;
+      fr.pitch = f.pitch;
+      fr.yaw = Math.atan2(Math.sin(f.fyaw - I.yaw), Math.cos(f.fyaw - I.yaw));
+      fr.planted = f.mode === STANCE;
+      fr.swing = f.mode === SWING;
+      if (fr.planted) {
+        fr.n.set(f.nx, f.ny, f.nz).applyQuaternion(rigQWorldInv).normalize();
+        const sink = sand ? sandSink(f.sp, m > 0.5) : 0;
+        let gy = f.ly - sink;
+        if (I.rise > 0.05) {
+          // Climbing, a foot behind the hip stands lower by the slope: measured from the slope,
+          // so the pelvis does not sink onto it at every step (14 cm a step up a 0.53 grade).
+          const along = (f.lx - I.x) * I.tx + (f.lz - I.z) * I.tz;
+          if (along < 0) gy -= I.rise * along * smoothstep(0.05, 0.2, I.rise);
+        }
+        fr.g = (gy - I.y) / S;
+      } else {
+        // A swing foot turns from the take-off ground's tilt to the landing's (gait.js).
+        if (fr.swing) fr.n.set(f.nx, f.ny, f.nz).applyQuaternion(rigQWorldInv).normalize();
+        else fr.n.lerp(Y_AXIS, damp(6, dt)).normalize();
+        fr.g = f.mode === SWING ? (f.gy0 + (f.gy1 - f.gy0) * f.w - I.y) / S : 0;
+        fr.g1 = f.mode === SWING ? (f.gy1 - I.y) / S : 0;
+        fr.w = f.mode === SWING && !f.timed ? f.w : 0;
+      }
+    }
   }
 
   // ---------------------------------------------------------------------------------------
+  /** Compute the target pose for this frame into `target`. */  // ---------------------------------------------------------------------------------------
   /** Compute the target pose for this frame into `target`. */
   function computePose(dt, st) {
     const p = st.player;
@@ -4162,15 +4496,48 @@ export function createRiderMesh(ctx) {
     const onFoot = !riding && !mounting;
     const speed = preview ? (preview.speed ?? 0) : Math.hypot(p.velocity.x, p.velocity.z);
     const onGround = preview ? (preview.onGround ?? true) : p.onGround;
-    accelS += ((speed - lastSpeed) / Math.max(dt, 1e-4) - accelS) * damp(4, dt);
-    lastSpeed = speed;
 
-    const g = smoothstep(1.8, 8.5, speed);
-    const { reach, stance } = stanceShape(speed, shape);
-    phi = advanceGait(phi, speed, dt);
-    if (phi > TAU * 1000) phi -= TAU * 1000;
+    // ---- Gait inputs (v2-motion section 5): measured ground travel, not the velocity -------
+    const yaw = root.rotation.y;
+    updateGroundSpeed(groundSpeed, root.position.x, root.position.z, yaw, onFoot && !preview ? dt : 0);
+    if (groundSpeed.teleported || !onFoot) feetReset = true;
+    const v = preview ? Math.max(0, preview.speed ?? 0) : onFoot ? groundSpeed.speed : 0;
+    vg += (v - vg) * damp(6, dt);
+    if (dt > 1e-5) {
+      // From the body's own velocity: the measured speed lags, and the trunk was still leaning
+      // back a quarter of a second after he had stopped.
+      aLong += (clamp((speed - lastV) / dt, -16, 12) - aLong) * damp(10, dt);
+      if (Number.isFinite(lastYaw)) {
+        const dy = Math.atan2(Math.sin(yaw - lastYaw), Math.cos(yaw - lastYaw));
+        yawRate += (clamp(dy / dt, -10, 10) - yawRate) * damp(8, dt);
+      }
+    }
+    // Sideways acceleration of the path itself (the velocity turning), for the bank: turning on
+    // the spot or right round is no bend and gets no lean.
+    {
+      const pvx = p.velocity.x;
+      const pvz = p.velocity.z;
+      let aSide = 0;
+      if (speed > 0.8 && lastV > 0.8 && dt > 1e-5) {
+        const cr = pvx * lastVz - pvz * lastVx;
+        const dt2 = pvx * lastVx + pvz * lastVz;
+        if (dt2 > 0) aSide = clamp((speed * Math.atan2(cr, dt2)) / dt, -16, 16);
+      }
+      aLat += (aSide - aLat) * damp(8, dt);
+      lastVx = pvx;
+      lastVz = pvz;
+    }
+    lastV = speed;
+    lastYaw = yaw;
+    if (preview) {
+      aLong = 0;
+      yawRate = 0;
+      aLat = 0;
+    }
+    gaitParams(vg, gaitP, preview ? undefined : stepLatch(latch, Math.min(speed, v + 1.2), dt));
+    const g = smoothstep(1.8, 8.5, vg);
 
-    moveW += ((onFoot && speed > 0.35 ? 1 : 0) - moveW) * damp(CONV.blend, dt);
+    moveW += ((onFoot && (v > 0.25 || gaitSwinging()) ? 1 : 0) - moveW) * damp(CONV.blend, dt);
     airW += ((onFoot && !onGround ? 1 : 0) - airW) * damp(onGround ? 10 : 6, dt);
     rideW += ((riding ? 1 : 0) - rideW) * damp(CONV.blend * 0.7, dt);
     mountW += ((mounting ? 1 : 0) - mountW) * damp(CONV.blend, dt);
@@ -4181,9 +4548,40 @@ export function createRiderMesh(ctx) {
     ctx.world.normalAt(p.position.x, p.position.z, nrm);
     const sliding = onFoot && onGround && !preview && nrm.y < Math.cos((38 * Math.PI) / 180);
     slideW += ((sliding ? 1 : 0) - slideW) * damp(5, dt);
-    const fwdX = -Math.sin(root.rotation.y);
-    const fwdZ = -Math.cos(root.rotation.y);
-    const slopeAlong = preview ? 0 : clamp(-(nrm.x * fwdX + nrm.z * fwdZ) / Math.max(nrm.y, 0.2), -1, 1);
+    // Travel direction: the measured travel while moving, the facing when slow.
+    const fwdX = -Math.sin(yaw);
+    const fwdZ = -Math.cos(yaw);
+    const tw = preview ? 0 : smoothstep(0.2, 0.6, v);
+    let tdx = lerp(fwdX, groundSpeed.dirX, tw);
+    let tdz = lerp(fwdZ, groundSpeed.dirZ, tw);
+    const tl = Math.hypot(tdx, tdz);
+    if (tl < 0.2) {
+      tdx = fwdX;
+      tdz = fwdZ;
+    } else {
+      tdx /= tl;
+      tdz /= tl;
+    }
+    travelX = tdx;
+    travelZ = tdz;
+    const ny = Math.max(nrm.y, 0.2);
+    const riseT = preview || !onFoot ? 0 : clamp(-(nrm.x * tdx + nrm.z * tdz) / ny, -0.8, 0.8);
+    const sideT = preview || !onFoot ? 0 : clamp(-(nrm.x * -tdz + nrm.z * tdx) / ny, -0.8, 0.8);
+    riseS += (riseT - riseS) * damp(6, dt);
+    sideS += (sideT - sideS) * damp(6, dt);
+    const surface = p.surface;
+    const sand = !preview && surface === 'sand';
+    terrainParams(gaitP, riseS, sand, !preview && surface === 'water', terrainK);
+    // Stopping (section 9.2): the wish along the travel is nothing, or reversed. Still fast, he
+    // runs it down with shorter strides that strike further ahead; slower, timed steps (gait.js).
+    stopV = Math.hypot(p.velocity.x, p.velocity.z);
+    const wishL = wish.set ? Math.hypot(wish.x, wish.z) : stopV;
+    const wishA = wish.set ? wish.x * tdx + wish.z * tdz : stopV;
+    stopNow = !preview && onFoot && stopV > 0.05 && wishA < 0.3 && (wishL < 0.3 || wishA < -0.85 * wishL);
+    brakeW += ((stopNow && stopV > BRAKE.step ? 1 : 0) - brakeW) * damp(12, dt);
+    if (brakeW > 0.01) brakeParams(gaitP, brakeW);
+    stopW += ((stopNow && stopV > 0.4 ? 1 : 0) - stopW) * damp(10, dt);
+    terrainK.base -= BRAKE.sink * stopW * clamp(vg / 2.5, 0, 1);
 
     // Horn: the horn:* events; F held on foot raises it too, until the horn system answers
     // that press (horn:sound or horn:cancel), so a refused call does not leave it at the lips.
@@ -4192,7 +4590,7 @@ export function createRiderMesh(ctx) {
       hornKeyLatch = false;
       hornKeySpent = false;
     } else if (!hornKeyLatch) hornKeyLatch = true;
-    hornHeld = onFoot && (preview ? !!preview.horn : hornEvent || (hornKeyLatch && !hornKeySpent));
+    hornHeld = onFoot && !!preview?.horn; // v2-callride: the call is a stomp now; the horn stays slung (old views raise it via preview)
     hornW = clamp(hornW + (hornHeld ? dt / 0.35 : -dt / 0.5), 0, 1);
 
     // Idle bookkeeping: weight shift every 7 s, one strap gesture after 9 s.
@@ -4215,10 +4613,9 @@ export function createRiderMesh(ctx) {
       if (strapT > 2.2 && idleTime < 9.5) strapT = -1;
     }
 
-    // Landing compression: critically damped spring back to 0.
-    landV += (-256 * landY - 32 * landV) * dt;
-    landY += landV * dt;
-    landY = clamp(landY, -0.14, 0.05);
+    // Landing compression and the crouch before a jump: critically damped, back to 0.
+    if (jump.dip) landW = 16;
+    const landY = clamp(stepCritical(landSt, jump.dip ? -0.08 : 0, dt, jump.dip ? 25 : landW), -0.18, 0.03);
 
     // Riding dynamics.
     const w = st.worm;
@@ -4251,62 +4648,125 @@ export function createRiderMesh(ctx) {
 
     target.fill(0);
 
-    // ---- Ground layer: idle blended into gait --------------------------------------------
+    // ---- Ground layer: idle blended into gait (v2-motion sections 7, 8, 12) ---------------
     layer.fill(0);
-    const breath = Math.sin(clock * TAU * 0.22);
     const m = moveW;
     const idleK = 1 - m;
-    // Feet.
-    for (const side of SIDES) {
-      const u = (((phi + (side > 0 ? Math.PI : 0)) / TAU) % 1 + 1) % 1;
-      footCycle(u, stance, reach, lerp(0.08, 0.13, g), 0.2 * g * g, cyc);
-      const f = cyc.f * m;
-      const toeKick = cyc.planted ? lerp(0.18, 0.25, g) * Math.max(0, 1 - cyc.w * 5) - lerp(0.4, 0.75, g) * smoothstep(0.65, 1, cyc.w) : -lerp(0.5, 0.9, g) * Math.max(0, 1 - cyc.w * 2.2) + 0.18 * smoothstep(0.6, 1, cyc.w);
-      // Relaxed contrapposto: weight on one leg, the other foot a little forward and out.
-      const loaded = 0.5 + 0.5 * side * shiftV;
-      const idleZ = lerp(-0.055, 0.025, loaded);
-      const fx = side * lerp(0.105, 0.09, g * m) + idleK * (hornW * 0.06 + 0.016 * (1 - loaded)) * side;
-      layer[side > 0 ? CH.fRx : CH.fLx] = fx;
-      layer[side > 0 ? CH.fRz : CH.fLz] = -f + idleZ * idleK;
-      layer[side > 0 ? CH.fRy : CH.fLy] = cyc.h * m;
-      layer[side > 0 ? CH.toeR : CH.toeL] = toeKick * m;
-      layer[side > 0 ? CH.gndR : CH.gndL] = 1;
-      const fs = feet[side];
-      fs.planted = cyc.planted || m < 0.5;
+    // Clock: the live feet own it; a preview advances it with its speed (or sets it).
+    if (preview) {
+      previewPhi += (v * dt) / (2 * gaitP.step * rig.scale.x);
+      if (preview.phase !== undefined) previewPhi = preview.phase;
+      previewPhi -= Math.floor(previewPhi);
     }
-    const fwdness = (layer[CH.fRz] - layer[CH.fLz]) / Math.max(1e-3, 2 * reach);
-    const bob = -lerp(0.012, 0.022, g) * Math.cos(2 * (phi - Math.PI * stance)) * (surfaceSand(st) ? 1.2 : 1);
-    // Running stays tall: about 4 cm of pelvis drop and a near-straight stance knee.
-    layer[CH.pelY] = (-lerp(0.02, 0.03, g) + bob) * m - 0.02 * idleK + landY;
-    // The body leans as a whole at speed: pelvis ahead of the feet' mean, legs reach behind.
-    layer[CH.pelZ] = -0.09 * g * m;
-    layer[CH.pelX] = (0.034 * shiftV + 0.006 * Math.sin(clock * TAU * 0.23)) * idleK + 0.012 * (1 - g) * Math.sin(phi) * m;
-    layer[CH.pelRoll] = 0.05 * shiftV * idleK + 0.04 * Math.sin(phi) * m * (1 - 0.5 * g);
-    layer[CH.pelYaw] = -0.1 * fwdness * m;
-    // About 10 degrees of whole-body lean at a sprint, carried mostly by the pelvis.
-    const lean = lerp(0.03, 0.08, g) * m + clamp(accelS * 0.03, -0.1, 0.15) * m + clamp(0.5 * slopeAlong, -0.3, 0.3);
-    layer[CH.pelPitch] = -0.17 * g * m;
-    layer[CH.spPitch] = -lean * 0.55 - 0.01 * breath * idleK;
-    layer[CH.chPitch] = -lean * 0.45 + 0.012 * breath * idleK;
-    layer[CH.chYaw] = 0.14 * fwdness * m;
-    layer[CH.spRoll] = -0.03 * shiftV * idleK;
-    layer[CH.chRoll] = -0.025 * shiftV * idleK;
+    const Phi = preview ? previewPhi : feetM.Phi - Math.floor(feetM.Phi);
+    phi = Phi * TAU;
+    const beta = gaitP.beta;
+    const r = gaitP.r;
+    // Exertion and breathing (section 12).
+    if (vg > 6.5) exertion = Math.min(1, exertion + 0.25 * dt);
+    else if (vg > 2.6) exertion = Math.min(1, exertion + 0.06 * dt);
+    else exertion = Math.max(0, exertion - 0.08 * dt);
+    breathPh += dt * (0.22 + 0.35 * exertion);
+    if (breathPh > 1000) breathPh -= 1000;
+    const breath = Math.sin(breathPh * TAU);
+    const E = exertion;
+
+    // Pelvis height: vault at a walk, bounce with a flight arc at a run (clamped in applyPose).
+    // Standing knees soft but not crouched (about 22 degrees; -0.02 read as a squat).
+    layer[CH.pelY] = pelvisCurve(Phi, gaitP, terrainK.base) * m - 0.008 * idleK + landY;
+    // Initiation (v2-play 3.4): the weight goes over the foot that stays and a little ahead.
+    const starting = !preview && wish.set && wishL > 0.3 && feetM.tGo < INITIATE.lean;
+    initK += ((starting ? 1 : 0) - initK) * damp(starting ? 16 : 7, dt);
+    // Hips: the swing leg's hip travels forward with it; the swing-side hip drops; the
+    // pelvis rides over the stance foot. One sine a stride each, so left and right are alike
+    // and nothing steps at a strike.
+    const TA = armShift(r, beta);
+    const yawA = pelYawAmp(vg, r) * m;
+    const pelYaw = yawA * -Math.cos(TAU * (Phi - 0.02 + TA));
+    const pelRoll = lerp(0.075, 0.03, r) * listCurve(Phi) * m;
+    const swayA = lerp(lerp(0.035, 0.0195, clamp((vg - 0.7) / 0.9, 0, 1)), 0.012, r);
+    layer[CH.pelYaw] = pelYaw;
+    layer[CH.pelRoll] = pelRoll + 0.05 * shiftV * idleK;
+    layer[CH.pelX] = swayA * swayCurve(Phi, beta) * m + (0.034 * shiftV + 0.004 * Math.sin(clock * TAU * 0.3)) * idleK + 0.02 * clamp(sideS * 2, -1, 1) * m + 0.03 * feetM.standSide * initK;
+    // Lean (section 8): speed, acceleration (the line from the feet to the body's weight
+    // tilts by atan(a / g); the trunk shows 0.4 of it) and slope, through a spring.
+    // (Braking, the lean back is given up as he comes to the stand, or he rocks back after it.)
+    const accel = aLong < 0 ? aLong * clamp(speed / 1.6, 0, 1) : aLong;
+    const leanT = clamp((gaitP.lean + 0.4 * Math.atan(accel / 9.81) + terrainK.slopeLean) * (onFoot ? 1 : 0), -0.22, 0.42);
+    const lean = stepLean(leanSt, preview ? gaitP.lean : leanT, dt);
+    // Landing and crouching fold the trunk over the bent knees, the seat a little back.
+    const fold = -landY;
+    layer[CH.pelPitch] = -0.4 * lean - 0.02 * initK - 0.9 * fold;
+    layer[CH.pelZ] = -0.3 * Math.sin(lean) - 0.02 * initK + 0.35 * fold + 0.003 * Math.sin(clock * TAU * 0.19) * idleK;
+    // Neutral stance: ears over shoulders over hips over ankles (section 12).
+    const nod = 0.015 * r * Math.cos(4 * Math.PI * (Phi - 0.05)) * m;
+    layer[CH.spPitch] = -0.33 * lean - 0.03 * initK - 0.9 * fold - 0.03 * idleK + (-0.5 * (0.012 + 0.02 * E) * breath) * idleK;
+    layer[CH.chPitch] = -0.27 * lean - 0.02 * idleK + (0.012 + 0.02 * E) * breath * idleK - nod;
+    // Shoulders against the hips: they lag by chestLag, a third of a cycle at a walk and half
+    // at a run (with the arms). The spine bone undoes half of the pelvis's yaw (applyPose).
+    const thorax = lerp(0.6, 1, r) * yawA * -Math.cos(TAU * (Phi - 0.02 + TA - chestLag(vg, r)));
+    const spYaw = -0.3 * r * pelYaw;
+    // Turning (section 9.3, v2-play 3.8): the eyes go first, the shoulders follow, the hips
+    // are the body's own turn.
+    let wishErr = 0;
+    if (!preview && wish.set && wishL > 0.3 && onFoot) {
+      wishErr = Math.atan2(-wish.x, -wish.z) - yaw;
+      wishErr = Math.atan2(Math.sin(wishErr), Math.cos(wishErr));
+    }
+    leadHead += (clamp(0.5 * wishErr, -0.44, 0.44) - leadHead) * damp(6.93, dt);
+    leadChest += (clamp(0.25 * wishErr, -0.3, 0.3) - leadChest) * damp(4.95, dt);
+    layer[CH.chYaw] = thorax - 0.5 * pelYaw - spYaw + leadChest;
+    layer[CH.spYaw] = spYaw;
+    const spRoll = -0.5 * pelRoll;
+    const chRoll = -0.3 * pelRoll;
+    // Across a slope the trunk stays plumb.
+    const plumb = clamp(0.25 * Math.atan(sideS), -0.12, 0.12) * m;
+    layer[CH.spRoll] = spRoll - 0.03 * shiftV * idleK + plumb;
+    layer[CH.chRoll] = chRoll - 0.025 * shiftV * idleK + plumb;
     layer[CH.breath] = breath * idleK;
-    layer[CH.hdPitch] = lean * 0.5 + 0.11 * g * m + headPitchLook + 0.04 * Math.sin(clock * 0.63) * idleK;
-    layer[CH.hdYaw] = headYaw + 0.22 * Math.sin(clock * TAU * 0.1 + 1.3) * Math.sin(clock * 0.37) * idleK;
-    // Arms swing against the legs.
-    const armA = lerp(0.3, 0.95, g) * m;
-    const elbow = lerp(0.3, 1.45, g);
-    layer[CH.shLp] = -armA * fwdness + 0.1 * g * m + 0.06 * idleK;
-    layer[CH.shRp] = armA * fwdness + 0.1 * g * m - 0.03 * idleK;
-    layer[CH.shLr] = 0.1 + 0.05 * g * m - 0.02 * idleK;
-    layer[CH.shRr] = 0.12 + 0.05 * g * m + 0.02 * idleK;
-    layer[CH.elL] = lerp(0.3, elbow + 0.15 * Math.max(0, -fwdness), m);
-    layer[CH.elR] = lerp(0.4, elbow + 0.15 * Math.max(0, fwdness), m);
-    layer[CH.shLy] = 0.15 * g * m;
-    layer[CH.shRy] = 0.15 * g * m;
-    layer[CH.wrLp] = 0.1;
-    layer[CH.wrRp] = 0.1;
+    // Head: the eyes stay on the horizon and on a point ahead (a small nod against the bob);
+    // facing and tilt steady through the cycle. Moving, he looks where he goes.
+    const chainRoll = pelRoll + spRoll + chRoll;
+    const bob = pelvisCurve(Phi, gaitP) - pelvisBase(gaitP);
+    layer[CH.hdPitch] = 0.85 * lean + 1.2 * fold + nod - Math.atan(bob / 1.5) * m + 0.03 * idleK + headPitchLook + 0.04 * Math.sin(clock * 0.63) * idleK;
+    layer[CH.hdYaw] =
+      clamp(headYaw * lerp(1, 0.35, m) + leadHead, -0.9, 0.9) - 0.9 * thorax + 0.22 * Math.sin(clock * TAU * 0.1 + 1.3) * Math.sin(clock * 0.37) * idleK;
+    layer[CH.hdRoll] = -0.8 * chainRoll;
+    // Bank into the turn: the hips move in over the feet, the trunk shows part of the lean,
+    // the head stays nearly level.
+    const bankMax = lerp(0.26, 0.45, r);
+    const bank = clamp(0.6 * Math.atan(aLat / 9.81), -bankMax, bankMax) * m;
+    layer[CH.pelRoll] += 0.25 * bank;
+    layer[CH.spRoll] += 0.15 * bank;
+    layer[CH.chRoll] += 0.1 * bank;
+    layer[CH.hdRoll] -= 0.35 * bank;
+    layer[CH.pelX] -= clamp(0.9 * Math.sin(0.5 * bank), -0.12, 0.12);
+    // Arms, opposite the legs (section 8); at rest they hang beside the thigh seam. They hang
+    // from the shoulders: a start leaves them behind, a stop swings them on, a turn drags the
+    // outer arm (two pendulums at about 1 Hz over the gait's own swing).
+    stepSpring(armSwing, preview ? 0 : -0.25 * Math.atan(accel / 9.81), dt, 6.5, 0.4);
+    armTurn.v -= 0.3 * (yawRate - lastYawRate);
+    lastYawRate = yawRate;
+    stepSpring(armTurn, 0, dt, 6.5, 0.4);
+    // Slowing from a run the swing dies first and the elbows open after it: with both together
+    // the front arm reached out straight while he stopped.
+    elbowR += (r - elbowR) * damp(r > elbowR ? 14 : 5.5, dt);
+    // Bent arms are short pendulums held at the ribs: a stop hardly carries them forward.
+    const carry = armSwing.x > 0 ? armSwing.x * (1 - 0.9 * elbowR) : armSwing.x;
+    const loose = 1 - 0.7 * posture.state.brace;
+    const hang = (onFoot ? 1 : 0) * loose;
+    for (const side of SIDES) {
+      const R = side > 0;
+      // Arms read the gait speed, but never more than the body is doing: they settle as he stops.
+      armPose(Phi, Math.min(vg, v + 0.4), side, r, armO, beta, elbowR);
+      const k = terrainK.arms * m * loose * (1 - 0.65 * stopW);
+      const extraSw = clamp(carry + side * armTurn.x, -0.4, 0.4) * hang;
+      layer[R ? CH.shRp : CH.shLp] = armO.sh * k + extraSw - 0.12 * stopW * elbowR + 1.2 * fold + (R ? 0.0 : 0.03) * idleK;
+      layer[R ? CH.elR : CH.elL] = armO.el * m + 0.5 * Math.max(-0.2, extraSw) + 1.5 * fold + (R ? 0.2 : 0.26) * idleK;
+      layer[R ? CH.shRr : CH.shLr] = (armO.out + terrainK.armsOut) * m + 0.8 * fold + 0.07 * idleK;
+      layer[R ? CH.shRy : CH.shLy] = armO.twist * m;
+      layer[R ? CH.wrRp : CH.wrLp] = armO.wr * m + 0.1 * idleK;
+    }
     // Strap-adjust gesture (right hand to the left strap).
     if (strapE > 0) {
       layer[CH.shRp] += 0.95 * strapE;
@@ -4346,8 +4806,9 @@ export function createRiderMesh(ctx) {
       layer[CH.fRx] += (0.16 - layer[CH.fRx]) * k;
     }
     const groundK = Math.max(0, 1 - airW - rideW - mountW);
-    posture.setStance(stance);
-    posture.apply(layer, CH, dt, phi, speed, m, g, hornW, root.rotation.y, ctx.world, clothRig.localWind, !!preview);
+    posture.apply(layer, CH, dt, phi, v, m, g, hornW, yaw, ctx.world, clothRig.localWind, !!preview);
+    // The feet are not channels on the ground layer: they come from the foot state machine.
+    for (let i = CH.fLx; i <= CH.toeR; i++) layer[i] = 0;
     addPose(target, layer, groundK);
 
     // ---- Air layer ----------------------------------------------------------------------
@@ -4403,6 +4864,14 @@ export function createRiderMesh(ctx) {
       layer[CH.elR] = 0.95;
       layer[CH.wrLp] = 0.35;
       layer[CH.wrRp] = 0.35;
+      // v2-callride: the standing stance with a rein in each fist replaces the kneel.
+      ctx.systems.rideRig?.pose?.(layer, CH, bounce);
+      const off = dismountOf(st); // v2-play: getting off, to either side
+      if (off) {
+        dismountPose(layer, CH, off.k, off.side);
+        gripW = rideW * (1 - dismountWeight(off.k));
+        landPrints = true;
+      }
       addPose(target, layer, rideW);
     }
     // ---- Mount layer: pulled along the tether ------------------------------------------
@@ -4429,10 +4898,36 @@ export function createRiderMesh(ctx) {
       layer[CH.toeR] = -0.6;
       addPose(target, layer, mountW);
     }
-    // Feet that are on the ground layer snap to terrain only on foot.
+    // Overlay (another track's poses: stomp, gestures) over everything above.
+    freeFootSide = 0;
+    if (overlay) {
+      overlayInfo.freeFoot = 0;
+      overlayInfo.onFoot = onFoot;
+      overlayInfo.speed = v;
+      overlayInfo.phase = Phi;
+      overlay(target, CH, dt, overlayInfo);
+      const ff = overlayInfo.freeFoot;
+      if (onFoot && (ff === 1 || ff === -1)) freeFootSide = ff;
+    }
+    // v2-join: the stomping call (src/call/callSystem.js) poses the body and frees the right
+    // foot, blended from where that foot is now so the fade does not pull it to the centre.
+    const callSys = onFoot && !preview ? ctx.systems.call : null;
+    if (callSys && callSys.weight > 0.0005) {
+      const fr = footRig[1];
+      target[CH.fRx] = fr.x;
+      target[CH.fRy] = fr.y - CONV.ankleH;
+      target[CH.fRz] = fr.z;
+      target[CH.toeR] = fr.pitch;
+      callSys.pose(target, CH);
+      freeFootSide = 1;
+    }
+    // Feet that are on the ground layer come from the feet, only on foot.
     const gk = onFoot ? groundK : 0;
     target[CH.gndL] = gk;
     target[CH.gndR] = gk;
+    runFeet(dt, st, v, onFoot, onGround, sand, m, gk);
+    // The pelvis curve was read on the clock before the feet advanced it this frame.
+    if (onFoot && !preview) target[CH.pelY] += feetM.pelD * gk;
     info.onFoot = onFoot;
     info.speed = speed;
     return info;
@@ -4449,84 +4944,139 @@ export function createRiderMesh(ctx) {
       smoothPose.set(target);
       poseInit = true;
     }
-    const k = damp(CONV.smooth, dt);
+    // Gait-driven channels reach the bones at full size: 45/s while moving, 14/s at rest.
+    const k = damp(CONV.smooth + 31 * moveW, dt);
     for (let i = 0; i < NCH; i++) smoothPose[i] = i < SMOOTHED ? smoothPose[i] + (target[i] - smoothPose[i]) * k : target[i];
     const P = smoothPose;
     const pel = B.pelvis;
 
-    // Ground under each foot (rig space), for IK and pelvis drop.
+    // Foot targets (rig space): the feet (world-locked when planted) on the ground layer,
+    // the channels of the air, ride, mount and overlay layers for the rest.
     let lowest = 0;
+    let anyPlanted = false;
     for (const side of SIDES) {
       const R = side > 0;
-      footTarget.set(P[R ? CH.fRx : CH.fLx], 0, P[R ? CH.fRz : CH.fLz]);
-      const gnd = P[R ? CH.gndR : CH.gndL];
-      const fs = feet[side];
+      const gk = P[R ? CH.gndR : CH.gndL];
+      const ng = 1 - gk;
+      const fr = footRig[side];
+      const cp = P[R ? CH.toeR : CH.toeL];
+      const pc = ng > 1e-3 ? cp / ng : 0;
+      const piv = pc < 0 ? 0.14 * Math.sin(-pc) : 0.06 * Math.sin(pc);
+      const T = footT[side];
+      T.set(P[R ? CH.fRx : CH.fLx], ng * CONV.ankleH + P[R ? CH.fRy : CH.fLy] + ng * piv, P[R ? CH.fRz : CH.fLz]);
+      footPitch[side] = cp;
+      footYaw[side] = -side * 0.07 * ng;
       footN[side].set(0, 1, 0);
-      fs.groundLocal = 0;
-      if (gnd > 0.001) {
-        toWorld(footTarget, v1);
-        // Planted feet stay where they landed (world lock), released on big mismatch.
-        if (fs.planted && info.speed > 0.35 && fs.lock) {
-          v1.x = fs.wx;
-          v1.z = fs.wz;
-          toRig(v2.set(fs.wx, v1.y, fs.wz), v2);
-          if (Math.hypot(v2.x - footTarget.x, v2.z - footTarget.z) > 0.3) fs.lock = false;
-          else {
-            footTarget.x = lerp(footTarget.x, v2.x, gnd);
-            footTarget.z = lerp(footTarget.z, v2.z, gnd);
-          }
+      if (gk > 0.001) {
+        T.x += gk * fr.x;
+        T.y += gk * fr.y;
+        T.z += gk * fr.z;
+        footPitch[side] += gk * fr.pitch;
+        footYaw[side] += gk * fr.yaw;
+        footN[side].lerp(fr.n, gk).normalize();
+        if (fr.planted) {
+          anyPlanted = true;
+          if (fr.g * gk < lowest) lowest = fr.g * gk;
         }
-        const gy = groundY(v1.x, v1.z);
-        v2.set(v1.x, gy, v1.z);
-        toRig(v2, v2);
-        fs.groundLocal = v2.y * gnd;
-        ctx.world.normalAt(v1.x, v1.z, footN[side]);
-        footN[side].applyQuaternion(rigQWorldInv).lerp(Y_AXIS, 1 - gnd).normalize();
-        // A new plant: remember where, report it for footprints.
-        // A foot that lands within 28 cm of its own last print (pivoting on the spot while
-        // the body turns toward a new direction) leaves no new print: no rosette of prints.
-        const near = fs.px !== undefined && Math.hypot(v1.x - fs.px, v1.z - fs.pz) < 0.28;
-        if (fs.planted && !fs.wasPlanted && info.speed > 0.35 && !preview && near) {
-          fs.wx = v1.x;
-          fs.wz = v1.z;
-          fs.lock = true;
-        } else if (fs.planted && !fs.wasPlanted && info.speed > 0.35 && !preview) {
-          fs.wx = v1.x;
-          fs.wz = v1.z;
-          fs.px = v1.x;
-          fs.pz = v1.z;
-          fs.lock = true;
-          const yaw = root.rotation.y;
-          plants.x = v1.x - Math.sin(yaw) * 0.065;
-          plants.z = v1.z - Math.cos(yaw) * 0.065;
-          plants.yaw = yaw;
-          plants.side = side;
-          plants.sprint = info.speed > 6.5;
-          const e = plants.log[(plants.count + 1) % PLANT_LOG];
-          e.x = plants.x;
-          e.z = plants.z;
-          e.yaw = yaw;
-          e.side = side;
-          e.sprint = plants.sprint;
-          plants.count++;
-        }
-        if (!fs.planted) fs.lock = false;
       }
-      fs.wasPlanted = fs.planted;
-      fs.tx = footTarget.x;
-      fs.tz = footTarget.z;
-      if (fs.groundLocal < lowest) lowest = fs.groundLocal;
     }
-
-    pel.position.set(P[CH.pelX], CONV.pelvisY + P[CH.pelY] + lowest, P[CH.pelZ]);
+    // In flight the pelvis keeps the last stance's ground.
+    if (anyPlanted) lowestHold = lowest;
+    else lowest = lowestHold;
+    // A gait swing landing lower (downhill) takes the pelvis down with it over its second
+    // half, so the strike does not ask the clamp for a 10 cm drop at once.
+    for (const side of SIDES) {
+      const fr = footRig[side];
+      if (!fr.swing || fr.w <= 0.5) continue;
+      const gk = P[side > 0 ? CH.gndR : CH.gndL];
+      const g1 = fr.g1 * gk;
+      if (g1 < lowest) lowest += (g1 - lowest) * smoothstep(0.5, 1, fr.w);
+    }
+    // The pelvis follows the lowest planted foot down a slope, eased (no step in height).
+    if (!poseInitLow) {
+      lowestS = lowest;
+      poseInitLow = true;
+    }
+    lowestS += (lowest - lowestS) * damp(18, dt);
+    pel.position.set(P[CH.pelX], CONV.pelvisY + P[CH.pelY] + lowestS, P[CH.pelZ]);
     setEuler(pel, P[CH.pelPitch], P[CH.pelYaw], P[CH.pelRoll], 'YXZ');
+    // Solved height (section 7): no planted leg is asked to be longer than LEG.max. A foot
+    // late in its stance that would need more than 2 cm leaves the ground instead (at 30 fps
+    // the last stance frame dropped the pelvis 8 cm for one frame); what remains is eased at
+    // 0.6 m/s so the pelvis never jumps.
+    let drop = 0;
+    for (const side of SIDES) {
+      const R = side > 0;
+      if (P[R ? CH.gndR : CH.gndL] < 0.5) continue;
+      // A foot about to land asks too, more and more: the pelvis is down when it strikes and
+      // not a frame later.
+      const landing = footRig[side].planted ? 1 : footRig[side].swing ? smoothstep(0.7, 1, footRig[side].w) : 0;
+      if (landing <= 0) continue;
+      const hip = R ? B.hipR : B.hipL;
+      hipPos.copy(hip.position).applyQuaternion(pel.quaternion).add(pel.position);
+      const T = footT[side];
+      const dh = Math.hypot(hipPos.x - T.x, hipPos.z - T.z);
+      const top = T.y + Math.sqrt(Math.max(0, LEG.max * LEG.max - Math.min(dh, LEG.max) ** 2));
+      let need = hipPos.y - top;
+      // Late in the stance he goes further up on the ball of the foot before the pelvis gives:
+      // the clamp dipped it 1 to 2 cm for the one frame before the foot left (a kick on rock and
+      // when a walk became a run). The gain is near linear in the angle: one secant step.
+      const sp = landing < 1 ? 0 : feetM.feet[side].sp;
+      if (need > 0 && sp > 0.55 && footPitch[side] < 0) {
+        const p0 = footPitch[side];
+        const fx = -Math.sin(footYaw[side]);
+        const fz = -Math.cos(footYaw[side]);
+        rollAnkle(p0, rollA);
+        const try1 = 0.15;
+        rollAnkle(p0 - try1, rollB);
+        const d1 = Math.hypot(hipPos.x - T.x - fx * (rollB.x - rollA.x), hipPos.z - T.z - fz * (rollB.x - rollA.x));
+        const n1 = hipPos.y - (T.y + rollB.y - rollA.y + Math.sqrt(Math.max(0, LEG.max * LEG.max - Math.min(d1, LEG.max) ** 2)));
+        const gain = (need - n1) / try1;
+        if (gain > 0.02) {
+          const dp = Math.min(need / gain, 0.35 * smoothstep(0.55, 0.8, sp), Math.max(0, p0 + 1.4));
+          rollAnkle(p0 - dp, rollB);
+          T.x += fx * (rollB.x - rollA.x);
+          T.z += fz * (rollB.x - rollA.x);
+          T.y += rollB.y - rollA.y;
+          footPitch[side] = p0 - dp;
+          need = Math.max(0, need - gain * dp);
+        }
+      }
+      // (Not when that would leave him in the air at a walk: then up to 5 cm of drop is eased.)
+      const other = feetM.feet[-side].mode === STANCE;
+      if (landing < 1) need *= landing;
+      else if (need > (other ? 0.02 : 0.05) && !preview && feetM.feet[side].sp > 0.7 && liftFoot(feetM, feetIn, gaitP, side)) {
+        footRig[side].planted = false;
+        footRig[side].swing = true;
+        continue;
+      }
+      if (need > drop) drop = need;
+    }
+    drop = Math.min(drop, 0.2);
+    const dropRate = 0.6 * Math.max(dt, 1e-3);
+    // ... and starts and ends softly (12 m/s^2).
+    const dropAcc = 12 * dt * dt;
+    dropV = clamp(clamp(drop - dropS, -dropRate, dropRate), dropV - dropAcc, dropV + dropAcc);
+    dropS += dropV;
+    if (dropS <= 0) {
+      dropS = 0;
+      dropV = 0;
+    }
+    pel.position.y -= dropS + Math.min(dropS, 0.002);
+    // A walk asks the stance leg for its full reach at mid-stance (up to 3 cm, by design).
+    clampRun = drop > 0.03 ? clampRun + 1 : 0;
+    if (clampRun > 3 && ctx.debug && !clampLogged) {
+      clampLogged = true;
+      ctx.debug.motionClamp = { drop, vg, frames: clampRun };
+    }
     setEuler(B.spine, P[CH.spPitch], P[CH.spYaw] - P[CH.pelYaw] * 0.5, P[CH.spRoll], 'YXZ');
     setEuler(B.chest, P[CH.chPitch], P[CH.chYaw], P[CH.chRoll], 'YXZ');
     setEuler(B.neck, P[CH.nkPitch] + P[CH.hdPitch] * 0.35, P[CH.hdYaw] * 0.4, 0, 'YXZ');
     setEuler(B.head, P[CH.hdPitch] * 0.65, P[CH.hdYaw] * 0.6, P[CH.hdRoll], 'YXZ');
     const br = P[CH.breath];
-    B.shoulderL.position.y = 0.13 + 0.004 * br;
-    B.shoulderR.position.y = 0.13 + 0.004 * br;
+    const brA = 0.004 + 0.007 * exertion;
+    B.shoulderL.position.y = 0.13 + brA * br;
+    B.shoulderR.position.y = 0.13 + brA * br;
     // Arms: twist (Y), swing (X), abduction (Z, mirrored for the left).
     setEuler(B.shoulderR, P[CH.shRp], P[CH.shRy], P[CH.shRr], 'ZXY');
     setEuler(B.shoulderL, P[CH.shLp], -P[CH.shLy], -P[CH.shLr], 'ZXY');
@@ -4537,14 +5087,16 @@ export function createRiderMesh(ctx) {
 
     // Legs.
     for (const side of SIDES) {
-      const R = side > 0;
-      const fs = feet[side];
-      const pitch = P[R ? CH.toeR : CH.toeL];
-      // Toe-off pivots on the ball, heel strike on the heel.
-      const pivot = pitch < 0 ? 0.14 * Math.sin(-pitch) : 0.06 * Math.sin(pitch);
-      footTarget.set(fs.tx, fs.groundLocal + CONV.ankleH + P[R ? CH.fRy : CH.fLy] + pivot, fs.tz);
-      footOrientation(side, footN[side], pitch, footQ);
-      solveLeg(side, footTarget, footQ);
+      const fr = footRig[side];
+      const gk = P[side > 0 ? CH.gndR : CH.gndL];
+      footOrientation(side, footN[side], footPitch[side], footYaw[side], footQ);
+      // The folded shin swings a little wider, clear of the cloak.
+      solveLeg(side, footT[side], footQ, 0.12 + (fr.swing ? 0.1 * gaitP.r * gk : 0));
+    }
+    // Hand targets (another track's two-handed grip): two-bone arm solve to world points.
+    handW = clamp(handW + (handOn[-1] || handOn[1] ? dt / 0.25 : -dt / 0.25), 0, 1);
+    if (handW > 0.001) {
+      for (const side of SIDES) if (handOn[side]) solveArm(side, handT[side], handW * handW * (3 - 2 * handW));
     }
 
     // Horn swap between the pack and the hand, 0.25 s into the raise.
@@ -4559,9 +5111,9 @@ export function createRiderMesh(ctx) {
 
     // Fingers: a relaxed hang that sways a little, a fist on the rope while riding, and a
     // grip on the horn.
-    const curlBase = 0.3 + 0.05 * Math.sin(clock * 0.9) * (1 - moveW) + 0.15 * moveW;
+    const curlBase = 0.3 + 0.05 * Math.sin(clock * 0.9) * (1 - moveW) + 0.45 * moveW * gaitP.r;
     for (const side of SIDES) {
-      const grip = Math.max(gripW, side > 0 ? hornW : 0);
+      const grip = Math.max(gripW, side > 0 ? hornW : 0, ctx.systems.call?.fist?.() ?? 0); // v2-callride: closed fists for the stomping call
       B[side > 0 ? 'fingerR' : 'fingerL'].rotation.set(0, 0, -side * (curlBase + 0.95 * grip));
     }
     // Wear: goggles down and the veil up over the mouth while riding and in storms.
@@ -4573,11 +5125,13 @@ export function createRiderMesh(ctx) {
     B.gogBrow.scale.setScalar(gogOn ? 1e-4 : 1);
     meshOf.hood.visible = cowlOn;
     meshOf.cowl.visible = !cowlOn;
-    meshOf.hair.visible = !cowlOn && !lodFar;
+    // (v2/face: under the hood the hair stays, as its own pressed and clipped geometry; head.js.)
+    meshOf.hair.userData.hood = cowlOn;
+    meshOf.hair.visible = !lodFar && (!cowlOn || meshOf.hair.userData.hoodReady === true);
     // Handhold rope: each strand from the saddle ring to its fist.
     for (const side of SIDES) {
       const rb = B[side > 0 ? 'ropeR' : 'ropeL'];
-      if (gripW < 0.5) {
+      if (gripW < 0.5 || ctx.systems.rideRig) { // v2-callride: the reins replace the handhold strands
         rb.scale.setScalar(1e-4);
         continue;
       }
@@ -4589,6 +5143,40 @@ export function createRiderMesh(ctx) {
       rb.quaternion.setFromUnitVectors(Y_AXIS, v1.multiplyScalar(1 / Math.max(d, 1e-4)));
       rb.scale.set(1, d, 1);
     }
+  }
+
+  /**
+   * Two-bone arm solve from the shoulder to a world point (wrist), elbow out and down;
+   * blended over the channel pose by `w`.
+   * @param {number} side @param {THREE.Vector3} P world point @param {number} w
+   */
+  function solveArm(side, P, w) {
+    const sh = side > 0 ? B.shoulderR : B.shoulderL;
+    const el = side > 0 ? B.elbowR : B.elbowL;
+    B.chest.updateWorldMatrix(true, false);
+    sh.updateMatrixWorld(true);
+    qb.setFromRotationMatrix(B.chest.matrixWorld);
+    v1.setFromMatrixPosition(sh.matrixWorld);
+    dvec.subVectors(P, v1);
+    const D = dvec.length();
+    const sol = twoBoneAngles(0.29, 0.26, D / rig.scale.x, ik);
+    dvec.multiplyScalar(1 / Math.max(D, 1e-5));
+    pole.set(side, -0.7, 0.25).applyQuaternion(qb);
+    pole.addScaledVector(dvec, -pole.dot(dvec));
+    if (pole.lengthSq() < 1e-6) pole.set(side, 0, 0);
+    pole.normalize();
+    tdir.copy(dvec).multiplyScalar(Math.cos(sol.hip)).addScaledVector(pole, Math.sin(sol.hip)).normalize();
+    ay.copy(tdir).negate();
+    az.copy(pole).addScaledVector(tdir, -pole.dot(tdir)).normalize();
+    ax.crossVectors(ay, az).normalize();
+    az.crossVectors(ax, ay).normalize();
+    basis.makeBasis(ax, ay, az);
+    thighQ.setFromRotationMatrix(basis);
+    qb.invert();
+    armQ.multiplyQuaternions(qb, thighQ);
+    sh.quaternion.slerp(armQ, w);
+    armQ.setFromAxisAngle(X_AXIS, sol.knee);
+    el.quaternion.slerp(armQ, w);
   }
 
   /**
@@ -4654,7 +5242,9 @@ export function createRiderMesh(ctx) {
     if (live) {
       const w = st.worm;
       const p = st.player;
-      if (mode === 'riding' && w) saddleOrigin(p.position, w.saddleUp, root.position);
+      const off = dismountOf(st); // v2-play: on the way down the boots follow the hide
+      if (off) root.position.copy(off.root);
+      else if (mode === 'riding' && w) saddleOrigin(p.position, w.saddleUp, root.position);
       else root.position.copy(p.position);
       root.rotation.set(0, p.yaw, 0);
       const rq = st.ride?.quat;
@@ -4794,16 +5384,16 @@ export function createRiderMesh(ctx) {
     u.uGndC.value.copy(gndCol);
     u.uProj.value = useOwn && surfaceSand(st) ? 1 : 0;
     u.uSunVis.value = sunVisibility(dt);
-    ground.layout(ctx.world.heightAt, root.position.x, root.position.z, lightDir, useOwn);
+    ground.layout(groundY, root.position.x, root.position.z, lightDir, useOwn);
     // Contact occlusion: body and each boot's sole (heel to toe), fading with height.
-    const gy = ctx.world.heightAt(root.position.x, root.position.z);
+    const gy = groundY(root.position.x, root.position.z);
     B.pelvis.getWorldPosition(v1);
     u.uBody.value.set(v1.x, gy, v1.z, 0.42 * clamp(1 - (v1.y - gy - 0.7) / 1.2, 0, 1));
     for (let k = 0; k < 2; k++) {
       const an = k === 0 ? B.ankleL : B.ankleR;
       v1.set(0, -0.07, 0.06).applyMatrix4(an.matrixWorld);
       v2.set(0, -0.07, -0.17).applyMatrix4(an.matrixWorld);
-      const h = Math.min(v1.y - ctx.world.heightAt(v1.x, v1.z), v2.y - ctx.world.heightAt(v2.x, v2.z));
+      const h = Math.min(v1.y - groundY(v1.x, v1.z), v2.y - groundY(v2.x, v2.z));
       const kk = 0.7 * clamp(1 - h / 0.3, 0, 1);
       u.uFootA.value[k].set(v1.x, v1.y, v1.z, kk);
       u.uFootB.value[k].set(v2.x, v2.y, v2.z, 0);
@@ -4911,7 +5501,8 @@ export function createRiderMesh(ctx) {
         v2.set(0, 0.0, -0.045).applyMatrix4((R ? B.kneeR : B.kneeL).matrixWorld);
         cap(R ? CAPSULE.thighFrontR : CAPSULE.thighFrontL, v1, v2, 0.08);
         v1.setFromMatrixPosition((R ? B.kneeR : B.kneeL).matrixWorld);
-        v2.set(0, 0.0, -0.06).applyMatrix4((R ? B.ankleR : B.ankleL).matrixWorld);
+        // To the heel (v2-motion 14.3): the heel kicked up behind pushes the cloak out.
+        v2.set(0, -0.06, 0.075).applyMatrix4((R ? B.ankleR : B.ankleL).matrixWorld);
         cap(R ? CAPSULE.shinR : CAPSULE.shinL, v1, v2, 0.072);
         // Arms: the cloak lies over their backs and is pushed by every swing.
         v1.setFromMatrixPosition((R ? B.shoulderR : B.shoulderL).matrixWorld);
@@ -4925,7 +5516,18 @@ export function createRiderMesh(ctx) {
     groundPlane(out) {
       const st = ctx.state;
       const mode = preview?.mode ?? st.mode;
-      if ((mode === 'riding' || mode === 'mounting') && st.worm?.present && !preview) {
+      const off = preview ? null : dismountOf(st); // v2-play: the hide under his boots on the way down
+      if (off) {
+        out.x = off.root.x;
+        out.y = off.root.y;
+        out.z = off.root.z;
+        out.nx = off.up.x;
+        out.ny = off.up.y;
+        out.nz = off.up.z;
+        return true;
+      }
+      // v2-callride: while mounting, the saddle plane only once the Caller is near it (from the sand far below it threw the cloak 24 m up)
+      if (st.worm?.present && !preview && (mode === 'riding' || (mode === 'mounting' && root.position.distanceToSquared(st.worm.saddle) < 9))) {
         out.x = st.worm.saddle.x;
         out.y = st.worm.saddle.y;
         out.z = st.worm.saddle.z;
@@ -4980,8 +5582,16 @@ export function createRiderMesh(ctx) {
   // Skinned meshes and sockets need world matrices before the cloth reads its rest shape.
   updateFrames();
   root.updateMatrixWorld(true);
+  // v2/cape hook (H2): the simulated cape is a closed two-layer shell, so it draws front faces
+  // only (no coplanar back faces), and its hem cut is antialiased by alpha to coverage.
+  const cloakShell = mats.cloak.clone();
+  cloakShell.onBeforeCompile = mats.cloak.onBeforeCompile;
+  cloakShell.customProgramCacheKey = mats.cloak.customProgramCacheKey;
+  Object.assign(cloakShell, { name: 'caller-cloak-shell', side: THREE.FrontSide, alphaToCoverage: true });
+  clothRider.materials.cloak = cloakShell;
   const clothRig = createClothRig(ctx, clothRider, budget);
   for (const piece of clothRig.pieces) piece.mesh.mesh.name = 'caller-cloth';
+  const slungGear = createSlungGear({ root, chest: B.chest, horn: B.hornPack, ...slung });
 
   // Debug stand-in for the Waker's saddle (preview `saddle: true`): a ridged slab of plates.
   let saddleProxy = null;
@@ -4994,6 +5604,7 @@ export function createRiderMesh(ctx) {
   const depthMats = new Map([
     [mats.hair, depthOf(mats.hair.alphaMap, 0.38)],
     [mats.cloak, depthOf(mats.cloak.alphaMap, 0.5)],
+    [cloakShell, depthOf(mats.cloak.alphaMap, 0.5)], // v2/cape hook (H2)
     [mats.sashTail, depthOf(mats.sashTail.alphaMap, 0.5)],
   ]);
   // scale/perf: the own pass beyond close range and the sun's cascades take the reduced
@@ -5054,6 +5665,7 @@ export function createRiderMesh(ctx) {
   /** Apply a quality preset: cloth budget, own shadow map, small-part shadow casting. */
   function applyQuality() {
     const name = ctx.quality?.preset ?? 'medium';
+    lowQ = name === 'low';
     const b = CLOTH_BUDGET[name] ?? CLOTH_BUDGET.medium;
     clothRig.setBudget(b);
     setBodyTier(name, mats);
@@ -5117,7 +5729,39 @@ export function createRiderMesh(ctx) {
     setPreview(opts) {
       preview = opts ? { ...opts } : null;
       showSaddleProxy(!!preview?.saddle);
+      if (!preview) feetReset = true;
     },
+    /**
+     * Overlay pose (docs/specs/v2-motion.md 15): `fn(target, CH, dt, info)` runs after the
+     * ride and mount layers and may write any channel. Setting `info.freeFoot` to -1 or 1
+     * releases that foot and drives it by its channels (`fLx/fLy/fLz/toeL` or the right
+     * ones, rig offsets from the root: x out, y above the ankle height, z forward -); when it
+     * returns to 0 the foot locks where it comes down and reports a plant with
+     * `plants.stomp = true`. Pass null to remove.
+     * @param {null | ((target: Float32Array, CH: Record<string, number>, dt: number, info: { freeFoot: number, onFoot: boolean, speed: number, phase: number }) => void)} fn
+     */
+    setOverlay(fn) {
+      overlay = typeof fn === 'function' ? fn : null;
+    },
+    /** Pose channel indices (for overlays). */
+    channels: CH,
+    /**
+     * Hand targets (world points, or null): each given hand (wrist) is placed by a two-bone
+     * arm solve, eased in over 0.25 s.
+     * @param {null | {x: number, y: number, z: number}} left @param {null | {x: number, y: number, z: number}} right
+     */
+    setHandTargets(left, right) {
+      handOn[-1] = !!left;
+      handOn[1] = !!right;
+      if (left) handT[-1].set(left.x, left.y, left.z);
+      if (right) handT[1].set(right.x, right.y, right.z);
+    },
+    /** Gait state for tools and tests (read-only). */
+    /** Crouch flag for a jump, written by player.js. */
+    jump,
+    gait: { feet: feetM, params: gaitP, get exertion() { return exertion; }, get lean() { return leanSt.x; }, footRig },
+    /** The player's target velocity (world xz, m/s); player.js fills it each frame on foot. */
+    wish,
     /**
      * @param {number} dt seconds
      * @param {import('../main.js').Ctx['state'] | number} [state] the game state; anything else
@@ -5164,10 +5808,12 @@ export function createRiderMesh(ctx) {
       const t1b = timing ? performance.now() : 0;
       if (seen || preview) {
         clothRig.update(dt + clothDebt, clothSkipped);
+        slungGear.update(dt + clothDebt, clothRig.pieces[0], clothSkipped);
         clothSkipped = false;
         clothDebt = 0;
       } else if (inView && (clothTick++ & 1) === 0) {
         clothRig.update(dt + clothDebt, clothSkipped);
+        slungGear.update(dt + clothDebt, clothRig.pieces[0], clothSkipped);
         clothSkipped = false;
         clothDebt = 0;
       } else if (inView) clothDebt = Math.min(0.05, clothDebt + dt);
@@ -5198,6 +5844,7 @@ export function createRiderMesh(ctx) {
         saddleProxy.material.dispose();
       }
       for (const key of ['cloth', 'cloak', 'sash', 'sashTail', 'skin', 'eye', 'hair', 'brass', 'lens', 'leather', 'bone', 'rope']) mats[key].dispose();
+      cloakShell.dispose(); // v2/cape hook (H2)
       for (const t of mats.textures) t.dispose();
       for (const m of depthMats.values()) m.dispose();
       mats.env.dispose();

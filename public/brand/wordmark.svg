@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 830 124" width="830" height="124" role="img" aria-label="Sandwake">
+  <defs>
+    <clipPath id="sw-word-band">
+      <rect x="-14" y="-4" width="830" height="108"/>
+    </clipPath>
+  </defs>
+  <g transform="translate(14 12)" fill="none" stroke="#f3ead8" stroke-width="8" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="10" clip-path="url(#sw-word-band)">
+    <path d="M52 14 C44 4 32 0 26 0 C10 0 2 12 2 24 C2 40 14 46 28 50 C42 54 54 60 54 76 C54 90 42 100 28 100 C16 100 6 94 0 84"/>
+    <path transform="translate(90 0)" d="M-2.28 106 L38 0 L78.28 106 M14 68 H62"/>
+    <path transform="translate(197 0)" d="M0 100 V0 L70 100 V0"/>
+    <path transform="translate(301 0)" d="M0 0 H26 C54 0 68 22 68 50 C68 78 54 100 26 100 H0 Z"/>
+    <path transform="translate(403 0)" d="M-1.56 -6 L26 100 L52 22 L78 100 L105.56 -6"/>
+    <path transform="translate(538 0)" d="M-2.28 106 L38 0 L78.28 106 M14 68 H62"/>
+    <path transform="translate(648 0)" d="M0 0 V100 M68.2 -6 L2 58 M22 40 L68.2 106"/>
+    <path transform="translate(746 0)" d="M54 0 H0 V100 H54 M0 50 H44"/>
+  </g>
+</svg>

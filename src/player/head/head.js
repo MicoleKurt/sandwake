@@ -12,19 +12,34 @@
  * The skin is its own skinned mesh per level of detail with baked maps and the skin shader.
  */
 import * as THREE from 'three';
-import { HC, EYE, lidAngles, marginBeta } from './headSdf.js';
+import { HC, EYE } from './headSdf.js';
 import { buildHead } from './headMesh.js';
 import { runBake } from './headBake.js';
 import { patchSkin } from './headSkin.js';
-import { PAL } from './headTexture.js';
+import { createFaceAnim } from './headAnim.js';
+import { patchHairMaterial, patchHairDepth, redrawHairAlpha, makeHairGeometry, createHairMotion } from './headHairShade.js';
+import { buildEyeGeometry, createEyeMaterial, buildLashGeometry, buildBrowGeometry, createLashMaterial, eyeCentreRig, marginPolys, patchLidVertex } from './headEye.js';
 
 /** Level-of-detail distances (head to camera, metres) by tier: [level 0 below, level 1 below]. */
 const LOD_DIST = { low: [0, 10], medium: [1.5, 12], high: [2.2, 12], ultra: [2.6, 14] };
 
-const sstep = (a, b, x) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
+/** Levels to try when the wanted one has not arrived yet, nearest first (by wanted level). */
+const LOD_ORDER = [[0, 1, 2, 3], [1, 2, 0, 3], [2, 1, 3, 0], [3, 2, 1, 0]];
+const HAIR_ORDER = [[0, 1, 2], [1, 0, 2], [2, 1, 0], [2, 1, 0]];
+const HOOD_LEVEL = 9;
+/** What the bake must cover per tier: a higher rank needs the close-up level or larger maps. */
+const BAKE_RANK = { low: 0, medium: 1, high: 1, ultra: 2 };
+
+/**
+ * What a quality tier turns on in the head's shaders (round 8: read at every compile, and part of
+ * every program key, so a change of preset rebuilds them).
+ * Medium keeps one specular lobe; only High and Ultra draw pores, sky fuzz and thin-part glow; the
+ * far level (over 12 m) is plain whatever the tier.
+ */
+export function faceTier(tier) {
+  const high = tier === 'high' || tier === 'ultra';
+  return { key: high ? 'hi' : tier === 'low' ? 'low' : 'med', high, low: tier === 'low', fuzz: high, lobes: high, thin: high, refract: tier !== 'low' };
+}
 
 /** H (mm) to rig (m), in place on a Float32Array of xyz triples. */
 function toRig(src, dst = new Float32Array(src.length)) {
@@ -69,6 +84,7 @@ function create(ctx, d) {
   const { parts, occluderParts, skeleton, bones, riderShader, shared, env, farShadow } = d;
   const tierOf = () => ctx.quality?.preset ?? 'medium';
   let tier = tierOf();
+  let F = faceTier(tier);
 
   // --- Skinning: chest to neck over 1.44..1.50, neck to head over 1.50..1.56 (rig y). ---------
   const weights = (pos) => {
@@ -107,6 +123,8 @@ function create(ctx, d) {
     g.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2));
     g.setAttribute('aAO', new THREE.BufferAttribute(m.ao, 1));
     g.setAttribute('aCurv', new THREE.BufferAttribute(m.curv, 1));
+    g.setAttribute('aLid', new THREE.BufferAttribute(m.lid ?? new Float32Array((pos.length / 3) * 2), 2));
+    g.setAttribute('aThin', new THREE.BufferAttribute(m.thin ?? new Float32Array(pos.length / 3), 1));
     const [si, sw] = weights(pos);
     g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
     g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
@@ -148,12 +166,43 @@ function create(ctx, d) {
     metalness: 0,
     ior: 1.4,
     envMap: env,
-    envMapIntensity: 0.22,
+    envMapIntensity: 0.28,
   });
   riderShader(skinMat, shared, { key: 'face' });
-  patchSkin(skinMat, { fuzz: tier === 'high' || tier === 'ultra' });
-  skinMat.customProgramCacheKey = () => `caller-face-${tier === 'high' || tier === 'ultra' ? 'hi' : 'lo'}`;
+  let farPass = false; // compiling the far level's program
+  patchSkin(skinMat, {
+    get fuzz() {
+      return F.fuzz && !farPass;
+    },
+    get lobes() {
+      return F.lobes && !farPass;
+    },
+    get thin() {
+      return F.thin && !farPass;
+    },
+  });
+  // The lids move in the skin's vertex shader (blink, squint, upper lid following the gaze).
+  const lidU = { uLidA: { value: new THREE.Vector4(0, 0, 0, 0) }, uFaceIdle: { value: new THREE.Vector2(0, 0) } };
+  {
+    const prev = skinMat.onBeforeCompile;
+    skinMat.onBeforeCompile = (sh, r) => {
+      prev.call(skinMat, sh, r);
+      patchLidVertex(sh, lidU);
+    };
+  }
+  skinMat.customProgramCacheKey = () => `caller-face-${F.key}`;
   if (farShadow) farShadow.install(skinMat, { lift: 'origin' });
+  // Round 6 (face): level 2 draws with its own small map, painted from its own coarse surface.
+  const farMat = skinMat.clone();
+  farMat.onBeforeCompile = (sh, r) => {
+    farPass = true;
+    try {
+      skinMat.onBeforeCompile(sh, r);
+    } finally {
+      farPass = false;
+    }
+  };
+  farMat.customProgramCacheKey = () => `${skinMat.customProgramCacheKey()}-far`;
 
   // --- Level 3 placeholder, built now (and the AO occluder for the collar and cowl). ------------
   const l3 = buildHead(3, { cheap: true });
@@ -171,6 +220,7 @@ function create(ctx, d) {
   // Stable meshes from the start (the rider collects its shadow meshes once); later only their
   // geometry changes.
   const lod = [0, 1, 2, 3].map((l) => levelMesh(skinGeometry(l3), `caller-face-l${l}`));
+  lod[2].material = farMat;
   const ready = [false, false, false, true];
   if (occluderParts) {
     const occ = new THREE.BufferGeometry();
@@ -180,8 +230,58 @@ function create(ctx, d) {
     occluderParts.add(occ, { color: new THREE.Color(0x8d6a54), skin: bones.head });
   }
 
-  // --- Eyeballs (spec 2.5, 5): dense enough that the iris has fibres, lid shadow baked. --------
-  for (const s of [1, -1]) parts.eye.add(eyeball(s), { color: eyeColor(s), noAO: true, ao: 0.9, skin: bones.head });
+  // --- Eyes and lashes (spec v2 3, 4): head-owned meshes; the rider's eye part keeps a
+  // placeholder so its own rules have something to hold. -----------------------------------
+  {
+    const g = new THREE.BufferGeometry();
+    const p = [0, HC.y, HC.z, 0.0001, HC.y, HC.z, 0, HC.y + 0.0001, HC.z];
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, -1, 0, 0, -1, 0, 0, -1], 3));
+    parts.eye.add(g, { color: new THREE.Color(0x2c221c), skin: bones.head });
+  }
+  const anim = createFaceAnim(11);
+  const eyeU = {
+    uGazeQ: { value: [new THREE.Vector4(0, 0, 0, 1), new THREE.Vector4(0, 0, 0, 1)] },
+    uEyeC: { value: [eyeCentreRig(1), eyeCentreRig(-1)] },
+    uCamRig: { value: new THREE.Vector3(0, HC.y, HC.z - 1) },
+    uPupil: { value: 1.8 },
+    uMP: { value: marginPolys() },
+  };
+  const eyeMat = createEyeMaterial({ env, riderShader, shared, lidU, eyeU, tier: () => F });
+  const lashMat = createLashMaterial({ riderShader, shared, lidU });
+  const browMat = createLashMaterial({ riderShader, shared, lidU, brow: true });
+  const headOnly = (g) => {
+    const n = g.attributes.position.count;
+    const si = new Uint16Array(n * 4);
+    const sw = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      si[i * 4] = bones.head;
+      sw[i * 4] = 1;
+    }
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+    return g;
+  };
+  const eyeGeo = [headOnly(buildEyeGeometry(0)), headOnly(buildEyeGeometry(1))];
+  const lashGeo = [headOnly(buildLashGeometry(0)), headOnly(buildLashGeometry(1))];
+  const browGeo = [headOnly(buildBrowGeometry(0)), headOnly(buildBrowGeometry(1))];
+  const auxMesh = (geo, mat, name) => {
+    const m = new THREE.SkinnedMesh(geo, mat);
+    m.name = name;
+    m.castShadow = false;
+    m.receiveShadow = true;
+    m.frustumCulled = false;
+    m.bind(skeleton, new THREE.Matrix4());
+    meshes.push(m);
+    return m;
+  };
+  // Named like the rider's eye part, which its own shadow pass leaves out: cards and eyeballs
+  // must not cast solid shadows onto the face there.
+  const eyeMesh = auxMesh(eyeGeo[1], eyeMat, 'caller-eye');
+  const lashMesh = auxMesh(lashGeo[1], lashMat, 'caller-eye');
+  lashMesh.renderOrder = 1;
+  const browMesh = auxMesh(browGeo[1], browMat, 'caller-eye');
+  browMesh.renderOrder = 1;
 
   // --- Hair placeholder: replaced by the groom when the bake has it. ---------------------------
   {
@@ -193,7 +293,11 @@ function create(ctx, d) {
     parts.hair.add(g, { color: new THREE.Color(0x2c221c), skin: bones.head });
   }
   let hairMesh = null;
-  const hairGeo = [null, null];
+  let hairSheen = 0;
+  const hairGeo = [null, null, null];
+  let hairMotion = null;
+  let gogBone = null;
+  let gogW = 0;
   let hairLevel = -1;
 
   // --- Bake (worker, else main thread in slices) -----------------------------------------------
@@ -201,6 +305,9 @@ function create(ctx, d) {
   const stages = {};
   let worker = null;
   let disposed = false;
+  let baked = BAKE_RANK[tier] ?? 1; // the rank the bake was last asked for
+  let asks = 1; // bakes asked for, and final maps received
+  let finals = 0;
   const onMsg = (m) => {
     if (disposed) return;
     stages[`${m.type}${m.level ?? ''}${m.final ? '-final' : ''}`] = m.ms;
@@ -212,6 +319,9 @@ function create(ctx, d) {
       worker = new Worker(new URL('./headBake.worker.js', import.meta.url), { type: 'module' });
       worker.onmessage = (ev) => onMsg(ev.data);
       worker.onerror = (e) => {
+        // (An upgrade that was waiting in the worker is lost with it: the full bake covers it.)
+        baked = BAKE_RANK[tier] ?? 1;
+        asks = finals + 1;
         console.warn('[caller head] bake worker failed, baking on the main thread', e.message);
         worker?.terminate();
         worker = null;
@@ -223,6 +333,17 @@ function create(ctx, d) {
     }
   };
   startBake();
+  /** The tier went up past what was baked: ask for the close-up level, or for larger maps. */
+  const upgradeBake = () => {
+    const want = BAKE_RANK[tier] ?? 1;
+    if (want <= baked) return;
+    baked = want;
+    asks++;
+    api.ready = false;
+    const req = { tier, upgrade: true };
+    if (worker) worker.postMessage(req);
+    else setTimeout(() => runBake(req, (m) => onMsg(m)), 0);
+  };
 
   // Textures are immutable once uploaded (texStorage): a new size is a new texture object on the
   // same material slot (the program does not change).
@@ -235,36 +356,29 @@ function create(ctx, d) {
     skinMat.normalMap = normalT;
     skinMat.roughnessMap = roughT;
     for (const o of old) o.dispose();
-    if (final) api.ready = true;
+    if (final) api.ready = ++finals >= asks;
+    firstTex = true;
   };
+  let firstTex = false;
   const applyOne = (m) => {
+    stale = true;
     if (m.type === 'mesh') {
       const geo = skinGeometry(m.mesh);
       lod[m.level].geometry.dispose();
       lod[m.level].geometry = geo;
       ready[m.level] = true;
     } else if (m.type === 'hair') {
-      const h = m.hair;
-      const g = new THREE.BufferGeometry();
-      const pos = toRig(h.position);
-      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(normalsToRig(h.normal), 3));
-      g.setAttribute('uv', new THREE.BufferAttribute(h.uv, 2));
-      g.setAttribute('color', new THREE.BufferAttribute(h.color, 3));
-      g.setAttribute('aAO', new THREE.BufferAttribute(h.ao, 1));
-      g.setAttribute('aDirt', new THREE.BufferAttribute(new Float32Array(pos.length / 3), 1));
-      const n = pos.length / 3;
-      const si = new Uint16Array(n * 4).fill(0);
-      const sw = new Float32Array(n * 4);
-      for (let i = 0; i < n; i++) {
-        si[i * 4] = bones.head;
-        sw[i * 4] = 1;
+      const k = { toRig, normalsToRig, flipIndex, headBone: bones.head };
+      hairGeo[m.level] = makeHairGeometry(m.hair, k);
+      if (m.hair.far) hairGeo[2] = makeHairGeometry(m.hair.far, k);
+      if (m.hair.hood) {
+        hoodGeo = makeHairGeometry(m.hair.hood, k);
+        if (hairMesh) hairMesh.userData.hoodReady = true;
       }
-      g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
-      g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
-      g.setIndex(new THREE.BufferAttribute(flipIndex(h.index), 1));
-      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, HC.y, HC.z), 0.25);
-      hairGeo[m.level] = g;
+    } else if (m.type === 'tex' && m.far) {
+      farMat.map = dataTex(m.tex.albedo, m.tex.size, true);
+      farMat.normalMap = dataTex(m.tex.normal, m.tex.size, false);
+      farMat.roughnessMap = dataTex(m.tex.rough, m.tex.size, false);
     } else if (m.type === 'tex') applyTex(m.tex, m.final);
   };
 
@@ -275,49 +389,175 @@ function create(ctx, d) {
   let forced = null;
   const camPos = new THREE.Vector3();
   const headPos = new THREE.Vector3();
+  // (Round 8: this runs every frame. It allocates nothing, and does nothing while the wanted level,
+  // what has arrived and the tier are as they were.)
+  let shown = -1;
+  let stale = true;
+  /** The hair under the raised hood (riderMesh.js sets hairMesh.userData.hood while it is up). */
+  let hoodGeo = null;
+  let hooded = false;
   const pick = (dist) => {
     if (forced !== null) return forced;
-    const [d0, d1] = LOD_DIST[tier] ?? LOD_DIST.medium;
-    const hy = (lvl, edge) => (current <= lvl ? edge * 1.15 : edge);
-    if (dist < hy(0, d0)) return 0;
-    if (dist < hy(1, d1)) return 1;
+    const e = LOD_DIST[tier] ?? LOD_DIST.medium;
+    if (dist < (current <= 0 ? e[0] * 1.15 : e[0])) return 0;
+    if (dist < (current <= 1 ? e[1] * 1.15 : e[1])) return 1;
     return 2;
   };
   const show = (want) => {
+    const hood = hoodGeo !== null && hairMesh?.userData.hood === true;
+    if (want === shown && hood === hooded && !stale) return;
+    hooded = hood;
+    shown = want;
+    stale = false;
     // Fall back to the nearest level that is ready.
-    let lvl = want;
-    const order = [want, want + 1, want - 1, want + 2, want - 2, 3];
-    for (const l of order) {
-      if (l >= 0 && l <= 3 && ready[l] && lod[l]) {
-        lvl = l;
+    let lvl = 3;
+    const order = LOD_ORDER[want] ?? LOD_ORDER[3];
+    for (let i = 0; i < order.length; i++) {
+      if (ready[order[i]]) {
+        lvl = order[i];
         break;
       }
     }
     for (let i = 0; i < 4; i++) if (lod[i]) lod[i].visible = i === lvl;
     current = lvl;
-    // Groom: level 0 close, level 1 otherwise.
-    const hl = lvl === 0 && hairGeo[0] ? 0 : hairGeo[1] ? 1 : hairGeo[0] ? 0 : -1;
-    if (hairMesh && hl >= 0 && hl !== hairLevel) {
+    // Eyes and lashes live with the levels that have eye openings.
+    eyeMesh.visible = lvl <= 1;
+    lashMesh.visible = lvl <= 1;
+    const el = lvl === 0 && tier !== 'low' ? 0 : 1;
+    if (eyeMesh.geometry !== eyeGeo[el]) eyeMesh.geometry = eyeGeo[el];
+    if (lashMesh.geometry !== lashGeo[el]) lashMesh.geometry = lashGeo[el];
+    browMesh.visible = lvl <= 1;
+    if (browMesh.geometry !== browGeo[el]) browMesh.geometry = browGeo[el];
+    // Groom: level 0 close on High and Ultra, level 1 otherwise (round 8: the close groom was two
+    // thirds of the head's cost on Medium, on the integrated graphics that preset is for).
+    const hOrder = HAIR_ORDER[lvl === 0 && !F.high ? 1 : lvl];
+    let hl = -1;
+    for (let i = 0; i < hOrder.length && hl < 0; i++) if (hairGeo[hOrder[i]]) hl = hOrder[i];
+    if (hood) {
+      if (hairLevel !== HOOD_LEVEL) hairMesh.geometry = hoodGeo;
+      hairLevel = HOOD_LEVEL;
+    } else if (hairMesh && hl >= 0 && hl !== hairLevel) {
       hairMesh.geometry = hairGeo[hl];
       hairLevel = hl;
     }
   };
 
+  // --- Life: blink, gaze, squint, pupils (spec v2 3) -----------------------------------------
+  const M = new THREE.Matrix4();
+  const Mi = new THREE.Matrix4();
+  const camRig = eyeU.uCamRig.value;
+  const camW = new THREE.Vector3();
+  const fwdW = new THREE.Vector3();
+  const tgt = new THREE.Vector3();
+  const dirV = new THREE.Vector3();
+  const FWD = new THREE.Vector3(0, 0, -1);
+  const qTmp = new THREE.Quaternion();
+  const inp = { camFront: false, camYaw: 0, camPitch: 0, lead: 0, sunFacing: 0, day: 1, storm: 0, windIn: 0, low: false };
+  const EYE_MID_F = EYE.cf;
+  function life(dt, cam) {
+    // Rig rest space -> world for the head (skinning: bone world x bone inverse).
+    M.multiplyMatrices(headBone.matrixWorld, skeleton.boneInverses[bones.head]);
+    Mi.copy(M).invert();
+    if (cam) camW.setFromMatrixPosition(cam.matrixWorld);
+    camRig.copy(camW).applyMatrix4(Mi);
+    // Camera in the head frame H (mm).
+    const cx = (camRig.x - HC.x) * 1000;
+    const cy = (camRig.y - HC.y) * 1000;
+    const cf = (HC.z - camRig.z) * 1000;
+    const dist = Math.hypot(cx, cy, cf - EYE_MID_F);
+    inp.camYaw = Math.atan2(cx, cf - EYE_MID_F);
+    inp.camPitch = Math.atan2(cy, Math.hypot(cx, cf - EYE_MID_F));
+    inp.camFront = dist < 3000 && cf > 200 && Math.abs(inp.camYaw) < 0.75 && Math.abs(inp.camPitch) < 0.6;
+    inp.lead = 0;
+    // Light: the sun in his face, daylight, storm, wind.
+    fwdW.set(0, 0, -1).transformDirection(M);
+    const sun = ctx.world?.sunDir;
+    inp.day = sun ? Math.min(1, Math.max(0, (sun.y + 0.05) / 0.25)) : 1;
+    inp.sunFacing = sun ? Math.max(0, fwdW.dot(sun)) : 0;
+    inp.storm = ctx.world?.storm ?? 0;
+    const w = ctx.world?.wind;
+    inp.windIn = w ? (w.strength ?? 0) * 20 * Math.max(0, -(fwdW.x * (w.dir?.x ?? 0) + fwdW.z * (w.dir?.y ?? 0))) : 0;
+    inp.low = tier === 'low';
+    const o = anim.step(dt, inp);
+    lidU.uLidA.value.set(o.upper, o.lower, o.upperRad, 0);
+    lidU.uFaceIdle.value.set(o.brow, o.mouth);
+    eyeU.uPupil.value = o.pupil;
+    // Gaze: both eyes on one point (true vergence): the camera, or 6 m ahead and 60 mm low.
+    if (o.lookCam) {
+      // Toward the camera, but focused at least 1.6 m away: true vergence on a close lens reads as
+      // cross-eyed.
+      const k = Math.max(1, 1600 / Math.max(dist, 1));
+      const D = Math.max(dist, 1) * k;
+      tgt.set(cx * k + o.fixYaw * D, cy * k + o.fixPitch * D, EYE_MID_F + (cf - EYE_MID_F) * k);
+    } else {
+      const cp = Math.cos(o.gazePitch);
+      tgt.set(6000 * Math.sin(o.gazeYaw) * cp, -60 + 6000 * Math.sin(o.gazePitch), EYE_MID_F + 6000 * Math.cos(o.gazeYaw) * cp);
+    }
+    for (let i = 0; i < 2; i++) {
+      const s = i === 0 ? 1 : -1;
+      dirV.set(tgt.x - s * EYE.cx, tgt.y - EYE.cy, tgt.z - EYE.cf).normalize();
+      // Limits: 23 degrees either way (past that a man turns his head; the eye would show a plain
+      // white wedge), 20 up, 25 down.
+      let yaw = Math.atan2(dirV.x, dirV.z);
+      let pitch = Math.asin(Math.max(-1, Math.min(1, dirV.y)));
+      yaw = Math.max(-0.4, Math.min(0.4, yaw));
+      pitch = Math.max(-0.44, Math.min(0.35, pitch));
+      dirV.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+      qTmp.setFromUnitVectors(FWD, dirV);
+      eyeU.uGazeQ.value[i].set(qTmp.x, qTmp.y, qTmp.z, qTmp.w);
+    }
+  }
+
   const api = {
     ready: false,
     stages,
+    /** The game camera has what it needs: the level 1 mesh, its first map and its groom. */
+    get gameReady() {
+      return ready[1] && firstTex && !!hairGeo[1];
+    },
     attach(rig) {
       rigRef = rig;
       for (const m of lod) if (m) rig.add(m);
+      rig.add(eyeMesh);
+      rig.add(lashMesh);
+      rig.add(browMesh);
       hairMesh = rig.children.find((o) => o.name === 'caller-hair') ?? null;
+      stale = true;
+      if (hairMesh) {
+        hairMesh.userData.hoodReady = hoodGeo !== null;
+        const hu = patchHairMaterial(hairMesh.material, {
+          get high() {
+            return F.high;
+          },
+          get low() {
+            return F.low;
+          },
+        });
+        // (Round 9: the sheen lobe was over a third of the hair's cost up close on the integrated graphics:
+        // High and Ultra only.)
+        hairSheen = hairMesh.material.sheen;
+        hairMesh.material.sheen = F.high ? hairSheen : 0;
+        redrawHairAlpha(hairMesh.material.alphaMap);
+        hairMotion = createHairMotion(hu, skeleton.bones[bones.head], skeleton.boneInverses[bones.head]);
+        gogBone = skeleton.bones.find((b) => b.name === 'gogEyes') ?? null;
+      }
       headBone = skeleton.bones[bones.head];
     },
-    update() {
+    update(dt = 1 / 60) {
       if (pending.length) applyOne(pending.shift());
       const t = tierOf();
       if (t !== tier) {
         tier = t;
+        F = faceTier(t);
+        stale = true;
         skinMat.needsUpdate = true;
+        farMat.needsUpdate = true;
+        eyeMat.needsUpdate = true;
+        if (hairMesh) {
+          hairMesh.material.sheen = F.high ? hairSheen : 0;
+          hairMesh.material.needsUpdate = true;
+        }
+        upgradeBake();
       }
       if (!headBone) return;
       const cam = ctx.camera;
@@ -328,6 +568,12 @@ function create(ctx, d) {
         dist = camPos.distanceTo(headPos);
       }
       show(pick(dist));
+      if (current <= 1) life(dt, cam);
+      if (hairMotion && hairMesh?.visible) {
+        gogW += ((gogBone && gogBone.scale.x > 0.5 ? 1 : 0) - gogW) * Math.min(1, dt * 6);
+        hairMotion.update(dt, ctx, gogW);
+        if (hairMesh.userData.depthMat) patchHairDepth(hairMesh.userData.depthMat, hairMesh.material.userData.v2hair);
+      }
     },
     forceLod(n) {
       forced = n;
@@ -343,174 +589,36 @@ function create(ctx, d) {
         m.parent?.remove(m);
       }
       for (const g of hairGeo) g?.dispose();
+      hoodGeo?.dispose();
       skinMat.dispose();
+      farMat.dispose();
+      eyeMat.dispose();
+      lashMat.dispose();
+      browMat.dispose();
+      for (const g of [...eyeGeo, ...lashGeo, ...browGeo]) g.dispose();
       albedo.dispose();
       normalT.dispose();
       roughT.dispose();
     },
   };
+  ctx.callerReady = () => api.gameReady; // the loading screen waits for it (core/preload.js)
   if (ctx.debug) {
     ctx.debug.face = {
       set(o = {}) {
         if ('lod' in o) forced = o.lod;
+        if ('hair' in o && hairMesh) {
+          hairMesh.material.visible = o.hair !== false;
+          // Hidden hair casts no self-shadow either (the rider's own pass swaps in the depth material).
+          if (hairMesh.userData.depthMat) hairMesh.userData.depthMat.visible = o.hair !== false;
+        }
+        if ('hairDebug' in o && hairMotion) hairMotion.debug = o.hairDebug;
+        anim.set(o);
       },
-      state: () => ({ level: current, ready: api.ready, stages, tier }),
+      state: () => ({ level: current, hairLevel, ready: api.ready && !pending.length, stages, tier, keys: [skinMat, farMat, eyeMat, hairMesh?.material].map((m) => m?.customProgramCacheKey()), life: { ...anim.out } }),
       get ready() {
         return api.ready;
       },
     };
   }
   return api;
-}
-
-// --- Eyeballs ---------------------------------------------------------------------------------------
-const NR = 30;
-const NS = 96;
-const PSI_MAX = (56 * Math.PI) / 180;
-const IRIS_PSI = Math.asin(EYE.irisR / EYE.r);
-
-/** Rest gaze for eye s (H): at (0, -40, 1500), a little convergence and down. */
-function gazeOf(s) {
-  const g = [-s * EYE.cx, -40 - EYE.cy, 1500 - EYE.cf];
-  const l = Math.hypot(g[0], g[1], g[2]);
-  return [g[0] / l, g[1] / l, g[2] / l];
-}
-function basis(g) {
-  // u: horizontal across the eye, v: up.
-  let u = [g[2], 0, -g[0]];
-  let l = Math.hypot(u[0], u[2]);
-  u = [u[0] / l, 0, u[2] / l];
-  const v = [g[1] * u[2] - g[2] * u[1], g[2] * u[0] - g[0] * u[2], g[0] * u[1] - g[1] * u[0]];
-  l = Math.hypot(v[0], v[1], v[2]);
-  return [u, [v[0] / l, v[1] / l, v[2] / l]];
-}
-
-function eyeball(s) {
-  const g = gazeOf(s);
-  const [u, v] = basis(g);
-  const c = [s * EYE.cx, EYE.cy, EYE.cf];
-  const pos = [];
-  const uvs = [];
-  const idx = [];
-  for (let i = 0; i <= NR; i++) {
-    // Denser rings inside the iris.
-    const t = i / NR;
-    const psi = t < 0.6 ? (t / 0.6) * IRIS_PSI * 1.08 : IRIS_PSI * 1.08 + ((t - 0.6) / 0.4) * (PSI_MAX - IRIS_PSI * 1.08);
-    const rho = EYE.r * Math.sin(psi);
-    const bulge = rho < 6.2 ? EYE.bulge * (1 - (rho / 6.2) ** 2) ** 2 : 0;
-    const R = EYE.r + bulge;
-    for (let k = 0; k < (i === 0 ? 1 : NS); k++) {
-      const phi = (k / NS) * Math.PI * 2;
-      const dx = g[0] * Math.cos(psi) + (u[0] * Math.cos(phi) + v[0] * Math.sin(phi)) * Math.sin(psi);
-      const dy = g[1] * Math.cos(psi) + (u[1] * Math.cos(phi) + v[1] * Math.sin(phi)) * Math.sin(psi);
-      const dz = g[2] * Math.cos(psi) + (u[2] * Math.cos(phi) + v[2] * Math.sin(phi)) * Math.sin(psi);
-      pos.push(HC.x + (c[0] + dx * R) / 1000, HC.y + (c[1] + dy * R) / 1000, HC.z - (c[2] + dz * R) / 1000);
-      uvs.push(psi, phi);
-    }
-  }
-  const ringStart = (i) => (i === 0 ? 0 : 1 + (i - 1) * NS);
-  for (let k = 0; k < NS; k++) idx.push(0, 1 + ((k + 1) % NS), 1 + k);
-  for (let i = 1; i < NR; i++) {
-    const a = ringStart(i);
-    const b = ringStart(i + 1);
-    for (let k = 0; k < NS; k++) {
-      const k2 = (k + 1) % NS;
-      idx.push(a + k, a + k2, b + k, a + k2, b + k2, b + k);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  // Winding: normals must point away from the eye centre.
-  const n = geo.attributes.normal;
-  const P = geo.attributes.position;
-  const ci = 1 + 30 * NS;
-  const cx = HC.x + c[0] / 1000;
-  const cy = HC.y + c[1] / 1000;
-  const cz = HC.z - c[2] / 1000;
-  const out = (P.getX(ci) - cx) * n.getX(ci) + (P.getY(ci) - cy) * n.getY(ci) + (P.getZ(ci) - cz) * n.getZ(ci);
-  if (out < 0) {
-    const I = geo.index.array;
-    for (let i = 0; i < I.length; i += 3) {
-      const k = I[i + 1];
-      I[i + 1] = I[i + 2];
-      I[i + 2] = k;
-    }
-    geo.computeVertexNormals();
-  }
-  return geo;
-}
-
-function hash(a, b) {
-  let h = Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-function noise1(x, seed) {
-  const i = Math.floor(x);
-  const f = x - i;
-  const u = f * f * (3 - 2 * f);
-  return hash(i, seed) * (1 - u) + hash(i + 1, seed) * u;
-}
-
-/** Vertex colour for the eyeball (linear): iris fibres, collarette, limbus, sclera, veins, lid shadow. */
-function eyeColor(s) {
-  const c = [s * EYE.cx, EYE.cy, EYE.cf];
-  const la = [0, 0, 0];
-  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-  return (x, y, z, out, i) => {
-    // Recover the polar coordinates from the vertex order.
-    const ring = i === 0 ? 0 : Math.floor((i - 1) / NS) + 1;
-    const k = i === 0 ? 0 : (i - 1) % NS;
-    const t = ring / NR;
-    const psi = t < 0.6 ? (t / 0.6) * IRIS_PSI * 1.08 : IRIS_PSI * 1.08 + ((t - 0.6) / 0.4) * (PSI_MAX - IRIS_PSI * 1.08);
-    const phi = (k / NS) * Math.PI * 2;
-    const r = psi / IRIS_PSI; // 1 at the limbus
-    let col;
-    if (r < 1.06) {
-      const pupil = 0.27;
-      // Fibres stretch with the pupil; 180 radial fibres with noise.
-      const rr = (r - pupil) / (1 - pupil);
-      const fib = noise1(phi * (180 / (Math.PI * 2)), 3 + s) * 0.6 + noise1(phi * (90 / (Math.PI * 2)) + rr * 3, 7 + s) * 0.4;
-      col = mix(PAL.irisMid, PAL.irisOuter, sstep(0.45, 1, rr));
-      col = mix(col, PAL.irisCollar, 0.55 * Math.exp(-(((rr - 0.3 - 0.05 * (noise1(phi * 12, 5) - 0.5)) / 0.08) ** 2)));
-      // Crypts between 0.35 and 0.6 of the radius.
-      const crypt = sstep(0.7, 0.9, noise1(phi * 22 + 1.3, 11 + s)) * sstep(0.32, 0.4, rr) * (1 - sstep(0.55, 0.65, rr));
-      col = mix(col, PAL.irisOuter, 0.6 * crypt);
-      const k2 = 0.72 + 0.5 * fib;
-      col = [col[0] * k2, col[1] * k2, col[2] * k2];
-      // Two darker flecks in the right iris only.
-      if (s > 0) {
-        const f1 = Math.exp(-(((phi - 2.1) / 0.12) ** 2) - ((rr - 0.65) / 0.07) ** 2);
-        const f2 = Math.exp(-(((phi - 4.6) / 0.09) ** 2) - ((rr - 0.5) / 0.06) ** 2);
-        col = mix(col, PAL.limbus, 0.6 * Math.max(f1, f2));
-      }
-      // Limbus: a darker ring just inside the edge, soft over 0.5 mm.
-      col = mix(col, PAL.limbus, 0.6 * sstep(0.82, 0.98, r));
-      if (r < pupil + 0.04) col = mix(col, PAL.pupil, 1 - sstep(pupil - 0.02, pupil + 0.03, r));
-      if (r > 1.0) col = mix(col, PAL.sclera, sstep(1.0, 1.06, r));
-    } else {
-      // Sclera: warmer and darker toward the corners; thin veins from the corners.
-      const side = Math.abs(Math.cos(phi));
-      col = mix(PAL.sclera, PAL.scleraCorner, sstep(1.3, 1.85, r) * (0.4 + 0.6 * side));
-      const vein = Math.exp(-(((noise1(phi * 9 + r * 2.5, 21 + s) - 0.5) / 0.035) ** 2)) * sstep(1.25, 1.75, r) * side;
-      col = mix(col, [0.39, 0.12, 0.09], 0.16 * vein);
-    }
-    // Lid shadow: darker just under the upper margin and a weaker band above the lower margin.
-    const hx = x * 1000 - HC.x * 1000;
-    const hy = (y - HC.y) * 1000;
-    const hf = (HC.z - z) * 1000;
-    lidAngles(s, hx, hy, hf, la);
-    const up = marginBeta(s, la[0], true);
-    const lo = marginBeta(s, la[0], false);
-    const du = up - la[1];
-    const dl = la[1] - lo;
-    let shade = 0.42 + 0.58 * sstep(0.0, 0.3, du);
-    shade *= 0.8 + 0.2 * sstep(0.0, 0.12, dl);
-    shade *= 0.85 + 0.15 * sstep(0.0, 0.35, Math.min(la[0] - EYE.alphaM, EYE.alphaL - la[0]));
-    out.setRGB(col[0] * shade, col[1] * shade, col[2] * shade);
-    void c;
-  };
 }

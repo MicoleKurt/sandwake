@@ -1,6 +1,6 @@
 # The Caller's face and head: realism direction
 
-Owner request: "make the character face more realistic". Target: a face that would pass in a
+Request: a more realistic face. Target: a face that would pass in a
 modern third-person game. A believable, weathered desert traveller in their late twenties, an
 invented individual who resembles no real person.
 

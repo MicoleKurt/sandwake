@@ -27,11 +27,9 @@ import { sampleLook } from './terrainLook/propLook.js';
 import { createSandMaterial } from './sandMaterial.js';
 import { buildTileData, buildTileIndices, tileVertexCount, detailSize, tileTransfer } from './terrain.worker.js';
 import { createTerrainShadow } from './terrainShadow.js';
+import { tileKey, selectTiles, pinnedTiles, overlaps, PIN_LIMIT } from './terrainTiles.js';
 
 const N = 48;
-const MIN_TILE = 48;
-const MAX_LEVEL = 8; // root tile = 48 * 2^8 = 12288 m
-const ROOT = MIN_TILE * 2 ** MAX_LEVEL;
 const APPLY_PER_FRAME = 6;
 /** Apply budget for the first second after a teleport or game start, while the view refills. */
 const APPLY_PER_FRAME_BOOST = 24;
@@ -41,11 +39,6 @@ const REBUILD_INTERVAL = 0.2;
 const CAST_ALWAYS = 96;
 /** Larger tiles (up to this size) cast when they lie toward a low sun. */
 const CAST_MAX = 384;
-
-/** Numeric tile key: level, ix, iz packed into a safe integer. */
-function tileKey(level, ix, iz) {
-  return level * 2 ** 42 + (ix + 2 ** 20) * 2 ** 21 + (iz + 2 ** 20);
-}
 
 /**
  * @typedef {Object} Tile
@@ -58,6 +51,9 @@ function tileKey(level, ix, iz) {
  * @property {THREE.Mesh|null} mesh
  * @property {number} priority  distance to the camera when last wanted
  * @property {boolean} wanted
+ * @property {boolean} pinned  kept for the saved spot (`pin`)
+ * @property {boolean} [ahead] pinned and not wanted by the present view: built, but hidden (one that
+ *   was on screen stays there until the tiles replacing it are ready)
  * @property {boolean} cancelled built result should be recycled on arrival
  */
 
@@ -105,6 +101,8 @@ export function createTerrainSystem(ctx) {
   const results = [];
   /** @type {Tile[]} */
   const queue = [];
+  /** Tiles of the saved spot still to build: only when `queue` is empty. @type {Tile[]} */
+  const pinQueue = [];
   let nextId = 1;
   let rebuildTimer = REBUILD_INTERVAL;
   let dirty = true;
@@ -114,6 +112,8 @@ export function createTerrainSystem(ctx) {
   /** @type {(Worker|null)[]} null = failed and retired */
   const workers = [];
   const workerLoad = [];
+  /** When each worker last answered, or was given work while idle (ms). @type {number[]} */
+  const workerSeen = [];
   let liveWorkers = 0;
   const workerCount = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 1));
   try {
@@ -123,6 +123,7 @@ export function createTerrainSystem(ctx) {
       w.onerror = (err) => onWorkerError(i, err);
       workers.push(w);
       workerLoad.push(0);
+      workerSeen.push(0);
       liveWorkers++;
     }
   } catch (err) {
@@ -149,7 +150,7 @@ export function createTerrainSystem(ctx) {
       idToTile.delete(id);
       if (!tile || tile.cancelled || !tiles.has(tile.key)) continue;
       tile.state = 'queued';
-      queue.push(tile);
+      (tile.wanted ? queue : pinQueue).push(tile);
     }
     if (liveWorkers === 0) console.warn('[terrain] no workers left, building on the main thread');
     dirty = true;
@@ -158,6 +159,7 @@ export function createTerrainSystem(ctx) {
   function onBuilt(msg, workerIndex) {
     if (!workers[workerIndex]) return;
     workerLoad[workerIndex]--;
+    workerSeen[workerIndex] = performance.now();
     const tile = idToTile.get(msg.id);
     idToTile.delete(msg.id);
     idToWorker.delete(msg.id);
@@ -177,6 +179,7 @@ export function createTerrainSystem(ctx) {
     g.setAttribute('aSurf', new THREE.BufferAttribute(new Uint8Array(vertexCount * 4), 4, true));
     g.setAttribute('aMisc', new THREE.BufferAttribute(new Uint8Array(vertexCount * 4), 4, true));
     g.setAttribute('aLook', new THREE.BufferAttribute(new Uint8Array(vertexCount * 4), 4, true));
+    g.setAttribute('aLook2', new THREE.BufferAttribute(new Uint8Array(vertexCount * 4), 4, true));
     g.boundingSphere = new THREE.Sphere();
     g.boundingBox = new THREE.Box3();
     // Per-tile detail texture (true heightfield slopes at twice the vertex density) and a
@@ -209,10 +212,11 @@ export function createTerrainSystem(ctx) {
       ['aSurf', buffers.surf],
       ['aMisc', buffers.misc],
       ['aLook', buffers.look],
+      ['aLook2', buffers.look2],
     ];
-    const old = { pos: null, nor: null, surf: null, misc: null, look: null, detail: null, index: null };
-    const oldKeys = ['pos', 'nor', 'surf', 'misc', 'look'];
-    for (let i = 0; i < 5; i++) {
+    const old = { pos: null, nor: null, surf: null, misc: null, look: null, look2: null, detail: null, index: null };
+    const oldKeys = ['pos', 'nor', 'surf', 'misc', 'look', 'look2'];
+    for (let i = 0; i < 6; i++) {
       const a = g.getAttribute(attrs[i][0]);
       old[oldKeys[i]] = a.array;
       a.array = attrs[i][1];
@@ -236,6 +240,7 @@ export function createTerrainSystem(ctx) {
     mesh.position.set(tile.x0, 0, tile.z0);
     mesh.updateMatrix();
     mesh.castShadow = wantsCast(tile);
+    mesh.userData.ahead = !!tile.ahead;
     tile.mesh = mesh;
     tile.state = 'ready';
     dirty = true;
@@ -319,30 +324,86 @@ export function createTerrainSystem(ctx) {
   let camZ = 0;
   let camLift = 0;
 
-  function visit(level, ix, iz) {
-    const size = MIN_TILE * 2 ** level;
-    const x0 = ix * size;
-    const z0 = iz * size;
-    const dx = Math.max(x0 - camX, 0, camX - (x0 + size));
-    const dz = Math.max(z0 - camZ, 0, camZ - (z0 + size));
-    const d = Math.sqrt(dx * dx + dz * dz + camLift * camLift);
-    if (d > quality.viewDistance) return;
-    if (level > 0 && d < quality.lodSplit * size) {
-      visit(level - 1, ix * 2, iz * 2);
-      visit(level - 1, ix * 2 + 1, iz * 2);
-      visit(level - 1, ix * 2, iz * 2 + 1);
-      visit(level - 1, ix * 2 + 1, iz * 2 + 1);
-      return;
-    }
-    const key = tileKey(level, ix, iz);
+  /** The present view wants this tile (selectTiles). */
+  function want(key, level, x0, z0, size, d) {
     desired.add(key);
     let tile = tiles.get(key);
     if (!tile) {
-      tile = { key, level, x0, z0, size, state: 'queued', mesh: null, priority: d, wanted: true, cancelled: false };
-      tiles.set(key, tile);
+      tile = newTile(key, level, x0, z0, size, d);
       queue.push(tile);
     }
     tile.priority = d + size * 0.05;
+  }
+
+  /** @returns {Tile} */
+  function newTile(key, level, x0, z0, size, d) {
+    /** @type {Tile} */
+    const tile = { key, level, x0, z0, size, state: 'queued', mesh: null, priority: d, wanted: false, pinned: false, cancelled: false };
+    tiles.set(key, tile);
+    return tile;
+  }
+
+  // --- Tiles built ahead for a saved spot (`pin`) -----------------------------------------
+  // Continue jumps the camera across the map. While the loading screen is up the preloader
+  // names the spot, and the workers build its near ground whenever the present view needs
+  // nothing: pinned tiles have their own queue, stay hidden, are never evicted by the present
+  // view and never evict its tiles. The first view after the jump takes the ones it wants;
+  // the rest are freed, not pooled.
+  /** @type {{ x: number, z: number }|null} */
+  let pinEye = null;
+  /** A jump (game start, teleport) has happened: the pins go once the camera is there. */
+  let pinSpent = false;
+  /** Pins exist, or have just been let go and must be freed. */
+  let pinning = false;
+
+  function updatePins() {
+    for (const tile of tiles.values()) tile.pinned = false;
+    if (pinEye) {
+      const present = [];
+      for (const key of desired) present.push(tiles.get(key));
+      for (const t of pinnedTiles(pinEye, present, quality, PIN_LIMIT[quality.name] ?? PIN_LIMIT.low)) {
+        let tile = tiles.get(t.key);
+        if (!tile) {
+          tile = newTile(t.key, t.level, t.x0, t.z0, t.size, t.d);
+          pinQueue.push(tile);
+        }
+        tile.pinned = true;
+        if (!desired.has(t.key)) tile.priority = t.d;
+      }
+    }
+    // Built or being built for a spot nobody goes to: free it. One still on screen is an
+    // ordinary stale tile from now on (resolveVisibility).
+    for (const tile of tiles.values()) {
+      if (tile.ahead && !tile.pinned && !desired.has(tile.key) && tile.state !== 'queued' && !tile.mesh?.visible) freeTile(tile);
+      tile.ahead = tile.pinned && !desired.has(tile.key);
+      if (tile.mesh) tile.mesh.userData.ahead = tile.ahead;
+    }
+  }
+
+  /** Release a tile that was never shown, with its mesh (the pool does not keep it). */
+  function freeTile(tile) {
+    const mesh = tile.mesh;
+    tile.mesh = null;
+    releaseTile(tile);
+    if (!mesh) return;
+    group.remove(mesh);
+    mesh.geometry.dispose();
+    mesh.userData.detail.dispose();
+    sand.releaseTileMaterial(mesh.material);
+  }
+
+  /** Queued tiles go to the queue of the view that wants them; unwanted ones are dropped. */
+  function sortQueues() {
+    const queued = queue.concat(pinQueue);
+    queue.length = pinQueue.length = 0;
+    for (const t of queued) {
+      if (t.wanted) queue.push(t);
+      else if (t.pinned) pinQueue.push(t);
+      else tiles.delete(t.key);
+    }
+    // nearest last (popped first)
+    queue.sort((a, b) => b.priority - a.priority);
+    pinQueue.sort((a, b) => b.priority - a.priority);
   }
 
   function rebuildDesired() {
@@ -350,27 +411,12 @@ export function createTerrainSystem(ctx) {
     camX = camera.position.x;
     camZ = camera.position.z;
     camLift = Math.max(0, camera.position.y - heightAt(camX, camZ) - 30);
-    const vd = quality.viewDistance;
-    const r0 = Math.floor((camX - vd) / ROOT);
-    const r1 = Math.floor((camX + vd) / ROOT);
-    const c0 = Math.floor((camZ - vd) / ROOT);
-    const c1 = Math.floor((camZ + vd) / ROOT);
-    for (let iz = c0; iz <= c1; iz++) for (let ix = r0; ix <= r1; ix++) visit(MAX_LEVEL, ix, iz);
+    selectTiles({ x: camX, z: camZ, lift: camLift }, quality, want);
+    if (pinning) updatePins();
+    if (!pinEye) pinning = false; // the pins are gone, nothing left to look after
     for (const tile of tiles.values()) tile.wanted = desired.has(tile.key);
-    // Drop queued tiles that are no longer wanted.
-    for (let i = queue.length - 1; i >= 0; i--) {
-      const t = queue[i];
-      if (!t.wanted) {
-        queue.splice(i, 1);
-        tiles.delete(t.key);
-      }
-    }
-    queue.sort((a, b) => b.priority - a.priority); // nearest last (popped first)
+    sortQueues();
     dirty = true;
-  }
-
-  function overlaps(a, b) {
-    return a.x0 < b.x0 + b.size && b.x0 < a.x0 + a.size && a.z0 < b.z0 + b.size && b.z0 < a.z0 + a.size;
   }
 
   /** Decide which ready tiles draw: keep stale tiles until their replacements are ready. */
@@ -379,6 +425,9 @@ export function createTerrainSystem(ctx) {
     kept.length = 0;
     for (const tile of tiles.values()) {
       if (tile.wanted || tile.state !== 'ready') continue;
+      // A tile of the saved spot counts only while it is on screen: the present view has just
+      // stopped wanting it. One that was never shown stays hidden.
+      if (tile.pinned && !tile.mesh.visible) continue;
       let needed = false;
       for (const key of desired) {
         const d = tiles.get(key);
@@ -388,14 +437,16 @@ export function createTerrainSystem(ctx) {
         }
       }
       if (needed) kept.push(tile);
+      else if (tile.pinned) tile.mesh.visible = false; // kept for the jump, hidden from here on
       else releaseTile(tile);
     }
     // Stale tiles that are not ready and not wanted are cancelled.
     for (const tile of tiles.values()) {
-      if (!tile.wanted && tile.state === 'building') releaseTile(tile);
+      if (!tile.wanted && !tile.pinned && tile.state === 'building') releaseTile(tile);
     }
     for (const tile of tiles.values()) {
       if (!tile.mesh) continue;
+      if (tile.ahead) continue; // settled above: on screen only until its replacements are ready
       if (!tile.wanted) {
         tile.mesh.visible = true;
         continue;
@@ -414,7 +465,7 @@ export function createTerrainSystem(ctx) {
   function dispatch() {
     if (liveWorkers === 0) {
       // Main-thread fallback: one tile per frame.
-      const tile = queue.pop();
+      const tile = queue.pop(); // never a pinned one: that would cost the title its frames
       if (!tile) return;
       const reuse = freeBuffers.pop() || null;
       const r = buildTileData(tile.x0, tile.z0, tile.size, N, reuse);
@@ -423,8 +474,10 @@ export function createTerrainSystem(ctx) {
     }
     for (let w = 0; w < workers.length; w++) {
       if (!workers[w]) continue;
-      while (workerLoad[w] < INFLIGHT_PER_WORKER && queue.length) {
-        const tile = queue.pop();
+      while (workerLoad[w] < INFLIGHT_PER_WORKER) {
+        const tile = queue.pop() ?? pinQueue.pop();
+        if (!tile) break;
+        if (workerLoad[w] === 0) workerSeen[w] = performance.now();
         tile.state = 'building';
         const id = nextId++;
         idToTile.set(id, tile);
@@ -454,14 +507,18 @@ export function createTerrainSystem(ctx) {
   let boost = 0;
   const onJump = () => {
     boost = 1;
+    pinSpent = true;
     dirty = true;
     rebuildTimer = REBUILD_INTERVAL;
   };
   const offTeleport = ctx.events.on('player:teleport', onJump);
   const offStart = ctx.events.on('game:start', onJump);
 
-  /** ready: every wanted tile is built and applied (wait on this before screenshots). */
-  const stats = { tiles: 0, visible: 0, pending: 0, ready: false };
+  /**
+   * ready: every wanted tile is built and applied (wait on this before screenshots). The four
+   * speak for the present view; pinned / pinnedReady count the tiles of the saved spot.
+   */
+  const stats = { tiles: 0, visible: 0, pending: 0, ready: false, pinned: 0, pinnedReady: 0 };
 
   return {
     /** Shared terrain material wrapper (uniforms: uWakePoints, uWind, textures). */
@@ -472,12 +529,43 @@ export function createTerrainSystem(ctx) {
     farShadow,
     textures,
     stats,
+    /**
+     * Build the near ground of a place the camera will jump to, behind everything the present
+     * view needs, and keep it (hidden) until the jump. Null lets it go.
+     * @param {{ x: number, z: number }|null} eye where the camera will be
+     * @returns {boolean} false: not done (no worker; the main thread would pay for it)
+     */
+    pin(eye) {
+      if (eye && liveWorkers === 0) return false;
+      pinEye = eye ? { x: eye.x, z: eye.z } : null;
+      pinSpent = false;
+      pinning = true;
+      dirty = true;
+      rebuildTimer = REBUILD_INTERVAL;
+      return !!eye;
+    },
+    /**
+     * Retire every worker that has had work for `ms` without one answer (hung, or its answers
+     * are lost): its tiles go to the other workers, or to the main thread when none is left.
+     * @param {number} ms @returns {number} workers retired
+     */
+    retireSilent(ms) {
+      let n = 0;
+      for (let i = 0; i < workers.length; i++) {
+        if (!workers[i] || workerLoad[i] === 0 || performance.now() - workerSeen[i] < ms) continue;
+        onWorkerError(i, new Error(`no answer for ${Math.round(performance.now() - workerSeen[i])} ms`));
+        n++;
+      }
+      return n;
+    },
     /** @param {number} dt @param {number} t */
     update(dt, t) {
       rebuildTimer += dt;
       const moved = Math.abs(camera.position.x - lastCam.x) + Math.abs(camera.position.z - lastCam.z) > 8;
       if (rebuildTimer >= REBUILD_INTERVAL && (moved || dirty)) {
         rebuildTimer = 0;
+        if (pinSpent && moved) pinEye = null; // the camera has jumped: this view takes what it wants
+        if (moved || boost <= 0) pinSpent = false;
         lastCam.copy(camera.position);
         rebuildDesired();
       }
@@ -499,17 +587,43 @@ export function createTerrainSystem(ctx) {
         resolveVisibility();
         let vis = 0;
         let pending = 0;
+        let ahead = 0;
+        stats.pinned = stats.pinnedReady = 0;
         for (const tile of tiles.values()) {
+          if (tile.ahead) ahead++;
+          if (tile.pinned) {
+            stats.pinned++;
+            if (tile.state === 'ready') stats.pinnedReady++;
+          }
           if (tile.mesh && tile.mesh.visible) vis++;
           if (tile.wanted && tile.state !== 'ready') pending++;
         }
-        stats.tiles = tiles.size;
+        stats.tiles = tiles.size - ahead;
         stats.visible = vis;
         stats.pending = pending;
         stats.ready = pending === 0;
       }
       farShadow.update(camera.position, ctx.world.sunDir, dt);
       sand.update(ctx.world.wind, t, dt, ctx.world.sunDir);
+      // v2-terrain S2 / S1: ground bounce from the sky's light state; dawn moisture by the
+      // time of day (1 at 0.24-0.27, gone by 0.33).
+      const atmo = ctx.world.atmo;
+      if (atmo) {
+        sand.uniforms.uBounceCol.value.copy(atmo.uniforms.uBounceCol.value).multiplyScalar(1 - atmo.uniforms.uStorm.value * 0.5);
+        sand.uniforms.uSwExposure.value = atmo.uniforms.uExposure.value;
+        // v2-terrain K4 (High+): cloud shadows follow the dome's cumulus (same tile, drift, cover); by
+        // day only, none in storms.
+        const cl = atmo.cloud;
+        if (cl) {
+          sand.uniforms.uSwCloud.value = cl.uCloud.value;
+          sand.uniforms.uSwCloudOff.value.copy(cl.uCloudOff.value);
+          const sy = ctx.world.sunDir ? ctx.world.sunDir.y : 1;
+          const day = Math.min(1, Math.max(0, (sy - 0.02) / 0.13));
+          sand.uniforms.uSwCloudK.value.set(cl.uCover.value, cl.uCloudOn.value * day * (1 - atmo.uniforms.uStorm.value));
+        }
+      }
+      const tod = ctx.world.time ? ctx.world.time.t : 0.5;
+      sand.uniforms.uDew.value = tod < 0.24 ? (tod > 0.2 ? (tod - 0.2) / 0.04 : 0) : tod <= 0.27 ? 1 : tod < 0.33 ? 1 - (tod - 0.27) / 0.06 : 0;
       updateCasting(dt);
       updateDrawOrder(dt);
     },

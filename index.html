@@ -2,36 +2,83 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0e0a07" />
     <meta name="color-scheme" content="dark" />
-    <title>Sandwake: ride the Waker across an open desert</title>
-    <meta name="description" content="Sandwake is an original open-world desert game for desktop browsers. Sound the horn, ride a colossal burrowing Waker across the Vael Erg and wake seven beacon spires. Free, no install; needs WebGL2, a keyboard and a mouse." />
-    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-    <!-- Social card image tags are added with the live link, as absolute URLs (docs/RELEASE.md). -->
+    <title>Sandwake: call the Waker, ride the open desert</title>
+    <meta name="description" content="Sandwake is an original open-world desert game for desktop browsers. Stomp the sand, ride a colossal burrowing Waker across the Vael Erg and wake seven beacon spires. Free, no install; needs WebGL2, a keyboard and a mouse." />
+    <link rel="canonical" href="https://micolekurt.github.io/sandwake/" />
+    <!-- Brand files: public/brand/ (docs/brand.md); PNGs rebuilt by node tools/brand/build.mjs. -->
+    <link rel="icon" type="image/svg+xml" href="./brand/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./brand/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="./brand/favicon-16.png" />
+    <link rel="apple-touch-icon" href="./brand/apple-touch-icon.png" />
+    <link rel="manifest" href="./brand/site.webmanifest" />
+    <!-- Link previews need absolute URLs on the live site (checked by tools/check-release.mjs). -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Sandwake" />
+    <meta property="og:url" content="https://micolekurt.github.io/sandwake/" />
     <meta property="og:title" content="Sandwake" />
     <meta property="og:description" content="An original open-world desert game in the browser: call a colossal Waker, ride it across the dunes and wake seven beacon spires." />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content="https://micolekurt.github.io/sandwake/brand/social-card.png" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta property="og:image:alt" content="The Caller in his cape stands on a dune before a colossal Waker, its jaws open and lined with curved teeth, beside the Sandwake wordmark." />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Sandwake" />
     <meta name="twitter:description" content="An original open-world desert game in the browser: call a colossal Waker, ride it across the dunes and wake seven beacon spires." />
+    <meta name="twitter:image" content="https://micolekurt.github.io/sandwake/brand/social-card.png" />
+    <meta name="twitter:image:alt" content="The Caller in his cape stands on a dune before a colossal Waker, its jaws open and lined with curved teeth, beside the Sandwake wordmark." />
     <style>
-      /* Critical loading-screen style, so the first paint is the calm dark screen (the full
-         style is src/ui/loading.css, bundled with the game). */
-      #boot { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; overflow: auto; background: #0e0a07; color: #f3ead8; font: 16px/1.5 'Segoe UI', system-ui, sans-serif; }
-      #boot[hidden] { display: none; }
-      #boot .b-err, #boot .b-touch { display: none; }
-      #boot .b-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
-      #boot .b-col { max-width: 36em; padding: 24px; }
-      #boot .b-word { margin: 0 0 24px; font: 32px/1 Georgia, serif; letter-spacing: 0.3em; text-align: center; }
-      #boot button { padding: 8px 20px; border: 1px solid #f3ead8; background: none; color: #f3ead8; font: inherit; cursor: pointer; }
-      html[data-boot] #boot .b-load { display: none; }
-      html[data-boot='nogl'] #boot [data-err='nogl'],
-      html[data-boot='fetch'] #boot [data-err='fetch'],
-      html[data-boot='lost'] #boot [data-err='lost'],
-      html[data-boot='error'] #boot [data-err='error'],
-      #boot .b-noscript { display: block; }
+      /* Critical loading screen (src/ui/loading/view.js): the first paint is already this screen. */
+      #boot{position:fixed;inset:0;z-index:100;display:flex;overflow:hidden auto;background:#0e0a07;color:#f3ead8;font:400 15px/1.5 'Segoe UI Variable Text','Segoe UI',system-ui,-apple-system,'Helvetica Neue','Noto Sans',Arial,sans-serif;-webkit-font-smoothing:antialiased;transition:opacity .9s cubic-bezier(.22,.61,.36,1)}
+      #boot[hidden]{display:none}
+      #boot .b-sky,#boot .b-vig,#boot .b-ridge{position:fixed;pointer-events:none}
+      #boot .b-sky{inset:0;background:radial-gradient(72% 44% at 50% 64%,rgba(122,61,22,.38),rgba(122,61,22,.12) 46%,rgba(122,61,22,0) 74%),linear-gradient(#090604,#0e0a07 48%,#130c07);animation:b-breathe 9s ease-in-out infinite alternate}
+      #boot .b-ridge{left:0;bottom:0;width:max(200vw,200vh);height:50vh;will-change:transform;animation:b-drift 160s linear infinite}
+      #boot .b-r2{animation-duration:110s}
+      #boot .b-r3{animation-duration:70s}
+      #boot .b-ridge svg{display:block;width:100%;height:100%}
+      #boot .b-vig{inset:0;background:radial-gradient(120% 90% at 50% 46%,rgba(0,0,0,0) 52%,rgba(0,0,0,.55))}
+      #boot .b-col{position:relative;margin:auto;display:flex;flex-direction:column;align-items:center;width:min(560px,72vw);box-sizing:content-box;padding:max(24px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));transform:translateY(-4vh);text-align:center;translate:0 0;transition:translate .9s cubic-bezier(.22,.61,.36,1)}
+      #boot .b-mark{display:block;height:72px;width:138px;overflow:visible}
+      #boot .b-word{display:block;width:420px;max-width:100%;height:auto;margin-top:20px}
+      #boot .b-seg{opacity:.16;transition:opacity .8s}
+      #boot .b-seg.on{opacity:1}
+      #boot .b-load{width:100%;margin-top:44px}
+      #boot .b-num{display:flex;justify-content:center;align-items:flex-start;margin:0;font-weight:200;font-size:96px;line-height:.9;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:#f3ead8}
+      #boot .b-pc{margin:.1em 0 0 .06em;font-size:.3em;font-weight:400;color:#e8b860}
+      #boot .b-track{position:relative;height:1px;margin-top:18px;background:rgba(243,234,216,.16)}
+      #boot .b-fill{position:absolute;left:0;top:-.5px;width:100%;height:2px;overflow:hidden;transform-origin:0 50%;transform:scaleX(0);background:linear-gradient(90deg,#b8842f,#e8b860 60%,#f6dc9a)}
+      #boot .b-fill::after{content:'';position:absolute;inset:0;width:28%;background:linear-gradient(90deg,rgba(255,248,230,0),rgba(255,248,230,.9),rgba(255,248,230,0));animation:b-glint 2.4s cubic-bezier(.45,0,.55,1) infinite}
+      #boot .b-tip{position:absolute;inset:0;transform:translateX(0);opacity:0;transition:opacity .4s}
+      #boot .b-tip::after{content:'';position:absolute;left:-3px;top:-2.5px;width:6px;height:6px;border-radius:50%;background:#f6dc9a;box-shadow:0 0 6px 2px rgba(246,220,154,.65),0 0 18px 4px rgba(232,184,96,.25)}
+      #boot .b-step{margin:16px 0 0;min-height:1.5em;font-size:12px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:#c9bda6}
+      #boot .b-sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+      #boot .b-hint{max-width:30em;margin:10px auto 0;font-size:13px;line-height:1.45;color:#b3a58c}#boot .b-hint[hidden]{display:none}
+      #boot .b-err,#boot .b-slow{display:none}
+      #boot .b-slow:not([hidden]){display:block;margin-top:22px;color:#f3ead8}
+      #boot .b-err{max-width:34em;margin-top:32px;text-align:left}
+      #boot .b-err h2{margin:0 0 12px;font:400 26px/1.2 'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;text-align:center;color:#f3ead8}
+      #boot .b-err ul{margin:12px 0;padding-left:1.2em;color:#c9bda6}
+      #boot .b-acts{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin:20px 0 0}
+      #boot button{min-height:44px;padding:0 28px;border:1px solid rgba(232,184,96,.75);border-radius:2px;background:rgba(14,10,7,.7);color:#f3ead8;font:600 12px/1 inherit;font-family:inherit;letter-spacing:.18em;text-transform:uppercase;cursor:pointer}
+      #boot button:hover{background:#e8b860;color:#0e0a07}#boot button:focus-visible{outline:2px solid #f6dc9a;outline-offset:3px}
+      html[data-boot] #boot .b-load{display:none}
+      html[data-boot=nogl] #boot [data-err=nogl],html[data-boot=fetch] #boot [data-err=fetch],html[data-boot=lost] #boot [data-err=lost],html[data-boot=error] #boot [data-err=error],#boot .b-noscript{display:block}
+      #boot[data-state=done]{opacity:0;pointer-events:none}
+      #boot[data-state=done] .b-col{translate:0 -8px}
+      @keyframes b-drift{to{transform:translateX(-50%)}}
+      @keyframes b-breathe{from{opacity:.85}to{opacity:1}}
+      @keyframes b-glint{from{transform:translateX(-110%)}to{transform:translateX(380%)}}
+      @media (max-width:600px) and (min-height:481px){#boot .b-col{width:min(84vw,420px);transform:translateY(-6vh)}#boot .b-mark{width:107px;height:56px}#boot .b-word{width:76%;margin-top:16px}#boot .b-load{margin-top:36px}#boot .b-num{font-size:72px}#boot .b-track{margin-top:16px}#boot .b-step{margin-top:14px}}
+      @media (max-height:480px){#boot .b-col{width:min(52vw,420px);transform:none;padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(12px,env(safe-area-inset-bottom))}#boot .b-mark{width:69px;height:36px}#boot .b-word{width:240px;margin-top:8px}#boot .b-load{margin-top:18px}#boot .b-num{font-size:44px}#boot .b-track{margin-top:10px}#boot .b-step{margin-top:8px;font-size:11px}#boot .b-hint{margin-top:4px;font-size:12px}}
+      @media (max-width:480px){#boot .b-acts{flex-direction:column}#boot .b-acts button{width:100%}}
+      @media (max-width:360px){#boot .b-step{letter-spacing:.12em}}
+      @media (prefers-reduced-motion:reduce){#boot .b-sky,#boot .b-ridge,#boot .b-fill::after{animation:none}#boot .b-fill::after{display:none}#boot,#boot .b-seg{transition-duration:.2s}#boot .b-col{transition:none}#boot[data-state=done] .b-col{translate:none}}
+      /* Title brand lockup (public/brand/logo.svg) on narrow portrait screens: the polish layer's
+         46-52vw column leaves the lockup under 200 px and wraps the tagline. */
+      @media (max-width:600px) and (orientation:portrait){:root[data-polish] #ui #title .brand.brand:has(>.sw-brand-logo){width:min(72vw,400px)}:root[data-polish] #ui #title .brand:has(>.sw-brand-logo) .tagline{white-space:nowrap;letter-spacing:.3em}}
     </style>
     <script>
       // Before the game bundle: flag a missing WebGL2 (the loading screen switches to its
@@ -65,11 +112,12 @@
           true
         );
         // A browser too old for the bundle's syntax may stop without any event: if the
-        // loading screen has not started 5 s after the page loaded, say so.
+        // loading screen has not started 30 s after the page loaded, say so. Until the bundle runs the
+        // step line reads "Downloading the game" (the module stage of src/ui/loading/stages.js).
         window.addEventListener('load', function () {
           setTimeout(function () {
             startFailed('The game script did not start (the browser may be too old for it).');
-          }, 5000);
+          }, 30000);
         });
         document.addEventListener('click', function (e) {
           var b = e.target && e.target.closest && e.target.closest('#boot [data-act="reload"]');
@@ -95,31 +143,41 @@
       <div id="map-root"></div>
       <main id="title">
         <div class="brand">
-          <svg class="logo" viewBox="0 0 1200 260" aria-hidden="true">
+          <!-- Brand lockup (public/brand/logo.svg paths), mark set flush left over the S for the
+               left-aligned title. Class sw-wordmark keeps the polish layer from mounting its own
+               serif wordmark beside it, so the loading screen and the title share one logotype. -->
+          <svg class="logo sw-wordmark sw-brand-logo" viewBox="30 38 816 262" aria-hidden="true" focusable="false" style="margin-left: 0">
             <defs>
-              <linearGradient id="lg" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stop-color="#fbf3e2" />
-                <stop offset="0.55" stop-color="#f3ead8" />
-                <stop offset="1" stop-color="#d9b77e" />
+              <linearGradient id="sw-title-gold" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="76" y2="0">
+                <stop offset="0" stop-color="#b8842f" />
+                <stop offset="0.5" stop-color="#e8b860" />
+                <stop offset="1" stop-color="#f6dc9a" />
               </linearGradient>
-              <filter id="grit" x="-2%" y="-10%" width="104%" height="120%">
-                <feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="2" seed="7" result="n" />
-                <feDisplacementMap in="SourceGraphic" in2="n" scale="2" xChannelSelector="R" yChannelSelector="G" />
-              </filter>
-              <mask id="dune">
-                <path filter="url(#grit)" fill="#fff" d="M0 0H1200V156C1010 146 800 142 600 154S170 134 0 140Z" />
-              </mask>
-              <!-- Clean hard stop just under the crest: grit may roughen the cut, never extend below it. -->
-              <clipPath id="dune-clip">
-                <path d="M0 0H1200V157C1010 147 800 143 600 155S170 135 0 141Z" />
+              <clipPath id="sw-title-above">
+                <path d="M6 70 C26 70 40 60 54 58 C64 57 70 66 90 68 V0 H6 Z" />
+              </clipPath>
+              <clipPath id="sw-title-band">
+                <rect x="-14" y="-4" width="830" height="108" />
               </clipPath>
             </defs>
-            <text class="word" mask="url(#dune)" clip-path="url(#dune-clip)" x="600" y="170" text-anchor="middle" textLength="1060" lengthAdjust="spacing" font-size="150" font-weight="400" fill="url(#lg)">SANDWAKE</text>
-            <path class="crest" d="M0 140C170 134 400 166 600 154S1010 146 1200 156" fill="none" stroke="#f3ead8" stroke-opacity=".7" stroke-width="1.5" />
-            <path class="wake" d="M0 148C170 142 400 174 600 162S1010 154 1200 164" fill="none" stroke="#58d6c4" stroke-opacity=".55" stroke-width="1.2" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />
+            <g transform="translate(25.2 -38.5) scale(2.3)">
+              <path d="M20.27 67.9 A28 28 0 0 1 75.73 67.9" fill="none" stroke="url(#sw-title-gold)" stroke-width="9" stroke-dasharray="9.56 2.2" clip-path="url(#sw-title-above)" />
+              <path d="M6 70 C26 70 40 60 54 58 C64 57 70 66 90 68" fill="none" stroke="#f3ead8" stroke-width="2.5" stroke-linecap="round" />
+              <path d="M62 76 C70 75.2 78 77 87 77" fill="none" stroke="#e8b860" stroke-width="1.75" stroke-linecap="round" opacity="0.6" />
+            </g>
+            <g transform="translate(39 192)" fill="none" stroke="#f3ead8" stroke-width="8" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="10" clip-path="url(#sw-title-band)">
+              <path d="M52 14 C44 4 32 0 26 0 C10 0 2 12 2 24 C2 40 14 46 28 50 C42 54 54 60 54 76 C54 90 42 100 28 100 C16 100 6 94 0 84" />
+              <path transform="translate(90 0)" d="M-2.28 106 L38 0 L78.28 106 M14 68 H62" />
+              <path transform="translate(197 0)" d="M0 100 V0 L70 100 V0" />
+              <path transform="translate(301 0)" d="M0 0 H26 C54 0 68 22 68 50 C68 78 54 100 26 100 H0 Z" />
+              <path transform="translate(403 0)" d="M-1.56 -6 L26 100 L52 22 L78 100 L105.56 -6" />
+              <path transform="translate(538 0)" d="M-2.28 106 L38 0 L78.28 106 M14 68 H62" />
+              <path transform="translate(648 0)" d="M0 0 V100 M68.2 -6 L2 58 M22 40 L68.2 106" />
+              <path transform="translate(746 0)" d="M54 0 H0 V100 H54 M0 50 H44" />
+            </g>
           </svg>
           <h1 class="sr-only">Sandwake</h1>
-          <p class="label tagline">Call <span>·</span> Tether <span>·</span> Ride</p>
+          <p class="label tagline">Call <span>·</span> Hook <span>·</span> Ride</p>
         </div>
         <nav aria-label="Main">
           <p class="label status">Reading the dunes…</p>
@@ -134,24 +192,56 @@
       <div id="live" class="sr-only" aria-live="polite"></div>
       <div id="fade"></div>
     </div>
-    <!-- Loading screen and start-up failure messages (src/ui/loading.js, loading.css). -->
+    <!-- Loading screen and start-up failure messages (src/ui/loading.js, src/ui/loading/view.js).
+         Painted before any script: markup and critical style are inline, no image or font. -->
     <div id="boot" data-state="loading">
-      <div class="b-glow" aria-hidden="true"></div>
+      <div class="b-sky" aria-hidden="true"></div>
+      <div class="b-ridge b-r1" aria-hidden="true"><svg viewBox="0 0 2400 300" preserveAspectRatio="none"><path fill="#1a120b" d="M0 128.1C20 125.3 40 124.1 60 123.6C80 123.0 100 124.1 120 124.8C140 125.6 160 127.1 180 128.1C200 129.1 220 130.0 240 130.8C260 131.6 280 132.0 300 132.8C320 133.6 340 134.4 360 135.6C380 136.8 400 138.4 420 139.9C440 141.5 460 143.4 480 144.9C500 146.3 520 147.7 540 148.7C560 149.7 580 150.2 600 150.9C620 151.7 640 152.0 660 153.3C680 154.7 700 156.3 720 158.8C740 161.3 760 164.9 780 168.5C800 172.0 820 176.8 840 180.1C860 183.3 880 186.9 900 188.1C920 189.4 940 189.4 960 187.5C980 185.5 1000 181.3 1020 176.4C1040 171.6 1060 164.5 1080 158.6C1100 152.6 1120 145.5 1140 140.5C1160 135.4 1180 130.9 1200 128.1C1220 125.3 1240 124.1 1260 123.6C1280 123.0 1300 124.1 1320 124.8C1340 125.6 1360 127.1 1380 128.1C1400 129.1 1420 130.0 1440 130.8C1460 131.6 1480 132.0 1500 132.8C1520 133.6 1540 134.4 1560 135.6C1580 136.8 1600 138.4 1620 139.9C1640 141.5 1660 143.4 1680 144.9C1700 146.3 1720 147.7 1740 148.7C1760 149.7 1780 150.2 1800 150.9C1820 151.7 1840 152.0 1860 153.3C1880 154.7 1900 156.3 1920 158.8C1940 161.3 1960 164.9 1980 168.5C2000 172.0 2020 176.8 2040 180.1C2060 183.3 2080 186.9 2100 188.1C2120 189.4 2140 189.4 2160 187.5C2180 185.5 2200 181.3 2220 176.4C2240 171.6 2260 164.5 2280 158.6C2300 152.6 2320 145.5 2340 140.5C2360 135.4 2380 130.9 2400 128.1V300H0Z"/></svg></div>
+      <div class="b-ridge b-r2" aria-hidden="true"><svg viewBox="0 0 2400 300" preserveAspectRatio="none"><path fill="#22170d" d="M0 178.8C20 183.2 40 188.2 60 191.1C80 194.0 100 195.8 120 196.2C140 196.6 160 194.9 180 193.6C200 192.4 220 189.5 240 188.5C260 187.5 280 186.6 300 187.8C320 188.9 340 191.8 360 195.5C380 199.2 400 205.1 420 209.9C440 214.8 460 220.8 480 224.5C500 228.1 520 231.2 540 232.0C560 232.8 580 231.5 600 229.2C620 226.8 640 222.3 660 217.9C680 213.5 700 207.8 720 202.8C740 197.9 760 192.7 780 188.1C800 183.5 820 179.3 840 175.3C860 171.3 880 167.6 900 164.3C920 161.0 940 157.7 960 155.5C980 153.3 1000 151.3 1020 151.0C1040 150.8 1060 151.6 1080 153.8C1100 156.0 1120 160.1 1140 164.2C1160 168.4 1180 174.3 1200 178.8C1220 183.2 1240 188.2 1260 191.1C1280 194.0 1300 195.8 1320 196.2C1340 196.6 1360 194.9 1380 193.6C1400 192.4 1420 189.5 1440 188.5C1460 187.5 1480 186.6 1500 187.8C1520 188.9 1540 191.8 1560 195.5C1580 199.2 1600 205.1 1620 209.9C1640 214.8 1660 220.8 1680 224.5C1700 228.1 1720 231.2 1740 232.0C1760 232.8 1780 231.5 1800 229.2C1820 226.8 1840 222.3 1860 217.9C1880 213.5 1900 207.8 1920 202.8C1940 197.9 1960 192.7 1980 188.1C2000 183.5 2020 179.3 2040 175.3C2060 171.3 2080 167.6 2100 164.3C2120 161.0 2140 157.7 2160 155.5C2180 153.3 2200 151.3 2220 151.0C2240 150.8 2260 151.6 2280 153.8C2300 156.0 2320 160.1 2340 164.2C2360 168.4 2380 174.3 2400 178.8V300H0Z"/></svg></div>
+      <div class="b-ridge b-r3" aria-hidden="true"><svg viewBox="0 0 2400 300" preserveAspectRatio="none"><path fill="#2c1d10" d="M0 246.2C20 247.6 40 249.4 60 250.9C80 252.4 100 254.0 120 255.2C140 256.4 160 257.5 180 258.3C200 259.0 220 259.7 240 259.9C260 260.1 280 260.2 300 259.5C320 258.8 340 257.8 360 255.8C380 253.7 400 250.8 420 247.1C440 243.4 460 238.4 480 233.7C500 228.9 520 223.0 540 218.5C560 214.0 580 209.2 600 206.5C620 203.8 640 202.2 660 202.3C680 202.4 700 204.5 720 207.2C740 209.9 760 214.5 780 218.5C800 222.4 820 227.4 840 230.9C860 234.5 880 237.7 900 239.7C920 241.7 940 242.5 960 243.0C980 243.5 1000 242.8 1020 242.6C1040 242.3 1060 241.6 1080 241.6C1100 241.6 1120 241.9 1140 242.7C1160 243.5 1180 244.9 1200 246.2C1220 247.6 1240 249.4 1260 250.9C1280 252.4 1300 254.0 1320 255.2C1340 256.4 1360 257.5 1380 258.3C1400 259.0 1420 259.7 1440 259.9C1460 260.1 1480 260.2 1500 259.5C1520 258.8 1540 257.8 1560 255.8C1580 253.7 1600 250.8 1620 247.1C1640 243.4 1660 238.4 1680 233.7C1700 228.9 1720 223.0 1740 218.5C1760 214.0 1780 209.2 1800 206.5C1820 203.8 1840 202.2 1860 202.3C1880 202.4 1900 204.5 1920 207.2C1940 209.9 1960 214.5 1980 218.5C2000 222.4 2020 227.4 2040 230.9C2060 234.5 2080 237.7 2100 239.7C2120 241.7 2140 242.5 2160 243.0C2180 243.5 2200 242.8 2220 242.6C2240 242.3 2260 241.6 2280 241.6C2300 241.6 2320 241.9 2340 242.7C2360 243.5 2380 244.9 2400 246.2V300H0Z"/><path fill="none" stroke="#b8842f" stroke-opacity=".35" stroke-width="1" vector-effect="non-scaling-stroke" d="M0 246.2C20 247.6 40 249.4 60 250.9C80 252.4 100 254.0 120 255.2C140 256.4 160 257.5 180 258.3C200 259.0 220 259.7 240 259.9C260 260.1 280 260.2 300 259.5C320 258.8 340 257.8 360 255.8C380 253.7 400 250.8 420 247.1C440 243.4 460 238.4 480 233.7C500 228.9 520 223.0 540 218.5C560 214.0 580 209.2 600 206.5C620 203.8 640 202.2 660 202.3C680 202.4 700 204.5 720 207.2C740 209.9 760 214.5 780 218.5C800 222.4 820 227.4 840 230.9C860 234.5 880 237.7 900 239.7C920 241.7 940 242.5 960 243.0C980 243.5 1000 242.8 1020 242.6C1040 242.3 1060 241.6 1080 241.6C1100 241.6 1120 241.9 1140 242.7C1160 243.5 1180 244.9 1200 246.2C1220 247.6 1240 249.4 1260 250.9C1280 252.4 1300 254.0 1320 255.2C1340 256.4 1360 257.5 1380 258.3C1400 259.0 1420 259.7 1440 259.9C1460 260.1 1480 260.2 1500 259.5C1520 258.8 1540 257.8 1560 255.8C1580 253.7 1600 250.8 1620 247.1C1640 243.4 1660 238.4 1680 233.7C1700 228.9 1720 223.0 1740 218.5C1760 214.0 1780 209.2 1800 206.5C1820 203.8 1840 202.2 1860 202.3C1880 202.4 1900 204.5 1920 207.2C1940 209.9 1960 214.5 1980 218.5C2000 222.4 2020 227.4 2040 230.9C2060 234.5 2080 237.7 2100 239.7C2120 241.7 2140 242.5 2160 243.0C2180 243.5 2200 242.8 2220 242.6C2240 242.3 2260 241.6 2280 241.6C2300 241.6 2320 241.9 2340 242.7C2360 243.5 2380 244.9 2400 246.2"/></svg></div>
+      <div class="b-vig" aria-hidden="true"></div>
       <div class="b-col">
-        <p class="b-word" aria-hidden="true">SANDWAKE</p>
+        <svg class="b-mark" viewBox="2 26 92 48" aria-hidden="true">
+          <defs>
+            <linearGradient id="b-gold" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="76" y2="0"><stop offset="0" stop-color="#b8842f"/><stop offset=".5" stop-color="#e8b860"/><stop offset="1" stop-color="#f6dc9a"/></linearGradient>
+            <clipPath id="b-above"><path d="M6 70C26 70 40 60 54 58C64 57 70 66 90 68V0H6Z"/></clipPath>
+          </defs>
+          <g transform="translate(0 -8)">
+            <g fill="none" stroke="url(#b-gold)" stroke-width="9" clip-path="url(#b-above)"><path class="b-seg" d="M20.27 67.9A28 28 0 0 1 75.73 67.9" stroke-dasharray="9.56 200" stroke-dashoffset="0.00"/><path class="b-seg" d="M20.27 67.9A28 28 0 0 1 75.73 67.9" stroke-dasharray="9.56 200" stroke-dashoffset="-11.76"/><path class="b-seg" d="M20.27 67.9A28 28 0 0 1 75.73 67.9" stroke-dasharray="9.56 200" stroke-dashoffset="-23.52"/><path class="b-seg" d="M20.27 67.9A28 28 0 0 1 75.73 67.9" stroke-dasharray="9.56 200" stroke-dashoffset="-35.28"/><path class="b-seg" d="M20.27 67.9A28 28 0 0 1 75.73 67.9" stroke-dasharray="9.56 200" stroke-dashoffset="-47.04"/><path class="b-seg" d="M20.27 67.9A28 28 0 0 1 75.73 67.9" stroke-dasharray="9.56 200" stroke-dashoffset="-58.80"/><path class="b-seg" d="M20.27 67.9A28 28 0 0 1 75.73 67.9" stroke-dasharray="9.56 200" stroke-dashoffset="-70.56"/></g>
+            <path d="M6 70C26 70 40 60 54 58C64 57 70 66 90 68" fill="none" stroke="#f3ead8" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M62 76C70 75.2 78 77 87 77" fill="none" stroke="#e8b860" stroke-width="1.75" stroke-linecap="round" opacity=".6"/>
+          </g>
+        </svg>
+        <svg class="b-word" viewBox="0 0 830 124" aria-hidden="true">
+          <defs><clipPath id="b-band"><rect x="-14" y="-4" width="830" height="108"/></clipPath></defs>
+          <g transform="translate(14 12)" fill="none" stroke="#f3ead8" stroke-width="8" stroke-miterlimit="10" clip-path="url(#b-band)">
+            <path d="M52 14C44 4 32 0 26 0C10 0 2 12 2 24C2 40 14 46 28 50C42 54 54 60 54 76C54 90 42 100 28 100C16 100 6 94 0 84"/>
+            <path transform="translate(90 0)" d="M-2.28 106L38 0L78.28 106M14 68H62"/>
+            <path transform="translate(197 0)" d="M0 100V0L70 100V0"/>
+            <path transform="translate(301 0)" d="M0 0H26C54 0 68 22 68 50C68 78 54 100 26 100H0Z"/>
+            <path transform="translate(403 0)" d="M-1.56 -6L26 100L52 22L78 100L105.56 -6"/>
+            <path transform="translate(538 0)" d="M-2.28 106L38 0L78.28 106M14 68H62"/>
+            <path transform="translate(648 0)" d="M0 0V100M68.2 -6L2 58M22 40L68.2 106"/>
+            <path transform="translate(746 0)" d="M54 0H0V100H54M0 50H44"/>
+          </g>
+        </svg>
         <h1 class="b-sr">Sandwake</h1>
-        <div class="b-load" data-panel="load">
-          <div class="b-track" role="progressbar" aria-label="Loading Sandwake" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="b-fill"></div></div>
-          <p class="b-stage"><span class="b-label" aria-live="polite">Loading the game</span><span class="b-pct">0%</span></p>
-          <button type="button" class="b-go" hidden>Continue anyway</button>
+        <div class="b-load">
+          <p class="b-num" aria-hidden="true"><span class="b-n">0</span><span class="b-pc">%</span></p>
+          <div class="b-track" role="progressbar" aria-label="Loading Sandwake" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0 percent. Downloading the game."><div class="b-fill"></div><div class="b-tip"></div></div>
+          <p class="b-step" aria-live="polite">Downloading the game</p>
+          <p class="b-hint" hidden></p>
+          <div class="b-slow" role="alert" hidden>
+            <p>Still working on: <span class="b-slow-l">Downloading the game</span>. This is taking longer than expected.</p>
+            <p class="b-acts"><button type="button" data-act="reload">Retry</button><button type="button" data-act="wait">Keep waiting</button></p>
+          </div>
         </div>
-        <p class="b-touch">Sandwake is played with a keyboard and mouse. On a phone or touch screen you can watch the title scene, but you cannot play. Open this page on a desktop or laptop computer.</p>
         <noscript><style>#boot .b-load { display: none; }</style><div class="b-err b-noscript" role="alert"><h2>Sandwake needs JavaScript</h2><p>Turn on JavaScript for this site and reload the page.</p></div></noscript>
         <div class="b-err" data-err="nogl" role="alert">
           <h2>Sandwake needs WebGL2</h2>
           <p>Your browser did not give the game a WebGL2 graphics context, so it cannot draw the world.</p>
           <ul>
-            <li>Use a current Chrome, Edge, Firefox or Safari 16.4 or later on a desktop or laptop.</li>
+            <li>Use a current Chrome, Edge, Firefox or Safari 16.4 or later. On a phone or tablet, update the system and the browser; most phones from the last few years have WebGL2.</li>
             <li>Turn on hardware acceleration (graphics acceleration) in the browser settings, then restart the browser.</li>
             <li>Update your graphics driver.</li>
             <li>Check <code>chrome://gpu</code> (Chrome, Edge) or <code>about:support</code> (Firefox) to see whether WebGL2 is blocked.</li>

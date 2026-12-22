@@ -302,6 +302,9 @@ export function createPostSystem(ctx) {
     finishPass = null;
     if (quality.fxaa) {
       fxaaPass = new ShaderPass(FXAAShader);
+      // The edge search samples in a loop: name the mip level (there is only one), so the compiler has
+      // no gradient to take there (warning X3595 on Low and Medium).
+      fxaaPass.material.fragmentShader = fxaaPass.material.fragmentShader.replace('return texture( tex2D, uv );', 'return textureLod( tex2D, uv, 0.0 );');
       composer.addPass(fxaaPass);
       // A ShaderMaterial (not a shader object) so the uniforms are shared, not cloned.
       finishPass = new ShaderPass(
@@ -360,7 +363,7 @@ export function createPostSystem(ctx) {
       const elevDeg = (Math.asin(Math.max(-1, Math.min(1, e))) * 180) / Math.PI;
       const storm = world.storm;
       const night = world.atmo ? world.atmo.uniforms.uNight.value : Math.max(0, Math.min(1, (-e + 0.02) / 0.12));
-      gradeFor(elevDeg, night, storm, grade);
+      gradeFor(elevDeg, night, storm, grade, !world.time || world.time.t >= 0.5); // v2-terrain: dawn row on the morning side
 
       u.uExposure.value = exposure;
       u.uTime.value = t % 1000;

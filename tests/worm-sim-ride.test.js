@@ -38,12 +38,12 @@ describe('ride machine: horn', () => {
   it('cancel before 1.8 s, sound at 1.8 s', () => {
     const a = createRideMachine();
     const ea = horn(a, 1.79).map((e) => e.type);
-    expect(ea).toEqual(['horn:start', 'horn:cancel']);
+    expect(ea).toEqual(['horn:start', 'call:stomp', 'call:stomp', 'horn:cancel']);
     expect(a.state.phase).toBe('foot');
     const b = createRideMachine();
     const eb = run(b, HORN_TIME + DT, { hornDown: true });
-    expect(eb.map((e) => e.type)).toEqual(['horn:start', 'horn:sound', '_summon']);
-    expect(eb[1].payload).toEqual({ ok: true });
+    expect(eb.map((e) => e.type)).toEqual(['horn:start', 'call:stomp', 'call:stomp', 'call:stomp', 'horn:sound', '_summon']);
+    expect(eb[4].payload).toEqual({ ok: true });
     expect(b.state.phase).toBe('waiting');
   });
 
@@ -113,7 +113,7 @@ describe('ride machine: mount, ride, dismount', () => {
   it('dismount refused when fast or breaching, toast at most every 3 s; remount from idle', () => {
     const m = createRideMachine();
     m.mountNow();
-    const fast = run(m, 1, { ...READY, wormPhase: 'ridden', speed: 20, use: true });
+    const fast = run(m, 2.5, { ...READY, wormPhase: 'ridden', speed: 20, use: true });
     expect(fast.filter((e) => e.type === 'ui:toast').length).toBe(1);
     expect(m.state.phase).toBe('riding');
     run(m, 0.1, { ...READY, wormPhase: 'breach', speed: 8, use: true });
@@ -136,6 +136,15 @@ describe('ride machine: mount, ride, dismount', () => {
     expect(m.state.phase).toBe('riding');
     const later = run(m, 0.6, { ...READY, wormPhase: 'ridden', speed: 5, use: true }).map((e) => e.type);
     expect(later).toContain('ride:dismount');
+  });
+
+  it('E is ignored for those 2 s also when the Waker is fast at the landing and then slows', () => {
+    const m = createRideMachine();
+    m.mountNow();
+    const evs = [...run(m, 0.5, { ...READY, wormPhase: 'ridden', speed: 15, use: true }), ...run(m, 1.3, { ...READY, wormPhase: 'ridden', speed: 8, use: true })];
+    expect(evs.map((e) => e.type)).not.toContain('ride:dismount');
+    expect(evs.some((e) => e.type === 'ui:toast')).toBe(false);
+    expect(m.state.phase).toBe('riding');
   });
 
   it('worm:leave returns to foot; mountNow emits both events in order', () => {

@@ -110,7 +110,8 @@ describe('rear', () => {
     const sim = createWormSim(flat, mulberry32(4));
     sim.spawn(0, 0, 0, { phase: 'idle', emergence: 0.5, speed: 8 });
     sim.setRidden(true);
-    for (let i = 0; i < 120; i++) sim.step(DT, cmd());
+    // Up to the mounted set speed first: the body rides higher as it speeds up.
+    for (let i = 0; i < 360; i++) sim.step(DT, cmd());
     const saddleY0 = sim.state.saddle[1];
     sim.step(DT, cmd({ roar: true }));
     expect(drain(sim).some(([t]) => t === 'worm:roar')).toBe(true);

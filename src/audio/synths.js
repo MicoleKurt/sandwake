@@ -2,7 +2,7 @@
  * Synthesised sound effects (WP3): the shared DSP kit (seeded noise buffers, slow modulation
  * noise, shaper curves, impulse responses), the pure mapping laws, the continuous
  * state-driven layers (wind, sand, storm, the Waker's rumble, beacon voices) and every
- * event-driven one-shot (horn, footsteps, tether, breach, bells, UI ticks).
+ * event-driven one-shot (stomps, footsteps, hooks and reins, breach, bells, UI ticks).
  *
  * Nothing here touches `AudioContext` at import time; every node is built inside
  * `createSynths(ac, …)`, which also works on an `OfflineAudioContext` (the dev render check).
@@ -651,9 +651,12 @@ export const STEP_MAKEUP_DB = Object.freeze({ sand: 5.5, rock: 14.3, salt: 9, wa
  * level and are only checked for silence and overs.
  */
 export const PEAK_TARGET_DB = Object.freeze({
-  hornCharge: -24,
-  horn: -8,
-  hornFail: -16,
+  stomp: -9,
+  stompCall: -5,
+  stompFail: -14,
+  hookSet: -12,
+  hookFree: -18,
+  lineCreak: -30,
   reply: -20,
   exhale: -18,
   surge: -16,
@@ -687,9 +690,12 @@ export const STEP_SURFACES = Object.freeze(['sand', 'rock', 'salt', 'water']);
  * Names accepted by `play(name, opts)`; the dev render check renders each of them.
  */
 export const ONE_SHOTS = Object.freeze([
-  'hornCharge',
-  'horn',
-  'hornFail',
+  'stomp',
+  'stompCall',
+  'stompFail',
+  'hookSet',
+  'hookFree',
+  'lineCreak',
   'reply',
   'roar',
   'exhale',
@@ -772,58 +778,33 @@ export function createSynths(ac, opts) {
 
   // ---- one-shot recipes -------------------------------------------------------------------
 
-  /** The horn voice (spec 2.2). */
-  function hornVoice(v, t0, { ok = true, level = dbToGain(-8), charge = false } = {}) {
-    const dur = charge ? 1.8 : ok ? 3.6 : 0.4;
-    const f = P(4);
-    const t1 = t0 + dur + 0.05;
-    const vca = v.gain(0);
-    const lp = v.filter('lowpass', 400, 1.1);
-    const body = [v.filter('peaking', 480, 3, 8), v.filter('peaking', 1250, 4, 6), v.filter('peaking', 2700, 5, 3)];
-    const mix = v.gain(0.32);
-    const oscs = [v.osc('sawtooth', f, t0, t1), v.osc('sawtooth', f * Math.pow(2, 4 / 1200), t0, t1), v.osc('triangle', f / 2, t0, t1)];
-    oscs[0].connect(mix);
-    oscs[1].connect(mix);
-    oscs[2].connect(v.gain(dbToGain(-12) * 0.32)).connect(lp);
-    mix.connect(lp);
-    lp.connect(body[0]).connect(body[1]).connect(body[2]).connect(vca).connect(v.out);
-    const vib = v.osc('sine', ok ? 5.2 : 11, t0, t1);
-    const vibDepth = v.gain(0);
-    vib.connect(vibDepth);
-    for (const o of oscs) {
-      vibDepth.connect(/** @type {OscillatorNode} */ (o).detune);
-      v.lfo(/** @type {OscillatorNode} */ (o).detune, 30, 4, t0, t1);
+  /**
+   * One stomp of the call (v2-call-and-ride A.6). `call` is the third, deeper and longer.
+   * @param {Voice} v @param {number} t0 @param {boolean} call
+   */
+  function stompVoice(v, t0, call) {
+    // Spec peaks -5 / -9 dB; the trims bring the summed layers onto them (offline check).
+    const L = dbToGain(call ? -5 - 3.3 : -9 - 2.2);
+    // (1) Sub: a sine gliding down, 4 ms attack.
+    glide(v, t0, call ? 52 : 62, call ? 27 : 34, call ? 0.28 : 0.16, 0.004, call ? 0.075 : 0.04, L);
+    // (2) Body, so it exists on laptop speakers.
+    glide(v, t0, call ? 120 : 150, call ? 70 : 95, 0.07, 0.003, call ? 0.035 : 0.025, L * dbToGain(-6));
+    // (3) Blow: low brown noise.
+    const gb = v.gain(0);
+    v.noise('brown', t0, t0 + 0.12).connect(v.filter('lowpass', 180)).connect(gb).connect(v.out);
+    envAD(gb.gain, t0, L * 2.5, 0.003, call ? 0.09 : 0.06);
+    // (4) Sandy tail: pink noise through a bandpass swept down.
+    const tail = call ? 0.6 : 0.35;
+    const bp = v.filter('bandpass', 1800, 0.8);
+    sweep(bp.frequency, t0, 1800, 700, tail);
+    const gt = v.gain(0);
+    v.noise('pink', t0, t0 + tail + 0.05).connect(bp).connect(gt).connect(v.out);
+    envAD(gt.gain, t0, L * dbToGain(-15) * 2.5, 0.015, tail);
+    // (5) Grit: scattered grains (skipped on the Low audio budget).
+    if (budget.gritRate) {
+      const n = 5 + Math.floor(kit.rand() * 4);
+      for (let i = 0; i < n; i++) tick(v, t0 + 0.08 + kit.rand() * 0.32, 3000 + kit.rand() * 3000, 4, 0.0005, 0.004 + kit.rand() * 0.004, dbToGain(-30) * 3);
     }
-    if (charge) {
-      for (const o of oscs) /** @type {OscillatorNode} */ (o).detune.setValueAtTime(-30, t0);
-      lp.frequency.setValueAtTime(500, t0);
-      vca.gain.setValueAtTime(0.0001, t0);
-      vca.gain.linearRampToValueAtTime(level, t0 + 1.8);
-    } else if (ok) {
-      const n = 96;
-      const cents = sampleCurve(hornCents, 3.6, n);
-      for (const o of oscs) /** @type {OscillatorNode} */ (o).detune.setValueCurveAtTime(cents, t0, 3.6);
-      lp.frequency.setValueCurveAtTime(sampleCurve(hornEnv, 3.6, n, 2000, 400), t0, 3.6);
-      vca.gain.setValueCurveAtTime(sampleCurve(hornEnv, 3.6, n, level), t0, 3.6);
-      vibDepth.gain.setValueAtTime(0, t0 + 0.6);
-      vibDepth.gain.linearRampToValueAtTime(9, t0 + 1.4);
-    } else {
-      const env = (t) => (t < 0.06 ? t / 0.06 : Math.exp(-(t - 0.06) / 0.12));
-      lp.frequency.setValueCurveAtTime(sampleCurve(env, 0.4, 32, 500, 400), t0, 0.4);
-      vca.gain.setValueCurveAtTime(sampleCurve(env, 0.4, 32, level), t0, 0.4);
-      vibDepth.gain.setValueAtTime(40, t0);
-    }
-    // Breath: doubled during the first 150 ms.
-    const br = v.gain(0);
-    v.noise('pink', t0, t1).connect(v.filter('bandpass', 1800, 1.5)).connect(br).connect(v.out);
-    const bl = dbToGain(charge ? -30 : -24);
-    br.gain.setValueAtTime(0.0001, t0);
-    br.gain.linearRampToValueAtTime(bl * (charge ? 1 : 2), t0 + (charge ? 0.25 : 0.05));
-    if (!charge) {
-      br.gain.linearRampToValueAtTime(bl, t0 + 0.15);
-      br.gain.setTargetAtTime(0.0001, t0 + (ok ? 2.3 : 0.3), ok ? 0.25 : 0.08);
-    }
-    return vca;
   }
 
   /** Roar voice (spec 2.2). @param {Voice} v */
@@ -948,24 +929,66 @@ export function createSynths(ac, opts) {
    * @type {Record<string, (t0: number, o: any) => Voice|null>}
    */
   const R = {
-    hornCharge(t0) {
+    // The stomping call (v2-call-and-ride A.6): a sub thud that laptop speakers still carry
+    // through its body layer, a short blow of low noise, a sandy tail and a few grains.
+    stomp(t0) {
       const v = voice(VOICE_PRIORITY.horn, B.world);
       if (!v) return null;
-      hornVoice(v, t0, { charge: true, level: dbToGain(-24) * 1.5 });
+      stompVoice(v, t0, false);
       return v.done();
     },
-    horn(t0, o = {}) {
+    stompCall(t0, o = {}) {
       const v = voice(VOICE_PRIORITY.horn, B.world);
       if (!v) return null;
-      hornVoice(v, t0, { ok: true });
-      v.out.connect(v.gain(0.6)).connect(B.sendOpen);
+      stompVoice(v, t0, true);
+      v.out.connect(v.gain(dbToGain(-12))).connect(B.sendOpen);
       v.out.connect(v.gain(0.35 * (o.rockiness ?? 0))).connect(B.sendLong);
       return v.done();
     },
-    hornFail(t0) {
+    stompFail(t0) {
       const v = voice(VOICE_PRIORITY.horn, B.world);
       if (!v) return null;
-      hornVoice(v, t0, { ok: false, level: dbToGain(-16) });
+      knock(v, t0, [240 * jit(0.05), 610 * jit(0.05)], 10, 0.04, dbToGain(-14 + 6.8) * 1.6);
+      const g = v.gain(0);
+      v.noise('white', t0, t0 + 0.05).connect(v.filter('highpass', 2500)).connect(g).connect(v.out);
+      envAD(g.gain, t0, dbToGain(-22 + 6.8), 0.001, 0.03);
+      return v.done();
+    },
+    // The anchor hooks: iron biting hide, iron coming free, and a rein taking the strain.
+    hookSet(t0) {
+      const v = voice(VOICE_PRIORITY.tether, B.world);
+      if (!v) return null;
+      knock(v, t0, [310, 870, 1420], 14, 0.09, dbToGain(-12) * 0.55);
+      glide(v, t0, 140, 90, 0.05, 0.002, 0.018, dbToGain(-14));
+      return v.done();
+    },
+    hookFree(t0) {
+      const v = voice(VOICE_PRIORITY.tether, B.world);
+      if (!v) return null;
+      knock(v, t0 + 0.03, [520, 1310], 20, 0.12, dbToGain(-18 + 9.5) * 0.5);
+      const bp = v.filter('bandpass', 1600, 1.4);
+      sweep(bp.frequency, t0, 2400, 900, 0.15);
+      const g = v.gain(0);
+      v.noise('pink', t0, t0 + 0.2).connect(bp).connect(g).connect(v.out);
+      envAD(g.gain, t0, dbToGain(-22 + 9.5) * 2.2, 0.01, 0.15);
+      return v.done();
+    },
+    lineCreak(t0, o = {}) {
+      if (!budget.gritRate) return null;
+      const v = voice(VOICE_PRIORITY.tether, B.world);
+      if (!v) return null;
+      const t1 = t0 + 0.27;
+      const saw = v.osc('sawtooth', 70, t0, t1);
+      sweep(saw.frequency, t0, 70, 110, 0.25);
+      const am = v.gain(1);
+      v.lfo(am.gain, 18 + kit.rand() * 12, 0.7, t0, t1);
+      const g = v.gain(0);
+      saw.connect(v.filter('bandpass', 600, 3)).connect(am).connect(g).connect(v.out);
+      const lvl = dbToGain((o.db ?? -30) - 10.7) * 3;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(lvl, t0 + 0.04);
+      g.gain.setValueAtTime(lvl, t0 + 0.18);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.25);
       return v.done();
     },
     reply(t0, o = {}) {
@@ -1097,16 +1120,16 @@ export function createSynths(ac, opts) {
     tether(t0) {
       const v = voice(VOICE_PRIORITY.tether, B.world);
       if (!v) return null;
-      const bp = v.filter('bandpass', 500, 2.5);
-      sweep(bp.frequency, t0, 500, 3500, 0.18);
-      const g = v.gain(0);
-      v.noise('pink', t0, t0 + 0.25).connect(bp).connect(g).connect(v.out);
-      envAD(g.gain, t0, dbToGain(-16) * 3, 0.03, 0.18);
-      const tc = t0 + 0.18;
-      const gc = v.gain(0);
-      v.noise('white', tc, tc + 0.01).connect(v.filter('highpass', 2000)).connect(gc).connect(v.out);
-      envAD(gc.gain, tc, dbToGain(-10), 0.0003, 0.003);
-      knock(v, tc, [1200], 8, 0.04, dbToGain(-14));
+      // Two hooks thrown: two rope whooshes 60 ms apart, then the lines creak as they take
+      // the Caller's weight (the bite itself is `hookSet`, on ride:hooks:set).
+      for (const dt of [0, 0.06]) {
+        const bp = v.filter('bandpass', 500, 2.5);
+        sweep(bp.frequency, t0 + dt, 500, 3500, 0.18);
+        const g = v.gain(0);
+        v.noise('pink', t0 + dt, t0 + dt + 0.25).connect(bp).connect(g).connect(v.out);
+        envAD(g.gain, t0 + dt, dbToGain(-13 + 5.8) * 3, 0.03, 0.18);
+      }
+      const tc = t0 + 0.24;
       const saw = v.osc('sawtooth', 90, tc, tc + 1.7);
       const am = v.gain(1);
       v.lfo(am.gain, 25, 0.6, tc, tc + 1.7);

@@ -1,0 +1,32 @@
+name: Bug report
+description: Something in the game looks wrong or does not work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and system
+      placeholder: Chrome 143 on Windows 11
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: Graphics card
+      placeholder: Intel UHD, RTX 4050, Apple M2
+  - type: dropdown
+    id: quality
+    attributes:
+      label: Quality setting
+      options: [Auto, Low, Medium, High, Ultra]
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or anything else

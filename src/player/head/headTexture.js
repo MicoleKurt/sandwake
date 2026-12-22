@@ -1,44 +1,55 @@
 /**
- * Baked skin maps for the Caller's head (docs/specs/face-realism.md 3): albedo (sRGB), a
- * tangent-space detail normal map and roughness, all in one atlas whose islands are laid out
- * by headMesh.js. Every texel finds its 3D point by rasterising the level-0 mesh into UV space,
- * so islands agree at their seams and nothing is mirrored (every noise is seeded over the whole
- * head; the face is never symmetric).
+ * Baked skin maps for the Caller's head: albedo (sRGB), a tangent-space detail normal map and
+ * roughness, all in one atlas laid out by headMesh.js. Every texel finds its 3D point by
+ * rasterising the finest mesh into UV space and is painted from that point, so nothing depends on
+ * the layout and nothing is mirrored (every noise is seeded over the whole head).
+ *
+ * Round 7: painted for the new surface, in its own millimetres. Form comes from the mesh and the
+ * light; paint only shifts hue by zone (warm nose, cheeks and ears, a yellower forehead, a cooler
+ * beard area) and adds what is too fine for the mesh.
  *
  * Pure module (typed arrays only), run in the bake worker.
  */
-import { lidAngles, marginBeta, EYE } from './headSdf.js';
+import { lidAngles, marginBeta, marginRadius, EYE } from './headLids.js';
+import { lipLineY, lipBorderUpper, lipBorderLower } from './headSurface.js';
+import { browLineY, browHalf, BROW_X } from './headBrow.js';
 import { REGION } from './headMesh.js';
+import { scalpLineD } from './hairGroom.js';
 
-// --- Palette (spec 3.1), sRGB hex -> linear ---------------------------------------------------
+// --- Palette, sRGB hex -> linear -----------------------------------------------------------------
 const lin = (h) => {
   const c = [(h >> 16) & 255, (h >> 8) & 255, h & 255].map((v) => v / 255);
   return c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
 };
+/** A desert tan over a skin tone: darker, blue most (the hands and neck of the body are 8d6a54). */
+const tan = (c) => [c[0] * 0.83, c[1] * 0.775, c[2] * 0.72];
 export const PAL = {
-  ref: lin(0x8d6a54),
-  tan: lin(0x86624c),
-  ruddy: lin(0x946350),
-  underEye: lin(0x7a584b),
-  lid: lin(0x835a49),
-  lip: lin(0x7b4a40),
-  lipLine: lin(0x55302b),
-  lipDry: lin(0x9a7468),
-  wet: lin(0x9a5e55),
-  beard: lin(0x6b5546),
-  stubble: lin(0x2a1f18),
+  ref: tan(lin(0xb08d78)),
+  sallow: tan(lin(0xb19174)),
+  ruddy: tan(lin(0xb07a68)),
+  flush: tan(lin(0xa9614f)),
+  cool: tan(lin(0x9a8a82)),
+  lid: tan(lin(0xa57d6b)),
+  under: tan(lin(0x9f7f74)),
+  lip: tan(lin(0x96655c)),
+  lipLine: lin(0x4c2c25),
+  wet: lin(0x96695e),
+  caruncle: lin(0xbb8478),
+  stubble: lin(0x33271f),
   brow: lin(0x241a13),
-  lash: lin(0x1a130e),
+  lash: lin(0x150f0b),
+  lashRoot: lin(0x3b261d),
   hairRoot: lin(0x2c221c),
   hairMid: lin(0x3a2c22),
-  dust: lin(0xb79a6a),
-  sclera: lin(0xcfc5b6),
-  scleraCorner: lin(0xb9a091),
-  irisOuter: lin(0x3b2616),
-  irisMid: lin(0x5a3a1f),
-  irisCollar: lin(0x6e4a26),
-  limbus: lin(0x1c120b),
-  pupil: lin(0x0c0907),
+  mole: lin(0x5e3f30),
+  sclera: lin(0xc9c2b8),
+  scleraCorner: lin(0xa98479),
+  // (Round 8: a quarter less colour, a grey-green.)
+  irisOuter: lin(0x454b46),
+  irisMid: lin(0x74796b),
+  irisCollar: lin(0x7b6d51),
+  limbus: lin(0x1e2725),
+  pupil: lin(0x080605),
 };
 
 // --- Noise ---------------------------------------------------------------------------------------
@@ -113,20 +124,24 @@ const mul3 = (c, k) => {
 
 // --- Hairline (spec 6.2) -------------------------------------------------------------------------
 // Lowest y with hair by azimuth from the front (theta = atan2(|x|, f)).
+// Spec v2 6: a slight widow's peak, temple recess, a straight temple edge into a short square
+// sideburn (y -8), a clean arc over and behind the ear, the nape at y -62.
 const HAIRLINE = [
-  [0, 72],
-  [0.42, 72],
-  [0.62, 64],
-  [0.82, 52],
-  [1.02, 30],
-  [1.14, -12],
-  [1.3, -10],
-  [1.45, 30],
-  [1.75, 34],
-  [1.95, 12],
-  [2.2, -40],
-  [2.6, -70],
-  [3.1416, -60],
+  [0, 74],
+  [0.3, 70],
+  [0.45, 70.5],
+  [0.7, 60],
+  [0.88, 50],
+  [1.0, 30],
+  [1.04, 0],
+  [1.2, 0],
+  [1.27, 30],
+  [1.45, 41],
+  [1.75, 38],
+  [1.95, 15],
+  [2.2, -32],
+  [2.6, -58],
+  [3.1416, -62],
 ];
 export function hairlineY(theta) {
   const a = Math.abs(theta);
@@ -143,9 +158,30 @@ export function hairCover(x, y, f) {
   const th = Math.atan2(x, f);
   // The sideburn is a narrow strip in front of the ear only.
   let line = hairlineY(th);
-  const jag = 5 * (vnoise(th * 9 + 3, y * 0.05, 1.7) - 0.5) * 2 + 1.5 * (vnoise(th * 40, y * 0.3, 9.1) - 0.5) * 2;
+  const jag = 2.2 * (vnoise(th * 9 + 3, y * 0.05, 1.7) - 0.5) * 2 + 1.2 * (vnoise(th * 40, y * 0.3, 9.1) - 0.5) * 2;
   line += jag;
   return sstep(line - 2, line + 12, y);
+}
+
+/**
+ * Round 6: the painted scalp's cover: the groom's scalpCover (hairGroom.js, the same uneven root
+ * line) averaged over +-6 mm round the head, so its near-vertical runs (the sideburn, the temple
+ * corner) get a soft edge too (scalpCover ramps in y only), and with a wider ramp.
+ */
+const SC_TAPS = [-6, -3, 0, 3, 6];
+function paintScalpCover(x, y, f) {
+  const r = Math.hypot(x, f) || 1;
+  let sum = 0;
+  for (let i = 0; i < SC_TAPS.length; i++) {
+    const k = SC_TAPS[i] / 3;
+    // Rotate (x, f) about the vertical axis by k * 3 mm of arc.
+    const ck = k === 0 ? 1 : Math.cos((k * 3) / r);
+    const sk = k === 0 ? 0 : Math.sin((k * 3) / r);
+    const xr = x * ck + f * sk;
+    const fr = f * ck - x * sk;
+    sum += sstep(-3, 10, scalpLineD(xr, y, fr));
+  }
+  return sum / SC_TAPS.length;
 }
 
 // --- Hair strokes: tapered single hairs scattered in a local (along, across) frame (mm) ---------
@@ -170,287 +206,347 @@ export function hairStrokes(al, ac, seed, cellA = 4, cellC = 0.45, lenMin = 4, l
   return best;
 }
 
-// --- Brows (spec 3.2 layer 7) --------------------------------------------------------------------
+// --- Brows ---------------------------------------------------------------------------------------
 function browField(x, y, f, out) {
   const s = x >= 0 ? 1 : -1;
   const ax = Math.abs(x);
   out[0] = 0;
   out[1] = 0;
-  if (f < 60 || ax < 6 || ax > 58) return out;
-  const t = (ax - 9.5) / 43.5;
+  if (f < 55 || ax < BROW_X[0] - 3 || ax > BROW_X[1] + 5) return out;
+  const t = (ax - BROW_X[0]) / (BROW_X[1] - BROW_X[0]);
   const tc = Math.min(1, Math.max(0, t));
-  // Centre line: rising to the arch at x 38, falling to the tail; low and straight overall.
-  const yc = 17.5 + 4.2 * Math.sin(Math.PI * Math.min(1, tc / 0.66) * 0.5) - 3.2 * sstep(0.66, 1, tc) - (s < 0 ? 1.0 : 0);
-  const half = 4.6 * (1 - tc) ** 0.55 + 1.3;
-  const dy = (y - yc) / half;
-  // Ragged ends and edges.
-  const rag = 0.25 * (vnoise(ax * 0.9, y * 0.9, s * 7) - 0.5);
-  const inner = sstep(-0.12, 0.06, t + rag * 0.2);
-  const outer = 1 - sstep(0.92, 1.08, t + rag * 0.2);
-  const m = (1 - sstep(0.55, 1.15, Math.abs(dy) + rag)) * inner * outer;
+  const dy = (y - browLineY(ax, s)) / browHalf(ax, s);
+  const rag = 0.3 * (vnoise(ax * 0.9, y * 0.9, s * 7) - 0.5);
+  // A soft start at the head, a thin tail.
+  const m = (1 - sstep(0.45, 1.12, Math.abs(dy) + rag)) * sstep(-0.05, 0.16, t + rag * 0.1) * (1 - sstep(0.9, 1.06, t + rag * 0.2));
   if (m <= 0) return out;
-  // Hairs: streaks along the growth direction (up at the head of the brow, out and up along
-  // the upper edge, out and down along the lower edge).
-  const ang = (1 - tc) * 1.2 + tc * 0.25 + (dy > 0 ? 0.35 : -0.35) * tc;
+  const ang = (1 - tc) * 0.6 + tc * 0.1;
   const dx = Math.cos(ang);
   const dyy = Math.sin(ang);
   const along = ax * dx + y * dyy;
   const across = -ax * dyy + y * dx;
-  const hair = Math.max(hairStrokes(along, across, s > 0 ? 101 : 202, 6, 0.42, 5, 5, 0.15), 0.8 * hairStrokes(along + 2.7, across + 0.2, s > 0 ? 303 : 404, 6, 0.42, 5, 5, 0.15));
   out[0] = m;
-  out[1] = hair;
+  out[1] = Math.max(hairStrokes(along, across, s > 0 ? 101 : 202, 5, 0.4, 4, 4, 0.16), 0.8 * hairStrokes(along + 2.7, across + 0.2, s > 0 ? 303 : 404, 5, 0.4, 4, 4, 0.16));
+  // (A 512 map cannot hold the single hairs, which came out as grain on Low: mostly their mean.)
+  if (coarse) out[1] = 0.3 * out[1] + 0.45;
   return out;
 }
-
-// --- Lips (spec 1.3, 3.2 layer 5) ----------------------------------------------------------------
-const lipUpper = (ax) => (ax < 6 ? -62.2 - 0.9 * Math.exp(-((ax / 2.6) ** 2)) : -62.2 - 6.5 * ((ax - 6) / 19) ** 1.5);
-const lipLower = (ax) => -77.3 + 8.6 * (ax / 25) ** 2.1;
-const lipLine = (ax) => -67.9 - 0.9 * (ax / 25) ** 2;
 
 const tmp2 = [0, 0];
 const tmpC = [0, 0];
 const la = [0, 0, 0];
+/** Set while baking the far level's own map (no brow or lash cards there). */
+let farBake = false;
+let coarse = false;
+
+/** Beard cover 0..1 at a point: upper lip, chin and jaw, fading out under the cheekbone. */
+export function beardCover(x, y, f, ny) {
+  if (y > -40) return 0;
+  const ax = Math.abs(x);
+  const lipTop = lipBorderUpper(ax);
+  const lipLow = lipBorderLower(ax);
+  // The cheek line: from the sideburn down in a soft curve to the mouth corner.
+  const line = -50 - 0.26 * Math.max(0, 60 - ax);
+  let b = sstep(line + 7, line - 17, y) * sstep(-14, 6, f);
+  // The moustache: feathered all round, thinner in the philtrum and out toward the mouth's corners.
+  if (ax < 34) {
+    const w = 2.4 * (vnoise(x * 0.33 + 7, y * 0.33, 3.1) - 0.5) + 1.4 * (vnoise(x * 0.9, y * 0.9, 8.3) - 0.5);
+    b = Math.max(b, 0.85 * sstep(-45.5, -55, y + 0.12 * ax + 2 * w) * (1 - 0.45 * g2(x, 0, 0, 0, 3, 1)) * sstep(32, 9, ax + 2.5 * w));
+  }
+  // Bare beside the lower lip, but for the tuft in the middle.
+  b *= 1 - 0.75 * g2(ax, y, 13, -81, 6, 3.5);
+  if (ax < 28 && f > 74) b *= Math.max(sstep(lipTop - 0.4, lipTop + 1.6, y), sstep(lipLow + 0.4, lipLow - 1.6, y));
+  // Thins out down the throat.
+  return b * (1 - 0.95 * sstep(-108, -126, y)) * (ny < -0.5 ? 0.8 : 1);
+}
 
 /**
  * Shade one texel. p: H point (mm), n: normal, region, ao. Writes linear albedo into col,
- * returns [height mm, roughness] through hr.
+ * returns [height mm, roughness, beard cover] through hr.
  */
 export function shadeSkin(x, y, f, nx, ny, nf, region, ao, col, hr) {
   const ax = Math.abs(x);
   const s = x >= 0 ? 1 : -1;
-  const front = sstep(20, 60, f);
+  const front = sstep(15, 55, f);
   col[0] = PAL.ref[0];
   col[1] = PAL.ref[1];
   col[2] = PAL.ref[2];
   let h = 0;
-  let rough = 0.56;
+  let rough = 0.54;
 
-  // 1. Zones.
-  mix3(col, PAL.tan, 0.75 * front);
-  const nose = g2(x, y, 0, -20, 9, 26);
-  const cheekR = g2(ax, y, 44, -24, 14, 10);
-  const ruddy = Math.min(1, 0.85 * nose + 0.75 * cheekR + 0.5 * g2(x, y, 0, 52, 40, 18));
-  mix3(col, PAL.ruddy, 0.38 * ruddy * front);
-  mix3(col, PAL.underEye, 0.3 * g2(ax, y, 30, -12, 10, 5) * front);
-  // Paler under the jaw and on the neck; a tan line where the cowl sits.
-  const under = sstep(-95, -125, y) * sstep(0.2, -0.6, ny);
-  mul3(col, 1 + 0.07 * under);
-  mul3(col, 1 + 0.05 * sstep(-120, -140, y));
-  // Behind the ears, paler.
-  mul3(col, 1 + 0.05 * g2(ax, y, 62, -20, 10, 25) * sstep(10, -10, f));
-  // 2. Goggle tan: lighter and less red round the eyes.
-  const gog = Math.exp(-(((ax - 32) / 22) ** 4) - ((y - 4) / 17) ** 4) * front;
-  col[0] *= 1 + 0.02 * gog;
-  col[1] *= 1 + 0.035 * gog;
-  col[2] *= 1 + 0.04 * gog;
-  // 3. Mottle and capillaries.
-  const mot = fbm(x * 0.2, y * 0.2, f * 0.2) - 0.5;
-  col[0] *= 1 + 0.07 * mot;
-  col[1] *= 1 + 0.05 * (fbm(x * 0.17 + 9, y * 0.17, f * 0.17) - 0.5);
-  const cap = vnoise(x * 1.3, y * 1.3, f * 1.3);
-  col[1] *= 1 - 0.05 * sstep(0.6, 0.9, cap) * (nose + cheekR);
-  h += 0.03 * mot;
-  // 4. Sun freckles over the bridge and upper cheeks.
-  const frM = Math.min(1, g2(x, y, 0, -10, 22, 12) + 0.8 * g2(ax, y, 36, -16, 16, 9)) * front;
+  // 1. Zones: shifts of hue, hardly any of value.
+  mix3(col, PAL.sallow, 0.42 * sstep(22, 48, y) * front);
+  const noseM = g2(x, y, 0, -30, 12, 16) * sstep(80, 92, f);
+  const tip = g2(x, y, 0, -37, 11, 8) * sstep(84, 96, f);
+  const cheek = g2(ax, y, 42, -27, 16, 13) * sstep(40, 62, f);
+  mix3(col, PAL.ruddy, Math.min(0.75, 0.42 * noseM + 0.36 * cheek + 0.28 * g2(x, y, 0, -100, 15, 9) * front + 0.2 * g2(x, y, 0, 12, 9, 9) * front));
+  mix3(col, PAL.flush, 0.15 * tip + 0.05 * cheek);
+  // Thin skin round the eyes: a little cooler under them, a little warmer on the lids.
+  mix3(col, PAL.under, 0.3 * g2(ax, y, 29, -12, 13, 5) * front);
+  // Paler under the jaw and down the throat, where the scarf sits.
+  mul3(col, 1 + 0.05 * sstep(-108, -124, y));
+
+  // The lower face of a grown man is cooler than his nose and cheeks.
+  mix3(col, PAL.cool, 0.16 * sstep(-52, -84, y) * sstep(-20, 20, f) * (1 - 0.8 * g2(x, y, 0, -66, 24, 13)));
+
+  // 2. Uneven tone: blotches at 20, 7, 4 and 2 mm, reds moving against yellows (round 8: the middle
+  // sizes stronger, they are what is left of it at a metre and a half).
+  const m1 = fbm(x * 0.055, y * 0.055, f * 0.055) - 0.5;
+  const m2 = fbm(x * 0.15 + 3, y * 0.15, f * 0.15) - 0.5;
+  const m3 = vnoise(x * 0.55 + 9, y * 0.55, f * 0.55) - 0.5;
+  // (Round 9: over half of the 3 to 10 mm part moved to 1 to 2 mm, and the open forehead and cheeks are
+  // the calmest: patches a centimetre across read as make-up.)
+  const m4 = vnoise(x * 1.15 + 2, y * 1.15 + 6, f * 1.15) - 0.5;
+  const red = 0.5 * (vnoise(x * 0.23 + 40, y * 0.23, f * 0.23) - 0.5) + 0.65 * (vnoise(x * 0.8 + 12, y * 0.8, f * 0.8) - 0.5);
+  const calm = 1 - 0.4 * front * Math.max(g2(x, y, 0, 46, 46, 22), g2(ax, y, 40, -32, 22, 20));
+  const c1 = 0.075 * m1 * calm;
+  const c2 = 0.07 * m2 * calm;
+  const c3 = 0.085 * m3 + 0.075 * m4;
+  col[0] *= 1 + c1 + c2 + c3 + 0.02 * red;
+  col[1] *= 1 + 1.1 * c1 + 1.2 * c2 + 1.15 * c3 - 0.13 * calm * red;
+  col[2] *= 1 + 1.1 * c1 + 1.25 * c2 + 1.15 * c3 - 0.14 * calm * red;
+  // Fine vessels by the nose and on the cheeks.
+  const cap = vnoise(x * 1.1, y * 1.1, f * 1.1);
+  const capM = sstep(0.62, 0.9, cap) * Math.min(1, cheek + tip + 0.6 * g2(ax, y, 16.5, -40, 5, 6) * front);
+  col[1] *= 1 - 0.07 * capM;
+  col[2] *= 1 - 0.07 * capM;
+  // Sun freckles across the bridge and the tops of the cheeks, very faint.
+  const frM = Math.min(1, g2(x, y, 0, -12, 20, 9) + 0.9 * g2(ax, y, 38, -20, 15, 9)) * front;
   if (frM > 0.05) {
-    cell(x * 0.45, y * 0.45, f * 0.45, tmpC);
-    const r = (0.3 + 0.5 * tmpC[1]) * 0.45;
-    if (tmpC[1] < 0.55 * frM && tmpC[0] < r) mul3(col, 1 - (0.06 + 0.1 * tmpC[1]) * (1 - tmpC[0] / r));
+    cell(x * 0.42, y * 0.42, f * 0.42, tmpC);
+    const r = (0.3 + 0.5 * tmpC[1]) * 0.42;
+    if (tmpC[1] < 0.5 * frM && tmpC[0] < r) mul3(col, 1 - (0.05 + 0.1 * tmpC[1]) * (1 - tmpC[0] / r));
   }
-  // 5. Lips.
-  if (ax < 30 && y < -55 && y > -82 && f > 75) {
-    const up = lipUpper(ax);
-    const lo = lipLower(ax);
-    const ml = lipLine(ax);
-    const cornerFade = 1 - sstep(22, 26, ax);
-    const inLip = sstep(up + 0.6, up - 0.6, y) * sstep(lo - 0.7, lo + 0.7, y) * cornerFade;
-    if (inLip > 0) {
-      mix3(col, PAL.lip, 0.7 * inLip);
-      // Vertical creases converging on the lip line; dry flakes on the lower lip.
-      const cr = Math.sin(x * 4.6 + 0.6 * Math.sin(y * 0.8)) * 0.5 + 0.5;
-      h -= 0.06 * inLip * sstep(0.65, 1, cr) * (1 - g2(y, 0, ml, 0, 1.2, 1));
-      const dry = sstep(0.55, 0.85, vnoise(x * 1.6, y * 1.6, 3)) * g2(x, y, 0, -73, 9, 2.5);
-      mix3(col, PAL.lipDry, 0.35 * dry * inLip);
-      rough = 0.42 - 0.12 * sstep(0.65, 1, cr) * inLip + 0.12 * dry;
+  // Three small moles.
+  if (f > 20) {
+    for (const [mx, my, mr] of [[51, -2, 0.75], [-37, -47, 0.65], [29, -93, 0.7]]) {
+      const md = Math.hypot(x - mx, y - my) / mr;
+      if (md < 1.6) {
+        const k = 1 - sstep(0.5, 1.4, md);
+        mix3(col, PAL.mole, 0.62 * k);
+        h += 0.08 * k;
+      }
     }
-    // A slightly lighter rim just above the upper border.
-    mul3(col, 1 + 0.05 * Math.exp(-(((y - up - 1.2) / 0.8) ** 2)) * cornerFade);
-    // The lip line, darker into the corners.
-    const lineM = Math.exp(-(((y - ml) / (0.7 + 0.3 * sstep(18, 24, ax))) ** 2)) * (1 - sstep(21, 25.5, ax));
-    mix3(col, PAL.lipLine, 0.5 * lineM);
-    h -= 0.15 * lineM;
   }
-  // 6. Beard shadow and stubble.
-  const lipsZone = ax < 27 && y < -60 && y > -79 ? sstep(lipUpper(ax) + 1, lipUpper(ax) - 1, y) * sstep(lipLower(ax) - 1.5, lipLower(ax) + 1, y) : 0;
-  let beard = 0;
-  if (y < -30) {
-    const cheek = sstep(-32, -48, y) * sstep(70, 55, ax) * sstep(-5, 15, f);
-    const chin = sstep(-78, -90, y) * sstep(10, 40, f);
-    const upperLip = g2(x, y, 0, -55.5, 20, 3.5) * (1 - sstep(14, 22, ax)) * 0.6;
-    const underJaw = sstep(-92, -105, y) * sstep(-0.1, -0.5, ny) * sstep(-130, -118, y);
-    beard = Math.max(cheek * 0.5, chin * 0.9, upperLip * 0.85, underJaw * 0.55, sstep(-80, -95, y) * sstep(60, 40, ax) * sstep(0, 30, f) * 0.75);
-    // Bare patches beside the lower lip; none on the lips.
-    beard *= 1 - 0.8 * g2(ax, y, 12, -80, 5, 3);
-    beard *= 1 - lipsZone;
-    beard *= 0.85 + 0.3 * (vnoise(x * 0.3, y * 0.3, f * 0.3) - 0.5);
-  }
-  if (beard > 0.02) {
-    mix3(col, PAL.beard, 0.32 * beard);
-    // Single stubble hairs (two days): small dark dots elongated along the growth direction.
-    cell(x * 1.25, y * 0.75, f * 1.25, tmpC);
-    if (tmpC[1] < 0.85 * beard) {
-      const k = 1 - sstep(0.2, 0.42, tmpC[0]);
-      mix3(col, PAL.stubble, 0.42 * k);
-      h += 0.04 * k;
+
+  // 3. Lips: a muted rose, darkest toward the line and the corners, no drawn border.
+  let lip = 0;
+  if (ax < 31 && y < -54 && y > -82 && f > 74) {
+    const up = lipBorderUpper(ax);
+    const lo = lipBorderLower(ax);
+    const ml = lipLineY(ax);
+    // The border breaks: it wanders by a millimetre and is lost in places.
+    const wob = 0.9 * (vnoise(x * 0.34, 1.5, 5) - 0.5) + 0.7 * (vnoise(x * 1.1, y * 0.4, 5) - 0.5);
+    const soft = 1.1 * vnoise(x * 0.27 + 20, y > ml ? 1.5 : 7.5, 9);
+    lip = sstep(up + 0.6 + wob + soft, up - 0.8 + wob - soft, y) * sstep(lo - 1.2 + wob - soft, lo + 1.0 + wob + soft, y) * (1 - sstep(24.4, 27, ax));
+    if (lip > 0) {
+      mix3(col, PAL.lip, (farBake ? 0.55 : 0.7) * lip * (0.92 + 0.16 * (vnoise(x * 0.5, y * 0.5, 2) - 0.5)));
+      if (y > ml) mul3(col, 1 - 0.1 * lip);
+      else mul3(col, 1 + 0.05 * lip * g2(x, y, 0, ml - 5, 13, 2.6));
+      // Fine creases across the red, gathering toward the line.
+      const w = x * 3.6 + 1.3 * Math.sin(y * 0.55 + x * 0.35) + 2 * vnoise(x * 0.4, y * 0.25, 8);
+      const cr = Math.pow(0.5 + 0.5 * Math.sin(w), 3);
+      h -= 0.035 * lip * cr;
+      mul3(col, 1 - 0.045 * lip * cr);
+      rough += ((y < ml ? 0.42 : 0.48) + 0.08 * cr - rough) * lip;
     }
-    rough = Math.max(rough, 0.62 * beard + rough * (1 - beard));
+    // The closed line, a soft dark thread; the corners tuck in.
+    // (Round 9: uneven. Deepest under the middle and at the corners, nearly lost between, and it ends
+    // inside the corner.)
+    const deep = Math.max(gaussD(ax, 4.5), 0.8 * gaussD(ax - 21, 2.4), 0.35 + 0.35 * (vnoise(x * 0.45, 3.1, 6) - 0.2));
+    const lm = gaussD(y - ml, 0.3 + 0.32 * deep) * (1 - sstep(20.6, 23.4, ax));
+    mix3(col, PAL.lipLine, 0.62 * deep * lm);
+    // The corners sink in: a soft shade that runs out past the line's end.
+    mul3(col, 1 - 0.2 * g2(ax, y, 25, ml - 0.3, 2.4, 2) - 0.1 * g2(ax, y, 27, ml - 3, 5, 5));
   }
-  // 7. Brows.
+
+  // 4. Beard: a cool cast under the skin and two days of stubble.
+  const beard = region === REGION.skin ? beardCover(x, y, f, ny) * (1 - lip) * (0.82 + 0.36 * (vnoise(x * 0.22, y * 0.22, f * 0.22) - 0.5)) : 0;
+  if (beard > 0.01) {
+    mix3(col, PAL.cool, 0.34 * beard);
+    mul3(col, 1 - 0.15 * beard * (1 + 0.7 * (vnoise(x * 1.9, y * 1.5, f * 1.9) - 0.5)));
+    // Hair ends as a soft grain (seen from a metre or two); close up the shader draws them.
+    cell(x * 2.3, y * 1.9, f * 2.3, tmpC);
+    if (tmpC[1] < 0.75 * beard) mix3(col, PAL.stubble, (0.2 + 0.24 * hash3(Math.floor(x * 5), Math.floor(y * 5), 3)) * (1 - sstep(0.12, 0.5, tmpC[0])));
+    rough += (0.6 - rough) * beard * 0.8;
+  }
+
+  // 5. Brows: the soft shadow of the hairs' roots; the cards (headEye.js) carry the hairs.
   browField(x, y, f, tmp2);
-  if (tmp2[0] > 0) {
-    mix3(col, PAL.brow, 0.22 * tmp2[0]);
-    mix3(col, PAL.brow, 0.8 * tmp2[0] * tmp2[1]);
-    h += 0.12 * tmp2[0] * tmp2[1];
-    rough = rough + (0.6 - rough) * tmp2[0];
+  const brow = tmp2[0];
+  if (brow > 0) {
+    mix3(col, PAL.hairMid, (farBake ? 0.85 : 0.55) * brow);
+    mix3(col, PAL.brow, 0.6 * brow * tmp2[1]);
+    rough += (0.62 - rough) * brow;
   }
-  // 8. Lids, the lash line and the waterline.
-  if (region === REGION.lid || region === REGION.wet || (ax > 8 && ax < 60 && y > -22 && y < 26 && f > 60)) {
+
+  // 6. Lids: lash line, crease, the pink corner.
+  if (region === REGION.lid || (region === REGION.skin && ax > 8 && ax < 58 && y > -20 && y < 24 && f > 58)) {
     lidAngles(s, x, y, f, la);
-    const up = marginBeta(s, la[0], true);
-    const lo = marginBeta(s, la[0], false);
-    const inAlpha = sstep(EYE.alphaL + 0.15, EYE.alphaL - 0.1, la[0]) * sstep(EYE.alphaM - 0.15, EYE.alphaM + 0.1, la[0]);
-    const aboveUp = la[1] - up;
-    // Upper lid skin, the crease 5 mm above the margin, and the lash line.
-    if (aboveUp > -0.05 && aboveUp < 0.7) {
-      mix3(col, PAL.lid, 0.5 * inAlpha * (1 - sstep(0.3, 0.6, aboveUp)));
-      const crease = Math.exp(-(((aboveUp - 0.36) / 0.06) ** 2)) * inAlpha;
-      mul3(col, 1 - 0.12 * crease);
-      h -= 0.15 * crease;
-      const lash = (1 - sstep(0.0, 0.07, aboveUp)) * inAlpha;
-      mix3(col, PAL.lash, 0.85 * lash);
+    const a = Math.min(EYE.alphaL, Math.max(EYE.alphaM, la[0]));
+    const t = (a - EYE.alphaM) / (EYE.alphaL - EYE.alphaM);
+    const up = marginBeta(s, a, true);
+    const lo = marginBeta(s, a, false);
+    const rM = marginRadius(a);
+    const near = region === REGION.skin ? 1 - sstep(rM + 2, rM + 7, la[2]) : 1;
+    const inA = sstep(EYE.alphaL + 0.2, EYE.alphaL - 0.08, la[0]) * sstep(EYE.alphaM - 0.18, EYE.alphaM + 0.08, la[0]) * near;
+    const above = (la[1] - up) * EYE.lidR;
+    const below = (lo - la[1]) * EYE.lidR;
+    if (above > -1 && above < 9) {
+      mix3(col, PAL.lid, 0.45 * inA * (1 - sstep(3, 7, above)));
+      // Roots of the upper lashes: dark, thicker toward the outer half.
+      mix3(col, PAL.lashRoot, (0.3 + 0.42 * sstep(0.5, 0.95, t)) * inA * sstep(EYE.alphaL + 0.03, EYE.alphaL - 0.05, la[0]) * sstep(0.1, 0.4, t) * (1 - sstep(0.1, 0.45 + 0.3 * t, above)));
+      // The crease under the fold.
+      const cy = 3.9 - 1.2 * sstep(0.55, 0.95, t);
+      const cr = gaussD(above - cy, 0.7) * inA * sstep(0.1, 0.3, t) * (1 - sstep(0.88, 1, t));
+      mul3(col, 1 - 0.2 * cr);
+      h -= 0.12 * cr;
+      // Fine cross lines on the thin skin.
+      h -= 0.015 * inA * sstep(0.7, 1, Math.sin(above * 5.2 + 2 * vnoise(x * 0.5, y * 0.5, 3)));
     }
-    const belowLo = lo - la[1];
-    if (belowLo > -0.05 && belowLo < 0.3) {
-      mix3(col, PAL.lid, 0.4 * inAlpha * (1 - sstep(0.12, 0.3, belowLo)));
-      mix3(col, PAL.lash, 0.4 * (1 - sstep(0.0, 0.04, belowLo)) * inAlpha);
+    if (below > -1 && below < 6) {
+      mix3(col, PAL.lid, 0.3 * inA * (1 - sstep(1, 4, below)));
+      // (No line along the lower lid: only its lashes, and those from the middle outward.)
+      mix3(col, PAL.lash, 0.1 * inA * sstep(EYE.alphaL + 0.03, EYE.alphaL - 0.05, la[0]) * (1 - sstep(0.1, 0.6, below)) * sstep(0.45, 0.8, t));
+      h -= 0.02 * inA * sstep(1.2, 2.5, below) * sstep(0.75, 1, Math.sin(below * 3.6 + x * 0.25));
     }
-    // Inner corner: pink and wet.
-    const inner = sstep(EYE.alphaM + 0.25, EYE.alphaM - 0.05, la[0]) * sstep(0.3, 0.05, Math.abs(la[1] - (up + lo) / 2));
-    mix3(col, PAL.wet, 0.5 * inner);
-    // Fine lines under the eye and crow's feet at the outer corner.
-    const under = sstep(0.06, 0.12, -la[1] + lo) * (1 - sstep(0.2, 0.45, -la[1] + lo));
-    const ul = Math.sin(la[1] * 160 + la[0] * 8) * 0.5 + 0.5;
-    h -= 0.05 * under * sstep(0.8, 1, ul) * inAlpha;
+    const inner = sstep(EYE.alphaM + 0.12, EYE.alphaM - 0.04, la[0]) * sstep(0.22, 0.04, Math.abs(la[1] - (up + lo) / 2)) * near;
+    mix3(col, PAL.caruncle, 0.6 * inner);
+    if (region === REGION.lid && la[1] < (up + lo) / 2) mix3(col, PAL.wet, 0.3);
+    if (region === REGION.lid && la[1] >= (up + lo) / 2) mix3(col, PAL.lashRoot, (0.45 + 0.4 * sstep(0.5, 0.95, t)) * sstep(0.18, 0.45, t));
   }
   if (region === REGION.wet) {
+    lidAngles(s, x, y, f, la);
+    const a = Math.min(EYE.alphaL, Math.max(EYE.alphaM, la[0]));
+    const upper = la[1] > (marginBeta(s, a, true) + marginBeta(s, a, false)) / 2;
+    const corner = sstep(EYE.alphaM + 0.5, EYE.alphaM + 0.3, la[0]);
     col[0] = PAL.wet[0];
     col[1] = PAL.wet[1];
     col[2] = PAL.wet[2];
-    rough = 0.13;
+    // The upper edge is the dark root of the lashes; only the lower shows a wet line.
+    if (upper) mix3(col, PAL.lashRoot, 0.78 * (1 - corner));
+    else mix3(col, PAL.caruncle, 0.5 * (1 - corner));
+    mix3(col, PAL.caruncle, corner);
+    rough = upper ? 0.4 : 0.2;
   }
-  // Crow's feet.
-  if (ax > 44 && ax < 66 && y > -14 && y < 12 && f > 40) {
-    const dx = ax - 47;
-    const dy = y - 1;
-    const r = Math.hypot(dx, dy);
-    const ang = Math.atan2(dy, dx);
-    const lines = Math.pow(Math.abs(Math.sin(ang * 5.5 + (s > 0 ? 0.3 : 0.9))), 30) * sstep(4, 7, r) * (1 - sstep(10, 15, r));
-    mul3(col, 1 - 0.1 * lines);
-    h -= 0.18 * lines;
+
+  // 7. Lines that only show in raking light: forehead, between the brows, at the outer corners.
+  if (y > 28 && y < 66 && f > 50) {
+    const brk = sstep(0.35, 0.65, vnoise(x * 0.07, y * 0.03, 4));
+    const fl = (gaussD(y - 41 - 1.8 * Math.sin(x * 0.045), 1.2) + 0.7 * gaussD(y - 51 - 2 * Math.sin(x * 0.04 + 1), 1.3)) * brk * (1 - sstep(26, 44, ax));
+    h -= 0.045 * fl;
+    mul3(col, 1 - 0.02 * fl);
   }
-  // Forehead lines (broken), one frown line on his right.
-  if (y > 30 && y < 70 && f > 50) {
-    const brk = sstep(0.35, 0.6, vnoise(x * 0.08, y * 0.02, 4));
-    const fl = (Math.exp(-(((y - 44 - 2 * Math.sin(x * 0.03)) / 0.9) ** 2)) + 0.7 * Math.exp(-(((y - 54 - 2 * Math.sin(x * 0.025 + 1)) / 0.9) ** 2))) * brk * (1 - sstep(30, 50, ax));
-    mul3(col, 1 - 0.07 * fl);
-    h -= 0.12 * fl;
+  if (ax > 45 && ax < 62 && y > -10 && y < 9 && f > 45) {
+    const r = Math.hypot(ax - 46, y);
+    const ln = Math.pow(Math.abs(Math.sin(Math.atan2(y, ax - 46) * 5 + s)), 9) * sstep(3, 6, r) * (1 - sstep(9, 14, r));
+    h -= 0.04 * ln;
   }
-  if (x > 3 && x < 10 && y > 6 && y < 22 && f > 90) {
-    const fr = Math.exp(-(((x - 6.5 + (y - 14) * 0.12) / 0.7) ** 2)) * g2(0, y, 0, 14, 1, 6);
-    mul3(col, 1 - 0.08 * fr);
-    h -= 0.12 * fr;
+  // The fold beside the wing, warm and soft.
+  if (ax > 11.5 && ax < 25 && y < -31 && y > -50 && f > 76) mix3(col, PAL.flush, 0.16 * gaussD(Math.hypot(ax - 9.3, (y + 38) / 1.35) - 7.2, 1.5));
+
+  // 8. Scalp: the paint follows the groom's own root line.
+  // Down the nape the roots thin out over 30 mm instead of ending on a line.
+  const cov0 = region === REGION.skin && y > -100 ? paintScalpCover(x, y, f) * (1 - (1 - sstep(-66, -30, y)) * sstep(-10, -40, f) * 0.75) : 0;
+  const cov = cov0 > 0 ? Math.min(1, cov0 * (0.9 + 0.2 * vnoise(x * 0.35 + 4, y * 0.35, f * 0.35))) : 0;
+  if (cov > 0.001) {
+    // (Round 8: noise in head space, in mm: by azimuth it drew upright bars down the nape.)
+    const st = fbm(x * 0.16, y * 0.09 + 2.2, f * 0.16);
+    const hc = [PAL.hairRoot[0], PAL.hairRoot[1], PAL.hairRoot[2]];
+    mix3(hc, PAL.hairMid, 0.35 * st);
+    mix3(col, hc, 0.88 * Math.pow(cov, 1.25));
+    rough += (0.8 - rough) * cov;
   }
-  // Scar on the right cheekbone: 7 mm diagonal, paler, slightly raised.
-  if (x > 36 && x < 52 && y > -32 && y < -14) {
-    const u = (x - 44) * 0.8 + (y + 22) * 0.6;
-    const v = -(x - 44) * 0.6 + (y + 22) * 0.8;
-    const sc = Math.exp(-((v / 0.55) ** 2)) * (1 - sstep(2.8, 3.6, Math.abs(u)));
-    mix3(col, [col[0] * 1.15, col[1] * 1.12, col[2] * 1.1], sc);
-    h += 0.06 * sc;
+  // Behind the ears and down the nape the skin sits in the hair's shade.
+  {
+    const nape = sstep(0, -26, f) * (1 - sstep(10, 40, y));
+    mix3(col, PAL.hairRoot, 0.22 * nape);
+    mul3(col, 1 - 0.2 * nape);
   }
-  // 9. Hairline and scalp.
-  const cov = region === REGION.skin ? hairCover(x, y, f) : 0;
-  if (cov > 0) {
-    // Strands flowing down and back from the crown (a streak noise), single hairs at the edge.
-    const th = Math.atan2(x, f);
-    const st = vnoise(th * 60, y * 0.12, 2.2) * 0.6 + vnoise(th * 140, y * 0.25, 5.5) * 0.4;
-    const hairC = [PAL.hairRoot[0], PAL.hairRoot[1], PAL.hairRoot[2]];
-    mix3(hairC, PAL.hairMid, 0.5 * st);
-    const edgeHairs = sstep(0.45, 0.75, st);
-    mix3(col, hairC, Math.min(1, cov * (0.9 + 0.4 * edgeHairs)));
-    rough = rough + (0.8 - rough) * cov;
-    h += 0.08 * cov * st;
-  }
-  // 10. Dust in the creases, round the wings, at the hairline and in the brows.
-  const dust = (0.15 + 0.1 * vnoise(x * 0.4, y * 0.4, f * 0.4)) * Math.min(1, (1 - ao) * 1.6 * front + 0.6 * g2(ax, y, 20, -44, 5, 5) + 0.5 * Math.exp(-(((cov - 0.3) / 0.25) ** 2)) * front);
-  mix3(col, PAL.dust, Math.min(0.25, dust));
-  rough += 0.08 * Math.min(1, dust * 4);
-  // Ears.
+
+  // 9. Ears: the face's tone, warmer where they are thin.
   if (region === REGION.ear) {
-    mix3(col, PAL.ruddy, 0.5);
-    mul3(col, 0.55 + 0.45 * ao);
-    mix3(col, PAL.dust, 0.18 * (1 - ao));
-    rough = 0.6;
+    mix3(col, PAL.ruddy, 0.35);
+    mix3(col, PAL.flush, 0.06 + 0.26 * (1 - ao));
+    mul3(col, 0.7 + 0.3 * ao);
+    rough = 0.55;
   }
-  // Roughness by zone (spec 3.2), with noise so no area is one flat value.
-  if (region === REGION.skin && cov < 0.5 && tmp2[0] < 0.3 && lipsZone < 0.3) {
-    const zr = 0.56 - 0.08 * Math.min(1, nose * 1.3 + g2(x, y, 0, 50, 22, 14)) - 0.06 * g2(ax, y, 30, -8, 12, 8);
-    rough = Math.max(rough, zr);
-    if (y < -110 || f < 0) rough = Math.max(rough, 0.6);
+
+  // 10. Sheen: an oilier forehead and nose, matt cheeks and jaw, broken at two scales.
+  if (region === REGION.skin && lip < 0.3 && brow < 0.4 && cov < 0.5) {
+    rough = 0.56;
+    rough += (0.47 - rough) * Math.max(sstep(24, 40, y) * (1 - sstep(24, 46, ax)), g2(x, y, 0, 14, 12, 12)) * front;
+    rough += (0.45 - rough) * Math.min(1, 1.3 * noseM);
+    rough += (0.5 - rough) * g2(ax, y, 44, -18, 12, 8);
+    rough += (0.62 - rough) * Math.min(1, beard);
+    rough += (0.6 - rough) * sstep(-104, -122, y);
+    if (f < 0) rough = Math.max(rough, 0.6);
   }
-  rough += 0.05 * (vnoise(x * 0.5, y * 0.5, f * 0.5) - 0.5) * 2;
+  rough += 0.1 * (vnoise(x * 0.24, y * 0.24, f * 0.24) - 0.5) * 2 + 0.07 * (vnoise(x * 1.1 + 5, y * 1.1, f * 1.1) - 0.5) * 2;
+
+  // 11. Skin relief (the nostril lining is darkened by the skin shader, from its occlusion): pores (denser and deeper on the nose and cheeks) over a fine net of lines.
+  if (region === REGION.skin || region === REGION.ear) {
+    const por = 0.45 + 0.55 * Math.min(1, noseM + cheek + 0.7 * g2(x, y, 0, 40, 34, 18) + 0.6 * g2(x, y, 0, -98, 16, 10));
+    cell(x * 1.15, y * 1.15, f * 1.15, tmpC);
+    const pit = 1 - sstep(0.1, 0.42, tmpC[0]);
+    h -= 0.045 * por * pit * (0.4 + 0.6 * tmpC[1]) * (1 - lip) * (1 - cov);
+    mul3(col, 1 - 0.05 * por * pit * (1 - cov));
+    h += 0.03 * (vnoise(x * 1.7, y * 1.7, f * 1.7) - 0.5) * (1 - cov);
+    h += 0.05 * m3;
+  }
+  // 12. Low down the back of the neck the atlas is stretched (a texel is many millimetres tall):
+  // anything fine there showed as upright bars, so the paint goes plain (round 8).
+  const plain = region === REGION.skin ? sstep(-8, -34, f) * sstep(-62, -86, y) : 0;
+  if (plain > 0) {
+    const b = [PAL.ref[0], PAL.ref[1], PAL.ref[2]];
+    const nape = sstep(0, -26, f);
+    mix3(b, PAL.hairRoot, 0.22 * nape);
+    mul3(b, 1 - 0.2 * nape);
+    mix3(col, b, plain);
+    h *= 1 - plain;
+    rough += (0.62 - rough) * plain;
+  }
+  hr[2] = beard * (1 - plain);
+  // The lower lip carries the stronger half of the mask (the wet light sits there).
+  hr[3] = lip * (y < lipLineY(ax) ? 1 : 0.55);
   hr[0] = h;
   hr[1] = Math.min(0.95, Math.max(0.1, rough));
   return col;
 }
+const gaussD = (d, s) => Math.exp(-((d / s) ** 2));
 
 /**
- * Painted eye (levels without eye geometry, spec 3.2 layer 12): sclera, iris and lid line as
- * seen from the front, inside the lid margins. Returns false outside the opening.
+ * Painted eye (the far levels have no eye geometry): the white, iris and lash line as seen from
+ * the front, inside the lid margins. Returns false outside the opening.
  */
 export function paintEye(x, y, f, col) {
   const s = x >= 0 ? 1 : -1;
   lidAngles(s, x, y, f, la);
-  const up = marginBeta(s, la[0], true);
-  const lo = marginBeta(s, la[0], false);
-  if (la[1] > up || la[1] < lo || la[0] < EYE.alphaM || la[0] > EYE.alphaL) return false;
-  // Gaze straight ahead; iris radius 5.9 on a 12 mm ball.
-  const qx = x - s * EYE.cx;
-  const qy = y - EYE.cy;
-  const r = Math.hypot(qx, qy);
-  const ir = 5.9;
-  col[0] = PAL.sclera[0];
-  col[1] = PAL.sclera[1];
-  col[2] = PAL.sclera[2];
-  mix3(col, PAL.scleraCorner, sstep(6, 11, r));
-  if (r < ir + 0.4) {
-    const t = r / ir;
+  const a = Math.min(EYE.alphaL, Math.max(EYE.alphaM, la[0]));
+  const up = marginBeta(s, a, true);
+  const lo = marginBeta(s, a, false);
+  if (la[1] > up + 0.02 || la[1] < lo - 0.02) return false;
+  const r = Math.hypot(x - s * EYE.cx, y - EYE.cy);
+  for (let i = 0; i < 3; i++) col[i] = PAL.sclera[i] * 0.62;
+  mix3(col, PAL.scleraCorner, 0.7 * sstep(6.5, 12, r));
+  const t = r / EYE.irisR;
+  if (t < 1.07) {
     const iris = [PAL.irisMid[0], PAL.irisMid[1], PAL.irisMid[2]];
-    mix3(iris, PAL.irisOuter, sstep(0.55, 1, t));
-    mix3(iris, PAL.limbus, sstep(0.85, 1.02, t));
+    mix3(iris, PAL.irisOuter, sstep(0.5, 1, t));
+    mix3(iris, PAL.limbus, 0.8 * sstep(0.78, 1.02, t));
     mix3(col, iris, 1 - sstep(1.0, 1.07, t));
-    if (t < 0.3) mix3(col, PAL.pupil, 1 - sstep(0.24, 0.3, t));
+    mix3(col, PAL.pupil, 1 - sstep(0.26, 0.34, t));
   }
-  // Lid shadow under the upper margin.
-  mul3(col, 0.55 + 0.45 * sstep(0, 0.25, up - la[1]));
+  // Under the lid's shadow, a dark lash line on the margin.
+  mul3(col, 0.36 + 0.64 * sstep(0, 0.4, up - la[1]));
+  mix3(col, PAL.lash, 0.85 * (1 - sstep(0.03, 0.13, up - la[1])));
+  mul3(col, 0.75 + 0.25 * sstep(0, 0.1, la[1] - lo));
   return true;
 }
 
 // --- Atlas bake ------------------------------------------------------------------------------------
-/**
- * Rasterise triangles into UV space. Writes position, normal, ao and region per texel.
- */
-function raster(mesh, size, buf, regionOverride = -1) {
+/** Rasterise triangles into UV space: position, normal, ao and region per texel. */
+function raster(mesh, size, buf) {
   const { position: P, normal: N, uv: U, index: I, ao: A, region: R } = mesh;
   for (let t = 0; t < I.length; t += 3) {
     const i0 = I[t];
@@ -468,7 +564,7 @@ function raster(mesh, size, buf, regionOverride = -1) {
     const maxX = Math.min(size - 1, Math.ceil(Math.max(x0, x1, x2)));
     const minY = Math.max(0, Math.floor(Math.min(y0, y1, y2)));
     const maxY = Math.min(size - 1, Math.ceil(Math.max(y0, y1, y2)));
-    const reg = regionOverride >= 0 ? regionOverride : Math.max(R[i0], R[i1], R[i2]);
+    const reg = Math.max(R[i0], R[i1], R[i2]);
     for (let py = minY; py <= maxY; py++) {
       for (let px = minX; px <= maxX; px++) {
         const w0 = ((y1 - y2) * (px - x2) + (x2 - x1) * (py - y2)) / det;
@@ -480,7 +576,7 @@ function raster(mesh, size, buf, regionOverride = -1) {
           buf.p[o * 3 + k] = w0 * P[i0 * 3 + k] + w1 * P[i1 * 3 + k] + w2 * P[i2 * 3 + k];
           buf.n[o * 3 + k] = w0 * N[i0 * 3 + k] + w1 * N[i1 * 3 + k] + w2 * N[i2 * 3 + k];
         }
-        buf.ao[o] = A ? w0 * A[i0] + w1 * A[i1] + w2 * A[i2] : 1;
+        buf.ao[o] = w0 * A[i0] + w1 * A[i1] + w2 * A[i2];
         buf.reg[o] = reg;
         buf.cov[o] = 1;
       }
@@ -488,45 +584,50 @@ function raster(mesh, size, buf, regionOverride = -1) {
   }
 }
 
-const toSRGB = (v) => {
-  v = Math.max(0, Math.min(1, v));
+const SRGB = Uint8Array.from({ length: 4097 }, (_, i) => {
+  const v = i / 4096;
   return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055));
-};
+});
+const toSRGB = (v) => SRGB[Math.max(0, Math.min(4096, Math.round(v * 4096)))];
 
 /**
- * Bake the skin atlas.
- * @param {object | object[]} mesh the mesh to rasterise, or several (coarser levels first: their
- *   larger eye windows need texels the finer level does not cover)
- * @param {{ position: Float32Array, normal: Float32Array, uv: Float32Array, index: Uint32Array }} [fill] the shell under the eye windows (painted eyes)
+ * Bake the skin atlas from a mesh.
+ * @param {object} mesh a buildHead() level
  * @param {number} size
- * @returns {{ size: number, albedo: Uint8Array, normal: Uint8Array, rough: Uint8Array }}
+ * @param {{ far?: boolean }} [opts] far: the far level's own map (brows and lashes are paint only)
+ * @returns {{ size: number, albedo: Uint8Array, normal: Uint8Array, rough: Uint8Array }} rough: G
+ *   roughness, R beard cover (the skin shader draws the hairs' ends close up)
  */
-export function bakeSkin(mesh, fill, size = 512) {
+export function bakeSkin(mesh, size = 512, opts = {}) {
+  farBake = !!opts.far;
+  coarse = size <= 512;
   const n = size * size;
   const buf = { p: new Float32Array(n * 3), n: new Float32Array(n * 3), ao: new Float32Array(n), reg: new Uint8Array(n), cov: new Uint8Array(n) };
-  if (fill) raster(fill, size, buf, 4);
-  for (const m of Array.isArray(mesh) ? mesh : [mesh]) raster(m, size, buf);
+  raster(mesh, size, buf);
   const height = new Float32Array(n);
   const albedo = new Uint8Array(n * 4);
   const rough = new Uint8Array(n * 4);
   const col = [0, 0, 0];
-  const hr = [0, 0];
+  const hr = [0, 0, 0, 0];
   for (let i = 0; i < n; i++) {
     if (!buf.cov[i]) continue;
     const x = buf.p[i * 3];
     const y = buf.p[i * 3 + 1];
     const f = buf.p[i * 3 + 2];
     const reg = buf.reg[i];
-    shadeSkin(x, y, f, buf.n[i * 3], buf.n[i * 3 + 1], buf.n[i * 3 + 2], reg === 4 ? REGION.skin : reg, buf.ao[i], col, hr);
-    if (reg === 4) paintEye(x, y, f, col);
+    shadeSkin(x, y, f, buf.n[i * 3], buf.n[i * 3 + 1], buf.n[i * 3 + 2], reg === REGION.eyeCap ? REGION.lid : reg, buf.ao[i], col, hr);
+    if (reg === REGION.eyeCap && paintEye(x, y, f, col)) hr[1] = 0.25;
     height[i] = hr[0];
     albedo[i * 4] = toSRGB(col[0]);
     albedo[i * 4 + 1] = toSRGB(col[1]);
     albedo[i * 4 + 2] = toSRGB(col[2]);
     albedo[i * 4 + 3] = 255;
+    rough[i * 4] = Math.round(255 * hr[2]);
     rough[i * 4 + 1] = Math.round(hr[1] * 255);
+    rough[i * 4 + 2] = Math.round(hr[3] * 255);
     rough[i * 4 + 3] = 255;
   }
+  farBake = false;
   // Tangent-space normal from the height (mm), slopes true to size via the texel spacing.
   const normal = new Uint8Array(n * 4);
   const dist = (a, b) => Math.hypot(buf.p[a * 3] - buf.p[b * 3], buf.p[a * 3 + 1] - buf.p[b * 3 + 1], buf.p[a * 3 + 2] - buf.p[b * 3 + 2]);

@@ -55,7 +55,9 @@ describe('light table', () => {
 
   it('uses the Table 1A exposure stops exactly, with no global trim', () => {
     // Bible Table 1A. A trim would under-expose every material authored to the table.
-    const TABLE_1A = { night: 3.6, dusk: 3.2, dawn: 2.8, golden: 2.2, morning: 1.6, noon: 1.2 };
+    // v2-terrain review 1: morning +5% and noon +20% (inside the bible's +-20% tuning band): the
+    // lit erg read 17% under #C2A075 at noon. Every other stop is Table 1A exactly.
+    const TABLE_1A = { night: 3.6, dusk: 3.2, dawn: 2.8, golden: 2.2, morning: 1.68, noon: 1.44 };
     expect(EXPOSURE_TRIM).toBe(1);
     expect(STOPS.map((s) => s.name).sort()).toEqual(Object.keys(TABLE_1A).sort());
     for (const s of STOPS) {

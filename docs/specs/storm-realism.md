@@ -10,7 +10,7 @@ new files under `src/world/weatherLook/`, `tools/views/weather.json`,
 read only; section 6 gives the interface and the fallback wherever the storm needs something from
 a file it does not own.
 
-The bar (owner): "make all super realistic like playing premium game like super realistic".
+The bar: a premium game's realism.
 Anything that looks procedural, flat, toy-like, tiled or plastic is a fault. All art stays
 procedural and original.
 

@@ -203,6 +203,8 @@ Rules inside `input.js`:
   vector is added; the sum is clamped to length 1. `player.js` (`input.move.x/y`) and
   `wormSystem.js` (`cmd.steer = -input.move.x; cmd.throttle = input.move.y`) already use the
   values as analog, so walking speed and steering become proportional with no change there.
+  (v2-play: on foot the stick picks a pace. Below 0.58 of its reach it walks, 0.6 to 1.85 m/s; above, it jogs, 2.7 to
+  4.1; once jogging it falls back to a walk below 0.52. Speeds between are skipped: nobody holds a pace there.)
 - **Axis keys.** `tutorial.js` reads `input.down('KeyA'|'KeyD')` for "steered" and
   `input.down('KeyW'|'KeyS')` for "throttled". `down(code)` therefore also answers true for
   `KeyD` when stick x > 0.3, `KeyA` when x < -0.3, `KeyW` when y > 0.3, `KeyS` when y < -0.3.

@@ -587,7 +587,7 @@ export function createHudSystem(ctx) {
     // not showing, once it is done).
     events.on('horn:start', () => {
       hornHold = true;
-      prompts.push({ id: 'horn', key: 'F', text: 'Sounding the horn' });
+      prompts.push({ id: 'horn', key: 'F', text: 'Stomping' });
       wake();
     }),
     events.on('horn:cancel', () => {

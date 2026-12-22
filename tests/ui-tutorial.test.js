@@ -70,13 +70,13 @@ describe('tutorial reducer', () => {
   it('returns to the horn when the Waker leaves at step 6', () => {
     const r = run(initialTutorial({ step: 6 }), [ev('game:start'), ev('worm:leave')]);
     expect(r.state.step).toBe(4);
-    expect(r.effects).toContainEqual({ type: 'toast', text: 'It will come again. Sound the horn.' });
+    expect(r.effects).toContainEqual({ type: 'toast', text: 'It will come again. Stomp the sand.' });
   });
 
   it('explains a failed horn by reason, from the ride machine, tutorial or not', () => {
-    expect(hornToast('rock')).toBe('The horn needs open sand, away from rock.');
+    expect(hornToast('rock')).toBe('Rock carries nothing. Stomp on open sand.');
     expect(hornToast('cooldown')).toBe('Not yet. Let the last call fade.');
-    expect(hornToast('whatever')).toBe('The horn will not sound here.');
+    expect(hornToast('whatever')).toBe('The ground will not carry it here.');
     // The reducer no longer toasts (the ride machine does, so there is exactly one toast).
     const r = run(initialTutorial({ step: 4 }), [ev('game:start'), ev('horn:sound', { ok: false, reason: 'cooldown' })]);
     expect(r.effects).toEqual([]);
@@ -89,7 +89,7 @@ describe('tutorial reducer', () => {
       m.update(0.01, { hornDown: false, use: false, surface: 'sand', rockDistance: 300, wormPresent: false, wormPhase: 'none', wormSub: '', saddleDist: Infinity, emergence: 0, speed: 0 });
     };
     sound({ surface: 'rock' });
-    expect(toasts).toEqual(['The horn needs open sand, away from rock.']);
+    expect(toasts).toEqual(['Rock carries nothing. Stomp on open sand.']);
     sound({});
     expect(toasts[1]).toBe('Not yet. Let the last call fade.');
   });

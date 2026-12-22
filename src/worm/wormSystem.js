@@ -19,14 +19,23 @@
  * @module worm/wormSystem
  */
 import * as THREE from 'three';
-import { createWormSim, WORM, AI, BODY, speed01, smoothstep } from './wormSim.js';
+import { createWormSim, WORM, AI, speed01, smoothstep } from './wormSim.js';
 import { createWormMaterial } from './wormMaterial.js';
 import { createWormMesh } from './wormMesh.js';
 import { createWormFx } from './wormFx.js';
 import { mulberry32 } from '../core/rng.js';
 
 const N = WORM.NODE;
-const RIG_KEYS = ['uJaw', 'uJawLow', 'uHeadYaw', 'uSail', 'uGlow', 'uSurge', 'uDust', 'uWet', 'uSpeed', 'uSpeed01'];
+const RIG_KEYS = ['uJaw', 'uJawLow', 'uHeadYaw', 'uSail', 'uGlow', 'uSurge', 'uDust', 'uWet', 'uSpeed', 'uSpeed01', 'uLipSand'];
+/**
+ * Sand on the jaws: pours off over LIP_SAND_OFF s once the mouth swings open, settles back over
+ * LIP_SAND_ON s while they rest. Moving, they keep ploughing it up and it keeps running out
+ * between the teeth (wormFx emitLipSpill).
+ */
+const LIP_SAND_OFF = 2.5;
+const LIP_SAND_ON = 20;
+/** Mouth-open amounts at or below this are the jaws at rest (mouthDriver CRUISE and its wobble). */
+const JAW_REST = 0.2;
 const SAND_COLOR = new THREE.Color('#c8a474');
 
 /** Frame-rate independent smoothing factor for time constant tau. */
@@ -154,7 +163,7 @@ export function createWormSystem(ctx) {
   // clearance is capped at PROP_SENSE (a constant is 1-Lipschitz) and min()'d with rock.
   const PROP_SENSE = 250;
   const PROP_MIN_HEIGHT = 10; // dressing: low pieces (vertebrae, walls, sledges) are ridden over
-  const PROP_BODY = BODY.R_TIP + 1; // keep the flank, not just the spine, off the bone
+  const PROP_BODY = 1; // the sim keeps the flank off whatever this measures (AI.COLLIDE holds the radius)
   /** @type {number[]} */
   const propOut = [];
   /** @param {number} x @param {number} z */
@@ -196,13 +205,14 @@ export function createWormSystem(ctx) {
     uTime: 0,
     uSpeed: 0,
     uSpeed01: 0,
+    uLipSand: 1,
     uSandColor: SAND_COLOR.clone(),
   };
 
   const material = createWormMaterial(ctx);
   const mesh = createWormMesh(ctx, material, { tSpine: ownSpine, rig, sim });
   const tSpine = mesh && /** @type {any} */ (mesh).tSpine && /** @type {any} */ (mesh).tSpine.isDataTexture ? /** @type {any} */ (mesh).tSpine : ownSpine;
-  const fx = createWormFx(ctx, { sim, tSpine });
+  const fx = createWormFx(ctx, { uniforms: /** @type {any} */ (material)?.uniforms ?? { tSpine: { value: tSpine } } });
   /** Mesh owns its spine texture and group placement (wp/worm-visual contract). */
   const meshWrites = !!(mesh && typeof (/** @type {any} */ (mesh).writeSpine) === 'function');
   const fxSrc = {
@@ -213,8 +223,14 @@ export function createWormSystem(ctx) {
     phase: 'none',
     surging: false,
     rearing: 0,
+    /** Mouth: open amount, its rate (1/s), the lip sand coat and the lip rim points (spine space). */
+    jaw: 0,
+    jawRate: 0,
+    lipSand: 1,
+    lipRim: /** @type {Float32Array|null} */ (null),
   };
   let prevHX = 0;
+  let prevJaw = 0;
   let prevHZ = 0;
 
   /** @type {Array<Record<string, {value: any}>>} */
@@ -400,6 +416,9 @@ export function createWormSystem(ctx) {
     const v = s.speed;
     rig.uJaw = s.jaw;
     rig.uJawLow += (s.jaw - rig.uJawLow) * lerpK(dt, 0.08);
+    // Sand on the jaws pours off as they swing open and gathers back while they rest.
+    if (s.jaw > JAW_REST + 0.02) rig.uLipSand = Math.max(0, rig.uLipSand - dt / LIP_SAND_OFF);
+    else rig.uLipSand = Math.min(1, rig.uLipSand + dt / LIP_SAND_ON);
     const hy = Math.max(-0.22, Math.min(0.22, (s.yawRate / 0.38) * 0.22));
     rig.uHeadYaw += (hy - rig.uHeadYaw) * lerpK(dt, 0.3);
     sailU += ((s.surging ? 0.45 : 1) - sailU) * lerpK(dt, 0.4);
@@ -505,7 +524,8 @@ export function createWormSystem(ctx) {
       const live = mode !== 'paused' && mode !== 'map' && mode !== 'title';
       if (live && sim.state.present) {
         let c = NO_CMD;
-        if (mode === 'riding') {
+        // While he gets off, A and D choose his side: they no longer steer.
+        if (mode === 'riding' && /** @type {any} */ (ctx.state).ride?.phase !== 'dismounting') {
           cmd.steer = -input.move.x;
           cmd.throttle = input.move.y;
           cmd.surge = input.down('ShiftLeft') || input.down('ShiftRight');
@@ -563,6 +583,12 @@ export function createWormSystem(ctx) {
       fxSrc.phase = s.phase;
       fxSrc.surging = s.surging;
       fxSrc.rearing = s.rear;
+      fxSrc.jawRate = dt > 0 ? (s.jaw - prevJaw) / dt : 0;
+      prevJaw = s.jaw;
+      fxSrc.jaw = s.jaw;
+      // At rest sand runs from between the teeth only as far as the head is ploughing.
+      fxSrc.lipSand = rig.uLipSand * (s.jaw > JAW_REST + 0.02 ? 1 : 0.5 * Math.min(1, s.speed / WORM.V_CRUISE));
+      fxSrc.lipRim = /** @type {any} */ (mesh).lipRim ?? null;
       fx.update(dt, t, fxSrc);
     },
     dispose() {

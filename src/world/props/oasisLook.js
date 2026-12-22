@@ -4,9 +4,9 @@
  *  - `owRuffle`: a wind-patch mask (low-frequency noise drifting with the wind) that
  *    switches the ripple slope between smooth, mirror-like areas and ruffled ones
  *    (x0.3 .. x1.9, so about 0.09 at the default wind near the camera);
- *  - `owBody`: shallow tint, the bed's sand colour absorbed as exp(-depth * (1.9, 0.9, 0.6)),
- *    so the edge is warm, then green, then dark;
- *  - `owScum`: a thin pale line of scum along the shore, broken by noise.
+ *  - `owBody` (v2-props W1.2): the bed (`owBed`: ripples, stones, silt) absorbed along the
+ *    sun and view paths per channel, plus a grey-green in-scatter;
+ *  - the white scum band is gone (v2-props W1.4).
  * All ALU (no new fetch), on every tier.
  * @module world/props/oasisLook
  */
@@ -25,15 +25,25 @@ float owRuffleMask( vec2 p, float t, vec2 wind ) {
 float owRuffle( vec2 p, float t, vec2 wind ) {
 	return mix( 0.3, 1.9, owRuffleMask( p, t, wind ) );
 }
-vec3 owBody( float depth, vec3 land ) {
-	vec3 shallow = land * exp( -depth * vec3( 1.9, 0.9, 0.6 ) );
-	vec3 deep = mix( vec3( 0.231, 0.290, 0.227 ), vec3( 0.055, 0.102, 0.094 ), 1.0 - exp( -depth * 1.2 ) );
-	return mix( shallow, deep, smoothstep( 0.15, 1.6, depth ) );
+// v2-props W1.2: the bed seen through the water. Sand ripples (analytic, 0.35-0.6 m), a few
+// dark stones, a greenish silt patch; light absorbed per metre along the sun path down and
+// the view path up (red first), plus a grey-green in-scatter growing with the view path.
+vec3 owBed( vec2 p, float depth, vec3 land ) {
+	// (v2-props W1: direction and wavelength warped at low frequency, faded with depth, so
+	// the bed ripples do not beat with the surface ripples into a woven grid.)
+	float ra = 0.35 * ( owN( p * 0.09 + 1.3 ) - 0.5 ) * 6.2832;
+	vec2 rd = mat2( cos( ra ), -sin( ra ), sin( ra ), cos( ra ) ) * vec2( 11.3, 4.1 ) * ( 0.8 + 0.4 * owN( p * 0.13 + 5.1 ) );
+	float rip = sin( dot( p, rd ) + 3.0 * owN( p * 0.7 ) ) * 0.5 + 0.5;
+	vec3 c = land * ( 1.0 + ( 0.12 * rip - 0.06 ) * ( 1.0 - smoothstep( 0.15, 0.8, depth ) ) );
+	float st = smoothstep( 0.84, 0.9, owN( p * 1.9 + 3.1 ) ) * smoothstep( 0.55, 0.65, owN( p * 0.31 ) );
+	c = mix( c, land * vec3( 0.62, 0.58, 0.54 ), st * 0.7 );
+	float silt = smoothstep( 0.45, 0.7, owN( p * 0.12 + 7.7 ) ) * smoothstep( 0.2, 0.7, depth );
+	return mix( c, land * vec3( 0.55, 0.6, 0.45 ), silt * 0.6 );
 }
-vec3 owScum( vec3 col, float depth, vec2 p, vec3 sunColor, vec3 sunDir, vec3 ambient ) {
-	float band = smoothstep( 0.004, 0.012, depth ) * ( 1.0 - smoothstep( 0.02, 0.04, depth ) );
-	float broken = smoothstep( 0.35, 0.65, owN( p * 2.3 ) * 0.7 + owN( p * 9.0 ) * 0.3 );
-	vec3 pale = vec3( 0.82, 0.8, 0.72 ) * ( sunColor * max( sunDir.y, 0.05 ) * 0.5 + ambient * 0.45 );
-	return mix( col, pale, band * broken * 0.75 );
+vec3 owBody( float depth, float path, vec2 p, vec3 land, vec3 light ) {
+	const vec3 absorb = vec3( 0.45, 0.09, 0.06 );
+	vec3 bed = owBed( p, depth, land ) * light * exp( -absorb * ( depth + path ) * 2.2 );
+	vec3 scat = vec3( 0.10, 0.19, 0.16 ) * light * ( 1.0 - exp( -0.3 * path ) ) * 0.42;
+	return bed * exp( -0.18 * path ) + scat;
 }
 `;

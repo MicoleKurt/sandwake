@@ -14,7 +14,7 @@
  * system (restore emits nothing).
  * @module game/objectives
  */
-import { REGIONS } from '../world/heightfield.js';
+import { FIRST_BEACON, REGIONS } from '../world/heightfield.js';
 
 /** Seconds from the seventh lighting to `game:complete`. */
 export const FINALE_COMPLETE_AT = 3;
@@ -30,13 +30,16 @@ export const REGION_HOLD = 2;
  */
 
 /**
- * Index of the beacon nearest to (x, z) (ties: lowest index).
- * @param {ReadonlyArray<{x: number, z: number}>} sites
+ * Index of the beacon known from the start: `FIRST_BEACON`, or in a list without it the one
+ * nearest to (x, z) (ties: lowest index).
+ * @param {ReadonlyArray<{id?: string, x: number, z: number}>} sites
  * @param {number} [x]
  * @param {number} [z]
  * @returns {number} -1 when empty
  */
 export function initialKnown(sites, x = 0, z = 0) {
+  const named = sites.findIndex((s) => s.id === FIRST_BEACON);
+  if (named >= 0) return named;
   let best = -1;
   let bestD = Infinity;
   for (let i = 0; i < sites.length; i++) {

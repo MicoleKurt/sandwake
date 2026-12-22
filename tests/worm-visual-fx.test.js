@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { sandLineHalfWidth, wakeShape, speed01, sstep, WAKE_S, FX_CAPACITY, STEADY_SHARE, FLANK_FALLOFF, TRAIL_ACROSS, trailSection, createWormFx } from '../src/worm/wormFx.js';
+import { sandLineHalfWidth, wakeShape, speed01, sstep, WAKE_S, FX_CAPACITY, STEADY_SHARE, FLANK_FALLOFF, createWormFx } from '../src/worm/wormFx.js';
 import { buildPoseSpine } from '../src/worm/devPose.js';
 import { SPINE_NODES, SPINE_DS, presetOf } from '../src/worm/wormMaterial.js';
 import { WORM, SCALE, REAR_H } from '../src/worm/wormSim.js';
@@ -138,45 +138,28 @@ describe('review fixes: fx', () => {
     expect(w.strength * FLANK_FALLOFF).toBeCloseTo(w.berm, 9);
   });
 
-  it('lays every trail vertex on the terrain, including on a cross-slope', () => {
+  it('runs without the terrain look, sets the bank and shed uniforms, and lays the furrow on the ground', () => {
     const tilted = (x, z) => 0.35 * x - 0.22 * z + 40;
     const ctx = makeCtx(tilted);
-    const fx = createWormFx(ctx);
+    const uniforms = { tSpine: { value: null }, uBank: { value: 0 }, uShed: { value: 0 } };
+    const fx = createWormFx(ctx, { uniforms });
     const { spine } = buildPoseSpine(tilted, { pose: 'scurve', hx: 0, hz: 0, heading: 0.9, emergence: 0.5 });
-    for (let i = 0; i < 30; i++) fx.update(1 / 30, i / 30, { spine, speed: 28, emergence: 0.5 });
-    const { positions, count } = fx.trail;
-    expect(count).toBeGreaterThan(TRAIL_ACROSS * 10);
-    let worst = 0;
-    for (let v = 0; v < count; v++) {
-      const x = positions[v * 3];
-      const y = positions[v * 3 + 1];
-      const z = positions[v * 3 + 2];
-      const d = y - tilted(x, z);
-      expect(d).toBeGreaterThanOrEqual(0);
-      worst = Math.max(worst, d);
+    for (let i = 0; i < 60; i++) fx.update(1 / 30, i / 30, { spine, speed: 28, emergence: 0.5 });
+    // Fresh out of the sand it sheds; the damp line climbs with the bank.
+    expect(uniforms.uShed.value).toBeGreaterThan(0.1);
+    expect(uniforms.uBank.value).toBeGreaterThan(0.6);
+    expect(uniforms.uBank.value).toBeLessThan(1.6);
+    const P = fx.furrow.attributes.position.array;
+    const S = fx.furrow.attributes.aSt.array;
+    let seen = 0;
+    for (let i = 0; i < P.length / 3; i++) {
+      if (S[i * 4 + 3] !== 1) continue;
+      seen++;
+      expect(Math.abs(P[i * 3 + 1] - tilted(P[i * 3], P[i * 3 + 2]))).toBeLessThan(0.02);
     }
-    expect(worst).toBeLessThanOrEqual(0.1);
-    // Every drawn triangle faces up (it was back-face culled from above before).
-    const { index, drawCount } = fx.trail;
-    const up = (idx, P) => {
-      let bad = 0;
-      for (let k = 0; k < idx.length; k += 3) {
-        const a = idx[k] * 3, b = idx[k + 1] * 3, c = idx[k + 2] * 3;
-        const e1x = P[b] - P[a], e1z = P[b + 2] - P[a + 2];
-        const e2x = P[c] - P[a], e2z = P[c + 2] - P[a + 2];
-        const ny = e1z * e2x - e1x * e2z;
-        if (Math.abs(ny) > 1e-6 && ny < 0) bad++;
-      }
-      return bad;
-    };
-    expect(up(Array.from(index).slice(0, drawCount), positions)).toBe(0);
-    const sk = fx.skirt;
-    expect(up(sk.index, sk.positions)).toBe(0);
-    // The pure section helper puts lat = -hw first, at (x + dz hw, z - dx hw).
-    const out = trailSection(tilted, 10, 20, 0.6, 0.8, 5, new Float32Array(TRAIL_ACROSS * 3));
-    expect(out[0]).toBeCloseTo(10 + 0.8 * 5, 6);
-    expect(out[2]).toBeCloseTo(20 - 0.6 * 5, 6);
-    expect(out[1]).toBeCloseTo(tilted(out[0], out[2]), 6);
+    expect(seen).toBeGreaterThan(1000);
+    // No sand material to draw with yet: nothing is shown.
+    expect(fx.furrow.mesh.visible).toBe(false);
     fx.dispose();
   });
 
@@ -198,7 +181,7 @@ describe('review fixes: fx', () => {
       expect(res2.spawned).toBe(res2.requested);
       fx.dispose();
     }
-  });
+  }, 90000); // heavy: two presets of full puff pools; times out at 5 s when the suite runs in parallel
 
   it('resizes the pools on a quality change', () => {
     const flat = () => 10;

@@ -1,7 +1,7 @@
 # The Caller from behind and from the side: body realism direction
 
-Owner's words on a frame of the Caller from behind in a sandstorm: "human and background
-doesnt look realistic". Before that: "make all super realistic like playing premium game".
+Direction: seen from behind in a sandstorm, neither the figure nor the background looks
+realistic enough. Both must hold up beside a premium game.
 The background belongs to other teams. This file is the direction for the human as the
 player sees it for the whole game: from behind at 4 to 8 m, from the side in turns, small
 on a crest. It directs code; it contains none.

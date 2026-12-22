@@ -89,7 +89,7 @@ float pits( vec2 uv, float per, float prob, out float cavOut ) {
 			vec2 g = vec2( float( x ), float( y ) );
 			vec2 c = mod( i + g, per );
 			float pr = h21( c + 3.1 );
-			float pm = smoothstep( 0.53, 0.63, fbm( ( c + 0.5 ) / per * 3.0 + 4.7, 3.0, 2 ) );
+			float pm = smoothstep( 0.55, 0.62, fbm( ( c + 0.5 ) / per * 3.0 + 4.7, 3.0, 2 ) );
 			// A third of the pits line up along the bedding (rows of cells).
 			float row = step( 0.82, h21( vec2( 0.0, c.y ) + 5.3 ) );
 			float on = step( pr, prob * pm * ( 1.0 + 2.5 * row ) );
@@ -98,7 +98,7 @@ float pits( vec2 uv, float per, float prob, out float cavOut ) {
 			float ang = h21( c + 11.3 ) * 3.1416 + row * 1.4;
 			float asp = 0.35 + 0.65 * h21( c + 2.7 );
 			float sz = h21( c + 8.9 );
-			float rad = 0.1 + 0.34 * sz * sz;
+			float rad = 0.07 + 0.42 * sz * sz * sz;
 			vec2 q = vec2( cos( ang ) * r.x + sin( ang ) * r.y, -sin( ang ) * r.x + cos( ang ) * r.y );
 			q.y /= asp;
 			// Ragged rim: the outline is broken by noise, so no pit is an oval.
@@ -111,6 +111,42 @@ float pits( vec2 uv, float per, float prob, out float cavOut ) {
 	}
 	return depth;
 }
+// v2-props S1 4.3: fractures are straight segments 5-40 cm long in two sets (the bedding
+// direction +-15 degrees), some with an en-echelon partner stepped 4-6 cm sideways; none
+// wanders. Cells of 1/8 tile (32.5 cm), one candidate per cell, in patches.
+float fractures( vec2 uv ) {
+	const float per = 8.0;
+	vec2 p = uv * per;
+	vec2 i = floor( p ), f = fract( p );
+	float c = 0.0;
+	for ( int y = -1; y <= 1; y++ ) {
+		for ( int x = -1; x <= 1; x++ ) {
+			vec2 g = vec2( float( x ), float( y ) );
+			vec2 cc = mod( i + g, per );
+			float on = step( h21( cc + 1.7 ), 0.6 );
+			vec2 o = vec2( h21( cc + 4.1 ), h21( cc + 9.3 ) );
+			float ang = 0.35 + ( h21( cc + 2.2 ) < 0.5 ? -0.26 : 0.26 ) + ( h21( cc + 6.6 ) - 0.5 ) * 0.14;
+			vec2 dir = vec2( cos( ang ), sin( ang ) );
+			vec2 nrm = vec2( -dir.y, dir.x );
+			float len = 0.15 + 1.1 * h21( cc + 5.5 );
+			for ( int k = 0; k < 2; k++ ) {
+				// k = 1: the en-echelon partner, beyond the end and stepped sideways.
+				float kk = float( k );
+				float side = h21( cc + 8.1 ) < 0.5 ? -1.0 : 1.0;
+				vec2 ctr = g + o + kk * ( dir * len * 0.8 + nrm * side * 0.15 );
+				float L = len * ( 1.0 - 0.45 * kk );
+				float onK = on * ( kk < 0.5 ? 1.0 : step( 0.5, h21( cc + 3.3 ) ) );
+				vec2 r = f - ctr;
+				float t = dot( r, dir );
+				float u = clamp( abs( t ) / ( 0.5 * L ), 0.0, 1.0 );
+				float d = length( r - dir * clamp( t, -0.5 * L, 0.5 * L ) );
+				float w = ( 0.006 + 0.008 * h21( cc + 7.4 + kk ) ) * sqrt( max( 1.0 - u * u, 0.0 ) );
+				c = max( c, onK * ( 1.0 - smoothstep( 0.4 * w, w + 0.004, d ) ) );
+			}
+		}
+	}
+	return c;
+}
 float microH( vec2 uv, out float cav ) {
 	vec2 w = vec2( fbm( uv * 5.0, 5.0, 3 ), fbm( uv * 5.0 + vec2( 5.2, 1.3 ), 5.0, 3 ) ) - 0.5;
 	float lumps = fbm( uv * 3.0 + w * 0.4, 3.0, 5 );
@@ -119,9 +155,11 @@ float microH( vec2 uv, out float cav ) {
 	float grain = vnoise( uv * 400.0, 400.0 ) * 0.55 + vnoise( uv * 700.0 + 3.7, 700.0 ) * 0.45;
 	// Exfoliation: in patches the surface steps down across thin beds, with sharp 3 mm
 	// risers along ragged, open contours (the layered look of weathered sandstone).
-	float bedF = lumps * 9.0 + 1.1 * fbm( uv * 9.0 + 2.2, 9.0, 3 ) + 0.35 * knobs;
+	// v2-props S1: the steps follow the bedding (nearly straight, integer slope so the tile
+	// still wraps), not the contours of the lumps (those read as curly doodles at low sun).
+	float bedF = uv.y * 11.0 + uv.x * 2.0 + 2.2 * fbm( uv * 2.0 + 2.2, 2.0, 3 ) + 0.3 * fbm( uv * 9.0 + 5.1, 9.0, 2 ) + 0.1 * knobs;
 	float bedT = fract( bedF );
-	float sheetM = smoothstep( 0.49, 0.6, fbm( uv * 4.0 + 6.6, 4.0, 3 ) );
+	float sheetM = smoothstep( 0.58, 0.66, fbm( uv * 4.0 + 6.6, 4.0, 3 ) );
 	float riser = smoothstep( 0.965, 1.0, bedT );
 	float sheets = ( riser - bedT ) * sheetM;
 	// Spall scars: on about 8% of the cells, a shallow flake with a sharp arc on its upper
@@ -137,16 +175,16 @@ float microH( vec2 uv, out float cav ) {
 	float spD = length( sq ) + 0.3 * ( fbm( uv * 60.0 + 4.0, 60.0, 2 ) - 0.5 );
 	float scar = spOn * ( 1.0 - smoothstep( 0.9, 1.0, spD ) ) * smoothstep( -0.9, 0.45, sq.y ) * smoothstep( 0.0, 0.12, sp.y - sp.x );
 	float spall = scar * 0.005 * ( 0.4 + 0.6 * smoothstep( -1.0, 1.0, sq.y ) );
-	// Hairline cracks, in patches, broken along their length (no closed polygons).
-	vec2 vr;
-	vec4 v1 = voro( uv * 9.0 + w * 0.35, 9.0, vr );
-	float m1 = smoothstep( 0.7, 0.8, fbm( uv * 3.0 + 9.1, 3.0, 2 ) ) * smoothstep( 0.45, 0.65, fbm( uv * 13.0 + 1.9, 13.0, 2 ) );
-	float c1 = ( 1.0 - smoothstep( 0.0, 0.012, v1.y - v1.x ) ) * m1 * smoothstep( 0.45, 0.6, fbm( uv * 40.0 + 7.7, 40.0, 2 ) );
+	// Straight fractures in patches (v2-props S1: was wandering Voronoi hairlines).
+	float m1 = smoothstep( 0.55, 0.68, fbm( uv * 3.0 + 9.1, 3.0, 2 ) );
+	float c1 = fractures( uv ) * m1;
+	// Tafoni: dense clusters of hollows where the cluster mask is on, many small and a few
+	// large (v2-props S1: was sparse same-size ovals everywhere).
 	float pc1, pc2;
-	float p1 = pits( uv, 26.0, 0.035, pc1 );
-	float p2 = pits( uv + 0.31, 61.0, 0.03, pc2 );
+	float p1 = pits( uv, 26.0, 0.07, pc1 );
+	float p2 = pits( uv + 0.31, 61.0, 0.11, pc2 );
 	cav = clamp( pc1 * 0.8 + pc2 * 0.6 + c1 * 0.6 + scar * 0.2 + riser * sheetM * 0.35 + ( 0.42 - lumps ) * 0.5 + ( 0.5 - grain ) * 0.25, 0.0, 1.0 );
-	return 0.024 * ( lumps - 0.5 ) + 0.006 * ( knobs - 0.5 ) + 0.004 * ( grain - 0.5 ) + 0.003 * sheets - spall - 0.0005 * c1 - p1 - p2;
+	return 0.024 * ( lumps - 0.5 ) + 0.006 * ( knobs - 0.5 ) + 0.004 * ( grain - 0.5 ) + 0.003 * sheets - spall - 0.0012 * c1 - p1 - p2;
 }
 void main() {
 	vec2 uv = vUv;

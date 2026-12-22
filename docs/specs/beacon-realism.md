@@ -1,6 +1,6 @@
 # Beacon realism — direction for the seven Beacon Spires
 
-Owner's bar: "make all super realistic like playing premium game like super realistic". A spire is
+The bar is a premium game's realism. A spire is
 the thing the player rides toward for kilometres and then stands under, so it is judged twice: as
 architecture (does it look built, old and heavy) and as light (does the beam look like light in
 dusty air). This file is the work order for the `look/beacons` track. It adds to

@@ -9,6 +9,9 @@
  *   aSurf    Uint8 x4 normalised (rock, salt, red, dark),
  *   aLook    Uint8 x4 normalised (look-terrain T1a / T3): x form height / 16 m (the shader
  *            derives the 2-6 m gate and the 6-14 m big-dune weight), y interdune floor, z height on the dune (0.5 = neutral on pans), w lag gravel,
+ *   aLook2   Uint8 x4 normalised (v2-terrain M2): x slip-face weight (S.lee, [1 2 1] blurred),
+ *            y ripple turn: atan(1.2 dot(grad h, across-wind)) clamped to +-35 degrees, mapped
+ *            to 0..1 (0.5 = straight across the wind); z, w free (0),
  *   aMisc    Uint8 x4 normalised (crest, wet zone, n170, n900):
  *            wet zone = oasis shore band within ~0.8 m of height above the water (the shader
  *            draws the crisp swash line inside it from the fragment height);
@@ -68,6 +71,7 @@ export function tileIndexCount(n) {
  * @property {Uint8Array} surf
  * @property {Uint8Array} misc
  * @property {Uint8Array} look
+ * @property {Uint8Array} look2
  * @property {Uint16Array} detail  half floats, detailSize(n)^2 * 4
  * @property {Uint16Array|Uint32Array} index
  */
@@ -88,6 +92,7 @@ function scratchFor(n) {
       RL: new Float32Array(W2 * W2),
       P: new Float32Array(W2 * W2),
       LG: new Float32Array(W2 * W2),
+      LE: new Float32Array(W2 * W2),
       HS: new Float64Array(W2 * W2),
     };
     scratch.set(n, s);
@@ -99,6 +104,9 @@ function ss(e0, e1, v) {
   const t = v <= e0 ? 0 : v >= e1 ? 1 : (v - e0) / (e1 - e0);
   return t * t * (3 - 2 * t);
 }
+
+/** v2-terrain M2: greatest ripple turn off the across-wind line, radians (35 degrees). */
+export const RIPPLE_TURN_MAX = (35 * Math.PI) / 180;
 
 /** Vertex spacing (m) up to which cliff vertices slide onto riser edges (T8). */
 export const CLIFF_SPACING = 2;
@@ -152,13 +160,14 @@ export function buildTileData(x0, z0, size, n, reuse) {
   const surf = ok ? reuse.surf : new Uint8Array(vc * 4);
   const misc = ok ? reuse.misc : new Uint8Array(vc * 4);
   const look = ok && reuse.look && reuse.look.length === vc * 4 ? reuse.look : new Uint8Array(vc * 4);
+  const look2 = ok && reuse.look2 && reuse.look2.length === vc * 4 ? reuse.look2 : new Uint8Array(vc * 4);
   const detail = ok ? reuse.detail : new Uint16Array(M * M * 4);
   const index = ok ? reuse.index : vc > 65535 ? new Uint32Array(ic) : new Uint16Array(ic);
 
   const e = size / n;
   const h2 = e / 2; // detail spacing
   const W2 = 2 * n + 1 + 2 * PAD; // padded detail grid
-  const { H, R, V, F, RL, P, LG, HS } = scratchFor(n);
+  const { H, R, V, F, RL, P, LG, HS, LE } = scratchFor(n);
   const snap = e >= CREST_SNAP_SPACING;
   let minY = Infinity;
   let maxY = -Infinity;
@@ -176,6 +185,7 @@ export function buildTileData(x0, z0, size, n, reuse) {
       RL[k] = s.relief;
       P[k] = s.pot;
       LG[k] = s.lag;
+      LE[k] = s.lee;
       // Vertices sit on the even detail samples.
       const di = i - PAD;
       const dj = j - PAD;
@@ -262,7 +272,24 @@ export function buildTileData(x0, z0, size, n, reuse) {
       // Form gate: dunes over ~4 m (max form over the 3 x 3 half-spacing samples).
       let fm = 0;
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) fm = Math.max(fm, F[k + dz * W2 + dx]);
-      const gate = ss(2.0, 6.0, fm);
+      // v2-terrain M3: only dunes of 6 m and more have crests sharp enough to snap; smaller
+      // forms are round now and must not be lifted into welts.
+      // Review 2: from 6.5 m, full only over 9 m, and blended (not switched at 0.5), so the
+      // snapped rows fade in and do not step into terraces under the skyline.
+      const gate = ss(6.5, 9.0, fm);
+      // v2-terrain M1: the form blurred [1 2 1] over the vertex spacing in both axes (padded
+      // grid only, so neighbouring tiles agree along their borders).
+      let fb = 0;
+      let lb = 0;
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const w = (2 - Math.abs(dx)) * (2 - Math.abs(dz));
+          fb += w * F[k + 2 * dz * W2 + 2 * dx];
+          lb += w * LE[k + dz * W2 + dx];
+        }
+      }
+      fb /= 16;
+      lb /= 16;
       const v0 = gj * (n + 1) + gi;
       {
         const rl = RL[k];
@@ -279,12 +306,21 @@ export function buildTileData(x0, z0, size, n, reuse) {
         const pn = lagNoise.simplex(a / 240, c / 60) + 0.5 * lagNoise.simplex(a / 90 + 7.3, c / 24 - 2.1);
         const lagT = LG[k] * floorT * ss(-0.1, 0.35, pn);
         // Form height over 16 m (the shader derives the 2-6 m gate and a 6-14 m big-dune weight).
-        look[v0 * 4] = q8(fm / 16);
+        look[v0 * 4] = q8(fb / 16);
+        // v2-terrain M2: slip-face weight and the ripple turn across the local slope.
+        const gx = (H[k + 1] - H[k - 1]) / (2 * h2);
+        const gz = (H[k + W2] - H[k - W2]) / (2 * h2);
+        const across = -gx * 0.5 + gz * 0.866;
+        const ang = Math.max(-RIPPLE_TURN_MAX, Math.min(RIPPLE_TURN_MAX, Math.atan(1.2 * across)));
+        look2[v0 * 4] = q8(lb);
+        look2[v0 * 4 + 1] = q8(0.5 + (0.5 * ang) / RIPPLE_TURN_MAX);
+        look2[v0 * 4 + 2] = 0;
+        look2[v0 * 4 + 3] = 0;
         look[v0 * 4 + 1] = q8(floorT);
         look[v0 * 4 + 2] = q8(zt);
         look[v0 * 4 + 3] = q8(lagT);
       }
-      if (snap && gate > 0.5) {
+      if (snap && gate > 0.01) {
         const h0 = H[k];
         for (let dz = -1; dz <= 1; dz++) {
           for (let dx = -1; dx <= 1; dx++) {
@@ -297,6 +333,7 @@ export function buildTileData(x0, z0, size, n, reuse) {
             if (hm > hv && hm > hb && (2 * hm - h0 - hb) / len > 0.25) hv = hm;
           }
         }
+        hv = h0 + (hv - h0) * gate;
       }
       V[gj * (n + 1) + gi] = hv;
       pos[(gj * (n + 1) + gi) * 3 + 1] = hv;
@@ -391,6 +428,7 @@ export function buildTileData(x0, z0, size, n, reuse) {
           const rockAmt = ss(-0.5, 0.3, sm.rock - sm.sandTop);
           const zr = Math.min(1, Math.max(0, sm.relief / Math.max(0.6 * sm.pot, 2)));
           look[v * 4] = q8(sm.form / 16);
+          look2[v * 4] = q8(sm.lee);
           look[v * 4 + 1] = q8((1 - ss(0.4, 4.0, sm.relief)) * (1 - rockAmt));
           look[v * 4 + 2] = q8(0.5 + (zr - 0.5) * ss(4, 12, sm.pot));
           const above = (sm.h - WATER_LEVEL) / 0.8;
@@ -447,6 +485,7 @@ export function buildTileData(x0, z0, size, n, reuse) {
         surf[sv * 4 + c] = surf[v * 4 + c];
         misc[sv * 4 + c] = misc[v * 4 + c];
         look[sv * 4 + c] = look[v * 4 + c];
+        look2[sv * 4 + c] = look2[v * 4 + c];
       }
       sv++;
     }
@@ -481,7 +520,7 @@ export function buildTileData(x0, z0, size, n, reuse) {
     }
   }
   writeSkirtIndices(index, p, n);
-  return { buffers: { pos, nor, surf, misc, look, detail, index }, minY: minY - deepest, maxY };
+  return { buffers: { pos, nor, surf, misc, look, look2, detail, index }, minY: minY - deepest, maxY };
 }
 
 function writeSkirtIndices(idx, start, n) {
@@ -569,7 +608,7 @@ export function buildWaterDepth(cx, cz, r, n) {
 
 /** Transferable buffers of a TileBuffers object. */
 export function tileTransfer(b) {
-  return [b.pos.buffer, b.nor.buffer, b.surf.buffer, b.misc.buffer, b.look.buffer, b.detail.buffer, b.index.buffer];
+  return [b.pos.buffer, b.nor.buffer, b.surf.buffer, b.misc.buffer, b.look.buffer, b.look2.buffer, b.detail.buffer, b.index.buffer];
 }
 
 // Worker entry point (only when running as a worker).

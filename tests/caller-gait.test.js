@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { advanceGait, footCycle, phaseLock, stanceShape, stepLength, twoBoneAngles } from '../src/player/riderMesh.js';
+import { createParams, gaitParams, footPose } from '../src/player/body/gait.js';
 
 describe('Caller gait', () => {
-  it('step length follows the spec and clamps', () => {
-    expect(stepLength(5)).toBeCloseTo(1.6, 5);
-    expect(stepLength(9)).toBeCloseTo(2.44, 5);
-    expect(stepLength(0)).toBe(0.6);
-    expect(stepLength(30)).toBe(2.45);
+  it('step length follows the v2-motion table and clamps', () => {
+    expect(stepLength(4.25)).toBeCloseTo(1.44, 5);
+    expect(stepLength(7.65)).toBeCloseTo(2.07, 5);
+    expect(stepLength(5)).toBeCloseTo(1.62, 5);
+    expect(stepLength(9)).toBeCloseTo(2.13, 5);
+    expect(stepLength(1.4)).toBeCloseTo(0.74, 5);
+    expect(stepLength(0)).toBeCloseTo(0.3, 5);
+    expect(stepLength(30)).toBeCloseTo(2.13, 5);
   });
 
   it('phase advances exactly 2*pi per two step lengths travelled', () => {
@@ -25,17 +29,19 @@ describe('Caller gait', () => {
     expect(phaseLock(2 * Math.PI - 0.2, 1)).toBeCloseTo(2 * Math.PI, 6);
   });
 
-  it('a planted foot moves back by exactly the distance the body travels', () => {
-    for (const v of [2, 4.25, 7.65, 9]) {
-      const { reach, stance } = stanceShape(v);
-      const s = stepLength(v);
-      // Stance lasts `stance` of a cycle; the cycle covers two steps.
-      const bodyTravel = stance * 2 * s;
-      const out = { f: 0, h: 0, planted: false, w: 0 };
-      footCycle(0, stance, reach, 0.1, 0, out);
-      const f0 = out.f;
-      footCycle(stance - 1e-9, stance, reach, 0.1, 0, out);
-      expect(f0 - out.f).toBeCloseTo(bodyTravel, 5);
+  it('a planted heel moves back by exactly the distance the body travels (closed form)', () => {
+    const P = createParams();
+    const out = { f: 0, y: 0, x: 0, pitch: 0, planted: false, sp: 0, w: 0, heel: 0 };
+    for (const v of [1.4, 2, 4.25, 7.65, 9]) {
+      gaitParams(v, P);
+      const { stance } = stanceShape(v);
+      expect(stance).toBeCloseTo(P.beta, 6);
+      // Stance lasts beta of a cycle; the cycle covers two steps.
+      const bodyTravel = P.beta * 2 * P.step;
+      footPose(0, P, 1, out);
+      const h0 = out.heel;
+      footPose(P.beta - 1e-9, P, 1, out);
+      expect(h0 - out.heel).toBeCloseTo(bodyTravel, 5);
     }
   });
 

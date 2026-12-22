@@ -702,6 +702,41 @@ gl_Position = projectionMatrix * mvPosition;
 `;
 
 const FRAG_PARS = /* glsl */ `
+/** Height gradient left by the last rkStone calls (world xz), summed over the layers. */
+vec2 rkStoneG = vec2( 0.0 );
+vec3 rkHash32( vec2 p ) {
+	vec3 q = fract( vec3( p.xyx ) * vec3( 0.1031, 0.1030, 0.0973 ) );
+	q += dot( q, q.yxz + 33.33 );
+	return fract( ( q.xxy + q.yzz ) * q.zyx );
+}
+// One angular stone in the (cell) metre cell at p. x cover, y tone 0..1, w shade ring at its foot.
+// keep: share of cells that hold a stone. Past the point where a stone is a pixel or two the
+// layer turns into its mean.
+vec4 rkStone( vec2 p, float cell, float keep, float fw ) {
+	float w = fw / cell;
+	float k = 1.0 - smoothstep( 0.12, 0.4, w );
+	vec4 mean = vec4( 0.3 * keep, 0.5, 0.0, 0.15 * keep );
+	if ( k <= 0.0 ) return mean;
+	vec2 q = p / cell;
+	vec3 h = rkHash32( floor( q ) + 11.7 );
+	vec3 h2 = rkHash32( floor( q ) + 71.3 );
+	if ( h2.z > keep ) return mean * ( 1.0 - k );
+	float s = mix( 0.14, 0.36, h.z * h.z );
+	vec2 d = fract( q ) - 0.5 - ( h.xy - 0.5 ) * ( 1.0 - 2.5 * s );
+	float ca = cos( 6.283 * h2.x ), sa = sin( 6.283 * h2.x );
+	vec2 e = vec2( ca * d.x + sa * d.y, ca * d.y - sa * d.x );
+	e.y *= 1.05 + 0.75 * h2.y;
+	// Irregular five-sided outline: the farthest of its planes.
+	vec3 f = vec3( e.x, dot( e, vec2( 0.26, 0.97 ) ), dot( e, vec2( -0.71, 0.70 ) ) * ( 0.85 + 0.35 * h.x ) );
+	vec2 f2 = vec2( dot( e, vec2( 0.42, -0.91 ) ) * ( 0.85 + 0.35 * h.y ), dot( e, vec2( -0.93, -0.37 ) ) );
+	float r = max( max( f.x, max( f.y, f.z ) ), max( f2.x, f2.y ) );
+	float aa = 0.6 * w + 0.015;
+	float cov = 1.0 - smoothstep( s - aa, s + aa, r );
+	float ring = 1.0 - smoothstep( s, s * 1.55 + 0.03, r );
+	rkStoneG -= normalize( d + 1e-5 ) * cov * smoothstep( 0.35 * s, s, r ) * 0.9 * k;
+	rkStoneG += ( h2.xy - 0.5 ) * 0.7 * cov * k;
+	return mix( mean, vec4( cov, h2.y, 0.0, ring ), k );
+}
 uniform sampler2D tRkStrata;
 uniform sampler2D tRkHard;
 uniform sampler2D tRkDetail;
@@ -751,6 +786,17 @@ float rkDist = length( cameraPosition - rkP );
 // Strata band (LUT with a clamped footprint so mips never mix palette rows).
 float rkSy = rkStrataY( rkP );
 float rkU = rkSy / RK_PERIOD;
+#ifndef RK_PAVE
+// v2-props S2: beds are not ruled lines: they wander +-0.4 m over 20 to 120 m.
+rkU += ( 0.28 * sin( rkP.x * 0.053 + 1.3 * sin( rkP.z * 0.037 ) ) + 0.12 * sin( rkP.z * 0.11 + rkP.x * 0.071 ) ) / RK_PERIOD;
+#endif
+#ifdef RK_PAVE
+// v2-props B1.4: no ruled stripes on a sheet. On flat-lying plates the bed coordinate is
+// compressed 3x and wanders with a broad noise, so a sloping slab is one or two colours in
+// soft patches; the beds still show as bands on risers and steep faces.
+float rkPf = smoothstep( 0.72, 0.88, rkN0.y );
+rkU = mix( rkU, ( rkSy * 0.3 + 1.2 * sin( rkP.x * 0.061 + 1.7 * sin( rkP.z * 0.043 ) ) * sin( rkP.z * 0.057 + 0.9 ) ) / RK_PERIOD, rkPf );
+#endif
 float rkDu = clamp( max( abs( dFdx( rkU ) ), abs( dFdy( rkU ) ) ), 0.0, 15.0 / ${STRATA_SIZE.toFixed(1)} );
 float rkV = rkRow( vRkRock.x );
 vec4 rkBand = textureGrad( tRkStrata, vec2( rkU, rkV ), vec2( rkDu, 0.0 ), vec2( 0.0 ) );
@@ -799,6 +845,8 @@ float rkSide = 1.0 - smoothstep( 0.35, 0.75, abs( rkN0.y ) );
 
 // Talus aprons (aRock.w < 0): rubble and sand, no strata bands.
 float rkTalus = vRkRock.w < -0.5 ? 1.0 : 0.0;
+// v2-props M1 6.3: nothing on the apron may follow a bed (per-bed tone, varnish, rims).
+rkHd = mix( rkHd, vec4( 0.5 ), rkTalus );
 
 // Lamination: fine grooves along the beds, only on true cliff faces (smooth geometric
 // normal close to horizontal), faded before the grooves alias.
@@ -823,6 +871,23 @@ rkDh = mix( rkDh, rkDh * 0.6 + rkBH * 0.4, rkFB );
 
 // Half-metre noise: patina patches, and the width of pavement cracks along their length.
 vec4 rkN3 = texture2D( tRkNoise, rkP.xz / 3.7 + 0.3 );
+#ifndef RK_PAVE
+// v2-props S2 7.1: the 0.9 m micro tile (grain, pits, hairline partings) on cliff and
+// boulder faces inside 12 m, on the dominant axis only (one fetch, skipped beyond 12 m),
+// its v axis the bent beds so partings follow them. Gradients taken outside the branch.
+float rkMk = 1.0 - smoothstep( 6.0, 12.0, rkDist );
+float rkMy = step( max( rkTw.x, rkTw.z ), rkTw.y );
+float rkMx = ( 1.0 - rkMy ) * step( rkTw.z, rkTw.x );
+vec2 rkMuv = ( rkMy > 0.5 ? rkP.xz : vec2( rkMx > 0.5 ? rkP.z : rkP.x, rkSy ) ) / 0.9 + 0.37;
+vec2 rkMdx = dFdx( rkMuv );
+vec2 rkMdy = dFdy( rkMuv );
+vec4 rkM = vec4( 0.5, 0.5, 0.5, 0.0 );
+if ( rkMk > 0.001 ) rkM = textureGrad( tRkMicro, rkMuv, rkMdx, rkMdy );
+rkMk *= rkFade( rkFp, 0.02 );
+vec2 rkMs = ( rkM.xy - 0.5 ) * 8.0 * 0.6 * rkMk;
+rkG += rkMy * vec3( rkMs.x, 0.0, rkMs.y ) + rkMx * vec3( 0.0, rkMs.y, rkMs.x ) + ( 1.0 - rkMy - rkMx ) * vec3( rkMs.x, rkMs.y, 0.0 );
+rkCav += rkM.a * 0.6 * rkMk;
+#endif
 #ifdef RK_PAVE
 // Pits and grain shade only up close: beyond 6 m they would stipple the ground.
 rkCav *= 1.0 - 0.85 * smoothstep( 5.0, 12.0, rkDist );
@@ -834,6 +899,9 @@ vec3 rkAlb;
 float rkRough;
 float rkSandAmt = 0.0;
 float rkVarn = 0.0;
+float rkTalGap = 0.0;
+float rkTalSand = 0.0;
+float rkSfw = fwidth( rkP.x ) + fwidth( rkP.z ); // (outside the branch)
 float rkHAbove = vRkAO.z > 0.0 ? vRkAO.z - 1.0 : rkP.y - vRkRock.y;
 vec3 rkSandCol = texture2D( tRkSand, ( rkP.xz + ${SAND_MAP_HALF.toFixed(1)} ) / ${(2 * SAND_MAP_HALF).toFixed(1)} ).rgb;
 if ( uRkMode < 1.5 ) {
@@ -841,18 +909,49 @@ if ( uRkMode < 1.5 ) {
 	rkAlb = rkBand.rgb;
 	if ( rkTalus > 0.5 ) {
 		// Rubble of the cliff above: the section's mean colour, mottled per clast, greyer.
-		vec3 rkMean = ( textureLod( tRkStrata, vec2( 0.13, rkV ), 4.0 ).rgb + textureLod( tRkStrata, vec2( 0.38, rkV ), 4.0 ).rgb
-			+ textureLod( tRkStrata, vec2( 0.63, rkV ), 4.0 ).rgb + textureLod( tRkStrata, vec2( 0.88, rkV ), 4.0 ).rgb ) * 0.25;
-		float rkClast = texture2D( tRkNoise, rkP.xz / 1.7 ).a;
-		rkAlb = rkMean * ( 0.72 + 0.5 * rkN2.r ) * ( 0.8 + 0.4 * smoothstep( 0.1, 0.5, rkClast ) );
-		rkAlb = mix( rkAlb, vec3( dot( rkAlb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), 0.25 );
+		vec3 rkBedA = textureLod( tRkStrata, vec2( 0.13, rkV ), 4.0 ).rgb;
+		vec3 rkBedB = textureLod( tRkStrata, vec2( 0.38, rkV ), 4.0 ).rgb;
+		vec3 rkBedC = textureLod( tRkStrata, vec2( 0.63, rkV ), 4.0 ).rgb;
+		vec3 rkBedD = textureLod( tRkStrata, vec2( 0.88, rkV ), 4.0 ).rgb;
+		vec3 rkMean = ( rkBedA + rkBedB + rkBedC + rkBedD ) * 0.25;
+		// v2-join: angular stones of three sizes lying in fines, part sunk (the cellular noise of
+		// review 2 covered the whole apron with one size of round cell and read as an animal hide).
+		// ALU only: one hashed stone a cell, no neighbour search, each layer gone before it aliases.
+		vec4 rkStA = rkStone( rkP.xz + 0.5 * ( rkN2.rg - 0.5 ), 1.35, 0.3 + 0.4 * rkN2.g, rkSfw );
+		vec2 rkSg = rkStoneG;
+		rkStoneG = vec2( 0.0 );
+		const mat2 rkSmB = mat2( 0.83, -0.56, 0.56, 0.83 );
+		vec4 rkStB = rkStone( rkP.xz * rkSmB + 7.3, 0.47, 0.35 + 0.45 * rkN2.b, rkSfw );
+		rkSg = mix( rkSg + rkSmB * rkStoneG, rkSg, rkStA.x );
+		rkStoneG = vec2( 0.0 );
+		const mat2 rkSmC = mat2( 0.45, 0.89, -0.89, 0.45 );
+		vec4 rkStC = rkStone( rkP.xz * rkSmC + 3.1, 0.17, 0.6, rkSfw );
+		rkStoneG = rkSg + rkSmC * rkStoneG * ( 1.0 - max( rkStA.x, rkStB.x ) );
+		// Fines: weathered cliff grit and drift sand, in broad patches.
+		vec3 rkFines = mix( rkSandCol, rkMean * 0.8, 0.3 + 0.4 * smoothstep( 0.35, 0.65, rkN2.r ) ) * ( 0.86 + 0.28 * rkN3.g );
+		vec3 rkStoneC = max( mix( vec3( dot( rkMean, vec3( 0.2126, 0.7152, 0.0722 ) ) ), rkMean, 1.2 ), 0.0 );
+		// Shade in the ring where a stone meets the ground (w), then the stone over it (x).
+		rkAlb = rkFines * ( 1.0 - 0.3 * rkStC.w );
+		// (each larger stone keeps the colour of the bed it fell from: red, cream or brown)
+		#define RK_BED( y ) mix( rkStoneC, fract( ( y ) * 7.31 ) < 0.3 ? rkBedA : fract( ( y ) * 7.31 ) < 0.55 ? rkBedB : fract( ( y ) * 7.31 ) < 0.8 ? rkBedC : rkBedD, 0.85 * min( 1.0, abs( ( y ) - 0.5 ) * 10.0 ) )
+		rkAlb = mix( rkAlb, rkStoneC * ( 0.5 + 0.55 * rkStC.y ), rkStC.x );
+		rkAlb *= 1.0 - 0.4 * rkStB.w;
+		rkAlb = mix( rkAlb, RK_BED( rkStB.y ) * ( 0.45 + 0.65 * rkStB.y ), rkStB.x );
+		rkAlb *= 1.0 - 0.45 * rkStA.w;
+		rkAlb = mix( rkAlb, RK_BED( rkStA.y ) * ( 0.5 + 0.6 * rkStA.y ), rkStA.x );
+		rkTalGap = max( rkStA.w * ( 1.0 - rkStA.x ), 0.8 * rkStB.w * ( 1.0 - max( rkStA.x, rkStB.x ) ) );
+		float rkBare = 1.0 - max( max( rkStA.x, rkStB.x ), rkStC.x );
+		rkTalSand = rkBare * smoothstep( 0.45, 0.7, rkN2.g );
+		// Broken edges catch the light: the face tilts out at the rim, a flat facet on top.
+		rkG.xz *= 1.0 - 0.6 * rkBare;
+		rkG.xz += rkStoneG * ( 1.0 - 0.8 * rkTalSand );
 	}
 	#ifdef RK_PAVE
 	// Weathered pavement: a thin ochre skin with the red bed colour showing through, per-plate
 	// tone (kept well away from the sand's hue and value so rock ground reads as rock).
 	float rkPl = dot( rkAlb, vec3( 0.2126, 0.7152, 0.0722 ) );
 	rkAlb = mix( rkAlb, vec3( 0.6, 0.35, 0.2 ) * ( 0.75 + 0.6 * rkPl / 0.2 ) * 0.62, 0.3 );
-	rkAlb *= 0.88 + 0.24 * rkJ.z;
+	// (v2-props S1: plates differ in value: applied after the dust coat, see below)
 	#endif
 	rkAlb *= 1.0 + 0.04 * sin( rkLamPh ) * rkLam;
 	// Colour along a bed varies (look-props P1c): each bed picks its own mix of two broad noises.
@@ -873,7 +972,14 @@ if ( uRkMode < 1.5 ) {
 	float rkHc = rkP.x * rkTw.z + rkP.z * rkTw.x + ( rkP.x + rkP.z ) * rkTw.y;
 	float rkStreak = texture2D( tRkNoise, vec2( rkHc * 0.09, rkSy * 0.004 ) ).g * 0.65 + texture2D( tRkNoise, vec2( rkHc * 0.31, rkSy * 0.012 ) ).b * 0.35;
 	rkVarn = smoothstep( 0.48, 0.72, rkStreak + 0.25 * rkHd.b ) * rkSide * ( 0.45 + 0.55 * rkHd.b );
+	#ifdef RK_PAVE
 	rkAlb = mix( rkAlb, rkAlb * vec3( 0.34, 0.27, 0.24 ), rkVarn * 0.55 );
+	#else
+	// v2-props S2 7.2: desert varnish, brown-black and a little glossy, in curtains down the
+	// faces (stronger where the streak noise is long).
+	rkVarn *= 1.0 - rkTalus;
+	rkAlb = mix( rkAlb, rkAlb * vec3( 0.3, 0.23, 0.2 ), rkVarn * 0.72 );
+	#endif
 	// Pale bleached rims on the harder beds.
 	rkAlb *= 1.0 + 0.08 * ( rkHd.a - 0.5 ) * rkSide;
 	// Weathered tops: bleached toward the sand tone, mottled with dark patina.
@@ -898,10 +1004,36 @@ if ( uRkMode < 1.5 ) {
 	rkAlb *= 1.0 + ( 0.45 * ( rkY1b.b - 0.5 ) - 0.15 * rkY1b.a ) * rkF0 + 0.22 * ( rkY1.b - 0.5 ) * rkF1;
 	// Mineral staining at the scale of a hand to a stride.
 	rkAlb *= 0.9 + 0.2 * rkN3.g;
+	// v2-props S1 4.3: plate-top patina. A purple-brown varnish (25-40% darker, glossier) over
+	// roughly half of each plate in patches, worn back to fresh pale rock on convex edges;
+	// wind-blown dust in the concavities and pits. Noon rock is no longer one orange.
+	rkVp = smoothstep( 0.4, 0.6, rkN2.r * 0.5 + rkN3.b * 0.35 + 0.3 * ( rkJ.z - 0.5 ) + 0.15 * rkN1.g );
+	rkVp *= ( 1.0 - 0.85 * clamp( vRkAO.y * 1.4, 0.0, 1.0 ) ) * rkTop;
+	rkAlb = mix( rkAlb, rkAlb * vec3( 0.52, 0.45, 0.47 ), rkVp * ( 0.8 + 0.2 * rkN3.g ) );
+	// Fresh pale breaks where a flake has come off (no varnish yet), in a few patches.
+	rkAlb *= 1.0 + 0.24 * smoothstep( 0.6, 0.68, rkN3.r * 0.7 + rkN2.g * 0.3 ) * ( 1.0 - rkVp );
+	// v2-props S1 4.3: grain as colour (+-8% at 2-5 mm) and lamination lines along the beds,
+	// ALU only, faded out before they alias.
+	float rkGrK = rkFade( rkFp, 0.004 );
+	if ( rkGrK > 0.0 ) {
+		vec2 rkGq = floor( rkP.xz / 0.0035 );
+		float rkGr = fract( sin( dot( rkGq, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+		float rkLm = smoothstep( 0.82, 1.0, sin( rkSy * 523.6 + 3.0 * rkN3.g ) ) * smoothstep( 0.3, 0.7, rkN2.r );
+		rkAlb *= 1.0 + rkGrK * ( 0.16 * ( rkGr - 0.5 ) - 0.07 * rkLm );
+	}
+	rkAlb = mix( rkAlb, mix( rkAlb, vec3( dot( rkAlb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), 0.2 ) * 1.18, clamp( vRkAO.y * 1.4, 0.0, 1.0 ) * 0.5 );
+	float rkDust = clamp( vRkAO.x * 1.6 + 0.6 * clamp( rkY1.a - 0.25, 0.0, 1.0 ) * rkF1, 0.0, 1.0 );
+	rkAlb = mix( rkAlb, rkSandCol * 0.92, rkDust * 0.35 );
 	#else
 	rkAlb = mix( rkAlb, rkAlb * vec3( 0.6, 0.52, 0.47 ), rkPatina * 0.35 );
+	// v2-props S2: grain (+-8% value, pits darker) up close.
+	rkAlb *= 1.0 + ( 0.32 * ( rkM.b - 0.5 ) - 0.18 * rkM.a ) * rkMk;
+	// S2 7.2: the lowest 2 m are sand-blasted: paler, no varnish.
+	float rkBlast = ( 1.0 - smoothstep( 1.2, 2.4, rkHAbove ) ) * ( 1.0 - rkTalus );
+	rkAlb = mix( rkAlb, rkAlb * vec3( 1.16, 1.13, 1.1 ), rkBlast );
+	rkVarn *= 1.0 - rkBlast;
 	#endif
-	rkRough = mix( 0.9 - 0.12 * rkHd.a, 0.62, rkVarn );
+	rkRough = mix( 0.9 - 0.12 * rkHd.a, 0.58, rkVarn );
 } else if ( uRkMode < 2.5 ) {
 	// Bone: bleached on top, grain, cellular pitting.
 	rkAlb = mix( vec3( 0.69, 0.6, 0.43 ), vec3( 0.84, 0.79, 0.65 ), smoothstep( 0.2, 0.9, rkN0.y ) );
@@ -929,18 +1061,46 @@ rkAlb *= uRkTint * rkTintK;
 float rkUp = rkN0.y + 0.35 * ( rkDh - 0.5 ) + 0.3 * ( rkN1.g - 0.5 );
 // The sand bank scales with the rock: small stones keep their colour (spec 3.2).
 float rkBank = min( 1.3 + 1.6 * rkN2.r, max( 0.04, 0.3 * vRkRock.z ) );
-float rkSandBase = 1.0 - smoothstep( 0.0, rkBank, rkHAbove );
+float rkSandBase = ( 1.0 - smoothstep( 0.0, rkBank, rkHAbove ) ) * ( 1.0 - 0.8 * rkTalus * ( 1.0 - rkTalSand ) ); // (v2-props review 2: an apron is its own ground: sand only between clasts)
 float rkLow = ( 1.0 - rkH2 ) * 0.7 + rkN1.b * 0.5;
 rkSandAmt = smoothstep( 0.62, 0.9, rkUp ) * smoothstep( 0.45, 0.85, rkLow ) + rkSandBase * smoothstep( -0.2, 0.3, rkN0.y );
-rkSandAmt += rkTalus * smoothstep( 0.55, 0.85, rkN0.y + 0.5 * ( rkN1.g - 0.5 ) + 0.4 * ( rkN2.b - 0.5 ) ) * 0.85;
+// (v2-props M1 6.3: sand in patches between the clasts, so the apron reads as debris.)
+rkSandAmt += rkTalus * smoothstep( 0.55, 0.85, rkN0.y + 0.5 * ( rkN1.g - 0.5 ) + 0.4 * ( rkN2.b - 0.5 ) ) * 0.75 * ( 0.12 + 0.88 * rkTalSand ) // (v2-props review 2: in the gaps)
+	* ( 1.0 - 0.6 * smoothstep( 0.35, 0.65, texture2D( tRkNoise, rkP.xz / 1.7 ).a + 0.3 * ( rkN3.g - 0.5 ) ) );
+#ifndef RK_PAVE
+// v2-props S2 7.3: sand caught on ledges and benches (up-facing rock above about 40 deg).
+rkSandAmt += ( 1.0 - rkTalus ) * smoothstep( 0.72, 0.86, rkNs.y + 0.14 * ( rkN2.g - 0.5 ) + 0.08 * ( rkN3.r - 0.5 ) ) * 0.8;
+#endif
 #ifdef RK_PAVE
 rkSandAmt = smoothstep( 0.75, 0.95, rkUp ) * smoothstep( 0.8, 1.0, rkLow ) * 0.35;
 rkSandAmt += rkShoulder * smoothstep( 0.4, 0.7, rkN1.g + 0.3 * rkN2.b ) * 0.55 * smoothstep( 0.6, 0.85, rkN0.y );
 rkSandAmt += rkFill;
 #endif
 rkSandAmt = clamp( rkSandAmt * vRkAO.w * uRkSandiness, 0.0, 1.0 );
+#ifdef RK_PAVE
+// v2-props B1.1/3: drift sand over the pavement edge, and dust on the plate tops (more with
+// distance, so pavement and the sand beside it are close in value at noon).
+rkSandAmt = max( rkSandAmt, rkCover );
+// (v2-props S1 F3: the dust in a joint's hollow lies in pockets 0.5-2 m long along it, so
+// a master joint is not one tan ribbon of constant width.)
+float rkPocket = mix( 0.0, 1.0, smoothstep( 0.4, 0.65, fract( sin( floor( rkS / 1.3 ) * 47.3 + 0.7 ) * 2537.1 ) * 0.7 + rkN3.b * 0.5 ) );
+// (v2-props review 2: a thinner coat, and none in an open crack: the master joint read as a tan ribbon)
+rkSandAmt = max( rkSandAmt, ( 0.07 + 0.2 * clamp( vRkAO.x * 2.0, 0.0, 1.0 ) * rkPocket + 0.22 * smoothstep( 25.0, 150.0, rkDist ) ) * smoothstep( 0.8, 0.95, rkN0.y ) * ( 1.0 - rkCrack * ( 1.0 - rkFill ) ) );
+#endif
 vec3 rkSandC = rkSandCol * ( 0.9 + 0.2 * rkN2.g );
 rkAlb = mix( rkAlb, rkSandC, rkSandAmt );
+#ifdef RK_PAVE
+// v2-props review 2: plate value after the dust coat (before it, the coat flattened it): each
+// plate +-26%, so the floor at noon is a mosaic of plates, not one even orange; fading toward
+// the hand-over distance, and not on drift sand.
+// Within a plate: weathering stains at a stride (0.5-2 m), +-17%, sharper-edged than the broad noise.
+float rkStain = smoothstep( 0.38, 0.62, rkN3.g * 0.65 + rkN3.a * 0.2 + rkN2.b * 0.3 - 0.075 );
+rkAlb *= mix( ( 0.74 + 0.52 * rkJ.z ) * mix( 1.0, 0.8, rkVp * ( 1.0 - rkSandAmt ) ) * ( 0.83 + 0.34 * rkStain ), 1.0, max( rkCover, smoothstep( 60.0, 150.0, rkDist ) ) );
+#endif
+#ifndef RK_PAVE
+// v2-props S2 7.4: a dust coat fading up from the ground line to 0.8 m.
+rkAlb = mix( rkAlb, rkSandCol * 0.88, ( 1.0 - smoothstep( 0.25, 0.8 + 0.3 * rkN2.b, rkHAbove ) ) * 0.5 * ( 1.0 - rkTalus ) );
+#endif
 rkRough = mix( rkRough, 0.95, rkSandAmt );
 
 // Edge wear: convex edges paler and less saturated.
@@ -952,7 +1112,12 @@ rkAlb = mix( rkAlb, mix( rkAlb, vec3( rkLum ), 0.15 ) * 1.14, rkConvex );
 float rkAO = 1.0 - 0.8 * clamp( vRkAO.x, 0.0, 1.0 );
 rkAO *= mix( 0.5, 1.0, smoothstep( 0.0, 1.6, rkHAbove ) );
 rkAO *= 1.0 - 0.45 * clamp( rkCav, 0.0, 1.0 ) * ( 1.0 - rkSandAmt );
+rkAO *= 1.0 - 0.45 * rkTalGap * ( 1.0 - rkSandAmt ); // v2-props review 2: shadow between clasts
 rkRough = mix( rkRough, 0.96, clamp( rkCav, 0.0, 1.0 ) * 0.5 );
+#ifndef RK_PAVE
+// v2-props S2 7.4: the contact line where rock meets sand (0.3 m occlusion band).
+rkAO *= mix( 0.7, 1.0, smoothstep( 0.0, 0.3, rkHAbove ) + rkTalus );
+#endif
 #ifdef RK_PAVE
 rkAO = mix( 1.0, rkAO, 0.5 );
 rkAO *= mix( 0.62, 1.0, 1.0 - rkShoulder * ( 1.0 - rkSandAmt ) );
@@ -1026,7 +1191,7 @@ export function createRockMaterial(ctx, opts = {}) {
     fs = patch(fs, '#include <aomap_fragment>', FRAG_AO, 'after');
     shader.fragmentShader = fs;
   };
-  material.customProgramCacheKey = () => `sandwake-rock-4${opts.hole ? '-hole' : ''}${opts.pavement ? '-pave' : ''}`;
+  material.customProgramCacheKey = () => `sandwake-rock-8${opts.hole ? '-hole' : ''}${opts.pavement ? '-pave' : ''}`;
   material.userData.depthMaterial = res.depth;
   material.userData.rockUniforms = own;
   return material;

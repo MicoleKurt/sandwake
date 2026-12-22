@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import {
   WORLD_SEED,
   BEACON_SITES,
+  FIRST_BEACON,
   WATER_LEVEL,
   REGION_INDEX,
   heightAt,
@@ -147,8 +148,8 @@ describe('ruins', () => {
 });
 
 describe('cairns', () => {
-  it('lines the way from camp to the nearest beacon every 290-410 m, and rings every beacon', () => {
-    const near = [...BEACON_SITES].sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
+  it('lines the way from camp to the first beacon every 290-410 m, and rings every beacon', () => {
+    const near = BEACON_SITES.find((b) => b.id === FIRST_BEACON);
     const line = layout.cairns.slice(0, layout.cairns.length - 3 * BEACON_SITES.length);
     expect(line.length).toBeGreaterThan(3);
     for (let i = 1; i < line.length; i++) {

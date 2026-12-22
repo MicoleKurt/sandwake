@@ -31,7 +31,7 @@ import { BEACON_SITES } from './heightfield.js';
 import { sandColorAt } from './rockMaterial.js';
 import { STANDARD_LOOK, lookFor, shaftHeight } from './beaconLook/sites.js';
 import { planShaft, buildShaftGeometry, planApothem } from './beaconLook/shaft.js';
-import { buildStepsGeometry, buildCourtGeometry, planFallen, buildFallenGeometry, buildMoundGeometry } from './beaconLook/court.js';
+import { buildStepsGeometry, buildCourtGeometry, planFallen, buildFallenGeometry, buildMoundGeometry, courtStandHeight, pedestalSdf, COURT, TIERS } from './beaconLook/court.js';
 import { buildHoopGeometry, createBronzeMaterial, HOOP_COLLAR_LOW, HOOP_COLLAR_HIGH } from './beaconLook/bronze.js';
 import { createStoneMaterial, createGlassMaterial, atmoRefs, tierOf, getBeaconNoise, setStoneRenderer } from './beaconLook/stoneMaterial.js';
 import { buildBeamGeometry, createBeamMaterial, buildLanternGlowGeometry, createLanternGlowMaterial } from './beaconLook/beam.js';
@@ -451,7 +451,9 @@ export function createBeaconSystem(ctx) {
   const nightU = { value: 0 };
   const scatter = /** @type {any} */ (ctx.systems?.scatter);
   /** Ground the player stands on (rock pavement included), never below the heightfield. */
-  const groundAt = scatter?.groundAt ? (x, z) => Math.max(scatter.groundAt(x, z), world.heightAt(x, z)) : (x, z) => world.heightAt(x, z);
+  // The ground without the court sand (the court is built on it).
+  const bareGround = scatter?.groundAt ?? null;
+  const groundAt = bareGround ? (x, z) => Math.max(bareGround(x, z), world.heightAt(x, z)) : (x, z) => world.heightAt(x, z);
   const farShadow = /** @type {any} */ (world).farShadow;
 
   /**
@@ -557,6 +559,7 @@ export function createBeaconSystem(ctx) {
       parts: { stone: [], glass: [], bronze: [], site: [], casters: [] }, fanMat: null, nearStoneM: null, midStoneM: midStone,
       ign: -1, ignPin: -1, pin: -1, pending: false, spin: (seed % 628) / 100, progress: 0, fill0: 0,
       near: false, dusted: false, curtain: false, sandT: 0, top,
+      pedSdf: pedestalSdf(yaw), drift: { both: !!look.bothDrift, mounds: [], seed },
     });
   }
 
@@ -609,6 +612,7 @@ export function createBeaconSystem(ctx) {
     } else if (s.built === 8) {
       const mounds = s.fallen.map((f) => ({ x: f.x, z: f.z, h: Math.min(0.5, f.h * 0.45) }));
       P.site.push(buildCourtGeometry({ ground: groundAt, base: s.base, yaw: s.yaw, seed: s.seed, part: 'bed', both: s.look.bothDrift, fallen: mounds }));
+      s.drift.mounds = mounds;
     } else if (s.built === 9) {
       P.site.push(buildMoundGeometry({ ground: groundAt, base: s.base, seed: s.seed, toward: { x: 0, z: 0 } }));
     } else if (s.built === 10) {
@@ -885,6 +889,42 @@ export function createBeaconSystem(ctx) {
     local.z = dx * sn + dz * c;
   }
 
+  // The drifts of the court are part of the ground the feet and the camera stand on.
+  if (bareGround) {
+    scatter.groundAt = (x, z) => {
+      const g = bareGround(x, z);
+      for (const s of spires) {
+        const dx = x - s.base.x;
+        const dz = z - s.base.z;
+        if (dx * dx + dz * dz > COURT.r * COURT.r) continue;
+        const h = courtStandHeight(dx, dz, s.pedSdf, s.drift);
+        return h > 0 ? groundAt(x, z) + h : g;
+      }
+      return g;
+    };
+  }
+
+  /**
+   * Is (x, y, z) inside a tower or its steps, grown by `pad` metres? For the foot camera, which
+   * stood inside the lantern niche when the Caller had his back to the wall.
+   */
+  function solidAt(x, y, z, pad = 0.3) {
+    for (const s of spires) {
+      const dx = x - s.base.x;
+      const dz = z - s.base.z;
+      if (dx * dx + dz * dz > 49) continue;
+      const up = y - s.base.y;
+      if (up > SPIRE.pedestalTop + s.H + pad) return false;
+      let side = PED_SIDES[2];
+      if (up < TIERS[0].y1 + pad) side = PED_SIDES[0];
+      else if (up < TIERS[1].y1 + pad) side = PED_SIDES[1];
+      else if (up > SPIRE.pedestalTop + pad) side = planApothem(s.plan, up - SPIRE.pedestalTop) * 2 * Math.sqrt(3);
+      toLocal(s, x, z);
+      return triangleSdf(local.x, local.z, circum(side)) < pad;
+    }
+    return false;
+  }
+
   /** Keep the walking Caller out of the pedestal (rounded-triangle collider). */
   function collide(s) {
     const p = state.player.position;
@@ -985,6 +1025,7 @@ export function createBeaconSystem(ctx) {
       for (const s of spires) light1(s.id);
     },
     lightBeacon: light1,
+    solidAt,
     /** @param {number} dt @param {number} t */
     update(dt, t) {
       now = t;

@@ -15,7 +15,8 @@ describe('look-terrain T1b: small dunes reshaped within limits', () => {
       for (let i = 0; i < n; i++) {
         const x = -HF.CHART_HALF + (i + rnd()) * step;
         const z = -HF.CHART_HALF + (j + rnd()) * step;
-        const d = Math.abs(HF.heightAt(x, z) - HF.heightAtV1(x, z));
+        // Revision 2 (look-terrain T1b) against V1; revision 3 is tested in v2-terrain-heightfield.
+        const d = Math.abs(HF.heightAtV2(x, z) - HF.heightAtV1(x, z));
         if (d > mx) mx = d;
       }
     }
@@ -48,16 +49,16 @@ describe('look-terrain T1b: small dunes reshaped within limits', () => {
 
   it('pins the camp and the seven beacon sites', () => {
     expect(HF.BEACON_SITES.map((b) => [b.x, b.z])).toEqual([
-      [3208, -3570],
-      [-1636, -4085],
-      [-4183, 382],
-      [-2880, 3057],
-      [4061, -1073],
-      [24, 4200],
-      [2948, 2991],
+      [1690, -3179],
+      [-376, -3580],
+      [-3496, 616],
+      [-2676, 2452],
+      [3454, -1326],
+      [-630, 2970],
+      [2316, 2664],
     ]);
     expect(HF.FIRST_CAMP.y).toBeCloseTo(fixture.camp[2], 3);
-    expect(HF.HEIGHTFIELD_REV).toBe(2);
+    expect(HF.HEIGHTFIELD_REV).toBe(3);
   });
 
   it('keeps every placed site where it was', () => {

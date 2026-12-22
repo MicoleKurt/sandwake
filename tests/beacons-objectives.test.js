@@ -19,11 +19,12 @@ import { BEACON_SITES, regionAt } from '../src/world/heightfield.js';
 const fresh = () => BEACON_SITES.map((b) => ({ id: b.id, name: b.name, x: b.x, z: b.z, known: false, lit: false }));
 
 describe('knowledge rules', () => {
-  it('starts with exactly the spire nearest First Camp known', () => {
+  it('starts with Ember Reed known, else with the spire nearest First Camp', () => {
     const b = fresh();
-    const i = initialKnown(b);
-    const d = b.map((e) => Math.hypot(e.x, e.z));
-    expect(d[i]).toBe(Math.min(...d));
+    expect(b[initialKnown(b)].id).toBe('ember-reed');
+    const rest = b.filter((e) => e.id !== 'ember-reed');
+    const d = rest.map((e) => Math.hypot(e.x, e.z));
+    expect(d[initialKnown(rest)]).toBe(Math.min(...d));
   });
 
   it('reveals the two nearest unknown spires on lighting, all known after three', () => {

@@ -1,7 +1,6 @@
 # Look: the Caller's body (branch `look/body`)
 
-Pass built against `docs/specs/body-realism.md`. The owner's note was "human and background
-doesnt look realistic"; this pass is the human from behind and from the side. Costume
+Pass built against `docs/specs/body-realism.md`. The owner's note was the figure and background do not look realistic; this pass is the human from behind and from the side. Costume
 unchanged (character-direction.md); all art procedural; no audio.
 
 ## What was built

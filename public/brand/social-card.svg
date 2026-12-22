@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="Sandwake: a gold segmented arc rising from a dune line, over dark dunes">
+  <defs>
+    <linearGradient id="sw-card-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0e0a07"/>
+      <stop offset="0.5" stop-color="#1a120b"/>
+      <stop offset="0.72" stop-color="#2c1d10"/>
+    </linearGradient>
+    <radialGradient id="sw-card-glow" gradientUnits="userSpaceOnUse" cx="800" cy="400" r="560">
+      <stop offset="0" stop-color="#7a3d16" stop-opacity="0.55"/>
+      <stop offset="0.45" stop-color="#7a3d16" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#7a3d16" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sw-card-far" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0.68" stop-color="#2c1d10"/>
+      <stop offset="1" stop-color="#22170d"/>
+    </linearGradient>
+    <radialGradient id="sw-card-vignette" gradientUnits="userSpaceOnUse" cx="640" cy="290" r="820">
+      <stop offset="0.5" stop-color="#0e0a07" stop-opacity="0"/>
+      <stop offset="1" stop-color="#0e0a07" stop-opacity="0.8"/>
+    </radialGradient>
+    <linearGradient id="sw-card-gold" gradientUnits="userSpaceOnUse" x1="972" y1="0" x2="1028" y2="0">
+      <stop offset="0" stop-color="#b8842f"/>
+      <stop offset="0.5" stop-color="#e8b860"/>
+      <stop offset="1" stop-color="#f6dc9a"/>
+    </linearGradient>
+    <clipPath id="sw-card-above-far">
+      <path d="M0 468 C90 458 170 440 260 446 C330 451 380 466 450 470 C560 476 640 452 720 440 C780 432 820 438 880 452 C960 470 1040 462 1120 446 C1180 436 1230 440 1280 448 V0 H0 Z"/>
+    </clipPath>
+  </defs>
+  <rect width="1280" height="640" fill="url(#sw-card-sky)"/>
+  <rect width="1280" height="640" fill="url(#sw-card-glow)"/>
+  <path d="M972.27 473.9 A28 28 0 0 1 1027.73 473.9" fill="none" stroke="url(#sw-card-gold)" stroke-width="7" stroke-dasharray="13.94 2.6" clip-path="url(#sw-card-above-far)" opacity="0.9"/>
+  <path d="M0 468 C90 458 170 440 260 446 C330 451 380 466 450 470 C560 476 640 452 720 440 C780 432 820 438 880 452 C960 470 1040 462 1120 446 C1180 436 1230 440 1280 448 V640 H0 Z" fill="url(#sw-card-far)"/>
+  <path d="M0 468 C90 458 170 440 260 446 C330 451 380 466 450 470 C560 476 640 452 720 440 C780 432 820 438 880 452 C960 470 1040 462 1120 446 C1180 436 1230 440 1280 448" fill="none" stroke="#d9b77e" stroke-width="1.5" opacity="0.3"/>
+  <path d="M1036 478 C1064 480 1094 483 1126 481" fill="none" stroke="#e8b860" stroke-width="1.5" stroke-linecap="round" opacity="0.5"/>
+  <path d="M0 515 C80 500 150 488 240 492 C330 496 400 520 500 524 C600 528 680 500 780 488 C860 480 930 492 1000 506 C1080 520 1180 508 1280 496 V640 H0 Z" fill="#22170d"/>
+  <path d="M0 515 C80 500 150 488 240 492 C330 496 400 520 500 524 C600 528 680 500 780 488 C860 480 930 492 1000 506 C1080 520 1180 508 1280 496" fill="none" stroke="#d9b77e" stroke-width="1.5" opacity="0.2"/>
+  <path d="M0 572 C120 556 230 540 340 546 C430 551 500 578 620 580 C740 582 820 556 940 546 C1040 538 1140 552 1280 566 V640 H0 Z" fill="#1a120b"/>
+  <path d="M0 572 C120 556 230 540 340 546 C430 551 500 578 620 580 C740 582 820 556 940 546 C1040 538 1140 552 1280 566" fill="none" stroke="#d9b77e" stroke-width="1.5" opacity="0.13"/>
+  <path d="M0 628 C160 612 300 596 440 604 C560 611 660 632 800 630 C940 628 1060 600 1180 598 C1230 597 1260 600 1280 604 V640 H0 Z" fill="#0e0a07"/>
+  <path d="M0 628 C160 612 300 596 440 604 C560 611 660 632 800 630 C940 628 1060 600 1180 598 C1230 597 1260 600 1280 604" fill="none" stroke="#b8842f" stroke-width="2" opacity="0.35"/>
+  <rect width="1280" height="640" fill="url(#sw-card-vignette)"/>
+  <svg x="320" y="140" width="640" height="240" viewBox="0 0 880 330">
+  <defs>
+    <linearGradient id="sw-logo-gold" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="76" y2="0">
+      <stop offset="0" stop-color="#b8842f"/>
+      <stop offset="0.5" stop-color="#e8b860"/>
+      <stop offset="1" stop-color="#f6dc9a"/>
+    </linearGradient>
+    <clipPath id="sw-logo-above">
+      <path d="M6 70 C26 70 40 60 54 58 C64 57 70 66 90 68 V0 H6 Z"/>
+    </clipPath>
+    <clipPath id="sw-logo-band">
+      <rect x="-14" y="-4" width="830" height="108"/>
+    </clipPath>
+  </defs>
+  <g transform="translate(329.6 -38.5) scale(2.3)">
+    <path d="M20.27 67.9 A28 28 0 0 1 75.73 67.9" fill="none" stroke="url(#sw-logo-gold)" stroke-width="9" stroke-dasharray="9.56 2.2" clip-path="url(#sw-logo-above)"/>
+    <path d="M6 70 C26 70 40 60 54 58 C64 57 70 66 90 68" fill="none" stroke="#f3ead8" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M62 76 C70 75.2 78 77 87 77" fill="none" stroke="#e8b860" stroke-width="1.75" stroke-linecap="round" opacity="0.6"/>
+  </g>
+  <g transform="translate(39 192)" fill="none" stroke="#f3ead8" stroke-width="8" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="10" clip-path="url(#sw-logo-band)">
+    <path d="M52 14 C44 4 32 0 26 0 C10 0 2 12 2 24 C2 40 14 46 28 50 C42 54 54 60 54 76 C54 90 42 100 28 100 C16 100 6 94 0 84"/>
+    <path transform="translate(90 0)" d="M-2.28 106 L38 0 L78.28 106 M14 68 H62"/>
+    <path transform="translate(197 0)" d="M0 100 V0 L70 100 V0"/>
+    <path transform="translate(301 0)" d="M0 0 H26 C54 0 68 22 68 50 C68 78 54 100 26 100 H0 Z"/>
+    <path transform="translate(403 0)" d="M-1.56 -6 L26 100 L52 22 L78 100 L105.56 -6"/>
+    <path transform="translate(538 0)" d="M-2.28 106 L38 0 L78.28 106 M14 68 H62"/>
+    <path transform="translate(648 0)" d="M0 0 V100 M68.2 -6 L2 58 M22 40 L68.2 106"/>
+    <path transform="translate(746 0)" d="M54 0 H0 V100 H54 M0 50 H44"/>
+  </g>
+  </svg>
+  <text x="640" y="412" text-anchor="middle" fill="#c9bda6" font-family="'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif" font-size="26" letter-spacing="3.12">Call the Waker. Ride the Vael Erg.</text>
+</svg>

@@ -25,7 +25,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32, hash2i } from '../core/rng.js';
-import { REGION_INDEX, WATER_LEVEL, PREVAILING_WIND, sampleTerrain } from './heightfield.js';
+import { FIRST_BEACON, REGION_INDEX, WATER_LEVEL, PREVAILING_WIND, sampleTerrain } from './heightfield.js';
 import { fogUniforms } from './sky.js';
 import { OASIS_WATER_PARS } from './props/oasisLook.js';
 
@@ -682,7 +682,7 @@ function makeCairn(world, x, z, y, seed) {
 }
 
 /**
- * Plan cairns: a line every 350 m (+/- 60) from First Camp toward the nearest beacon, and a
+ * Plan cairns: a line every 350 m (+/- 60) from First Camp toward the first beacon, and a
  * ring of three 120 m out from every beacon, each snapped to the local crest.
  * @param {DressingWorld} world
  * @param {number} seed
@@ -693,8 +693,8 @@ export function* planCairns(world, seed, beacons, camp) {
   const rng = mulberry32(hash32(seed, 3, 0, CONV.LAYER_CAIRNS));
   const out = [];
   if (!beacons.length) return out;
-  let first = beacons[0];
-  for (const b of beacons) if (Math.hypot(b.x - camp.x, b.z - camp.z) < Math.hypot(first.x - camp.x, first.z - camp.z)) first = b;
+  let first = beacons.find((b) => b.id === FIRST_BEACON);
+  if (!first) for (const b of beacons) if (!first || Math.hypot(b.x - camp.x, b.z - camp.z) < Math.hypot(first.x - camp.x, first.z - camp.z)) first = b;
   const dist = Math.hypot(first.x - camp.x, first.z - camp.z);
   const ux = (first.x - camp.x) / dist;
   const uz = (first.z - camp.z) / dist;
@@ -850,7 +850,8 @@ export function* planOasis(world, seed, level) {
     if (!nearWater(x, z, 25)) continue;
     if (clumps.some((c) => Math.hypot(c.x - x, c.z - z) < 22)) continue;
     clumps.push({ x, z });
-    const n = 3 + Math.floor(rng() * 5);
+    // v2-props review 2 (P1): clumps of 1-9 round a dominant palm, with juveniles; lone palms.
+    const n = rng() < 0.2 ? 1 : 2 + Math.floor(rng() * rng() * 8);
     for (let k = 0, tries = 0; k < n && tries < 40 && palms.length < 70; tries++) {
       const a = rng() * TAU;
       const r = k === 0 ? 0 : 2 + rng() * 6;
@@ -864,10 +865,15 @@ export function* planOasis(world, seed, level) {
         z: pz,
         y: world.heightAt(px, pz),
         variant: Math.floor(rng() * 3),
-        scale: 0.85 + rng() * 0.3,
+        // (v2-props P1: the first of a clump is its tallest; a third of the rest are young
+        // palms, half height; each its own height-to-crown ratio, so no two clumps match)
+        ...((juv) => ({
+          scale: k === 0 ? 1.05 + rng() * 0.25 : juv ? 0.45 + rng() * 0.25 : 0.75 + rng() * 0.35,
+          stretch: juv ? 0.75 + rng() * 0.2 : 0.8 + rng() * 0.45,
+          lean: (juv ? 6 + rng() * 14 : 1 + rng() * (k === 0 ? 5 : 13)) * (Math.PI / 180),
+        }))(k > 0 && rng() < 0.33),
         yaw: rng() * TAU,
         leanYaw: Math.atan2(z - pz, x - px) + Math.PI + (rng() - 0.5) * 1.5,
-        lean: (2 + rng() * 10) * (Math.PI / 180),
       });
       k++;
     }
@@ -895,7 +901,7 @@ export function* planOasis(world, seed, level) {
  * @property {number} maxZ
  * @property {number} N   depth grid resolution
  * @property {Float32Array} depth  level - ground, row j from north (maxZ) to south
- * @property {Array<{x: number, y: number, z: number, variant: number, scale: number, yaw: number, leanYaw: number, lean: number}>} palms
+ * @property {Array<{x: number, y: number, z: number, variant: number, scale: number, stretch: number, yaw: number, leanYaw: number, lean: number}>} palms
  * @property {Array<{x: number, y: number, z: number, yaw: number, scale: number, variant: number}>} reeds
  */
 
@@ -2835,6 +2841,8 @@ uniform vec3 uHorizon;
 uniform vec3 uAmbient;
 uniform vec3 uLand;
 uniform vec4 uWader;
+uniform vec2 uWSize;
+uniform float uHQ;
 varying vec3 vWPos;
 varying vec2 vUvW;
 varying vec4 vReflUv;
@@ -2845,7 +2853,8 @@ void main() {
 	if ( depth < 0.0 ) discard;
 	vec2 p = vWPos.xz;
 	float dist = length( cameraPosition - vWPos );
-	float fade = mix( 1.0, 0.35, smoothstep( 40.0, 500.0, dist ) );
+	// v2-props W1.1: the ripples never fade below about half (a still pond is not a mirror).
+	float fade = mix( 1.0, 0.55, smoothstep( 40.0, 500.0, dist ) );
 	vec3 n1 = texture2D( uRippleN, p * 0.11 + uWind * uTime * 0.02 ).xzy * 2.0 - 1.0;
 	vec3 n2 = texture2D( uRippleN, p * 0.37 - uWind.yx * uTime * 0.035 ).xzy * 2.0 - 1.0;
 	vec3 n3 = texture2D( uRippleN, p * 1.3 + vec2( uTime * 0.05, -uTime * 0.04 ) ).xzy * 2.0 - 1.0;
@@ -2860,35 +2869,43 @@ void main() {
 	vec3 V = normalize( cameraPosition - vWPos );
 	vec3 R = reflect( -V, n );
 	R.y = abs( R.y );
-	float F = 0.02 + 0.98 * pow( 1.0 - max( dot( n, V ), 0.0 ), 5.0 );
+	// v2-props W1.1: Fresnel from the rippled normal, capped (grazing water still shows depth).
+	float F = min( 0.02 + 0.98 * pow( 1.0 - max( dot( n, V ), 0.0 ), 5.0 ), 0.72 );
 	vec3 sky = mix( uHorizon, uZenith, 0.4 + 0.6 * pow( max( R.y, 0.0 ), 0.45 ) );
 	// The basin walls and far shore fill the lowest reflected band.
 	vec3 land = uLand * ( uSunColor * max( uSunDir.y, 0.04 ) * 0.5 + uAmbient * 0.35 );
 	land = mix( land, uHorizon * 0.8, 0.35 );
 	sky = mix( land, sky, smoothstep( 0.0, 0.07, R.y ) );
-	// Reflection target: a small 5-tap blur hides its low resolution.
+	// Reflection target: three taps stacked vertically (v2-props W1.1: reflections of
+	// uprights smear into vertical streaks on moving water, not into a box blur).
 	vec2 ruv = vReflUv.xy / vReflUv.w + n.xz * 0.06;
-	vec4 refl = texture2D( uRefl, ruv ) * 0.36;
-	refl += texture2D( uRefl, ruv + vec2( uReflTexel.x, 0.0 ) * 1.2 ) * 0.16;
-	refl += texture2D( uRefl, ruv - vec2( uReflTexel.x, 0.0 ) * 1.2 ) * 0.16;
-	refl += texture2D( uRefl, ruv + vec2( 0.0, uReflTexel.y ) * 1.2 ) * 0.16;
-	refl += texture2D( uRefl, ruv - vec2( 0.0, uReflTexel.y ) * 1.2 ) * 0.16;
+	float rs = 1.5 + 6.0 * length( slope );
+	vec4 refl = texture2D( uRefl, ruv ) * 0.5;
+	refl += texture2D( uRefl, ruv + vec2( 0.0, uReflTexel.y ) * rs ) * 0.25;
+	refl += texture2D( uRefl, ruv - vec2( 0.0, uReflTexel.y ) * rs ) * 0.25;
 	refl *= uReflOn;
 	sky = mix( sky, refl.rgb / max( refl.a, 1e-3 ), clamp( refl.a * 1.15, 0.0, 1.0 ) );
-	// Body: light absorbed with depth. Transmission lets the bed show through the shallows.
-	float T = exp( -depth * 2.5 );
-	vec3 body = owBody( depth, uLand ); // look-props P6: warm, then green, then dark
-	vec3 lit = body * ( uSunColor * max( uSunDir.y, 0.0 ) * 0.07 + uAmbient * 0.16 );
-	float glint = pow( max( dot( R, uSunDir ), 0.0 ), 600.0 ) * 4.0 + pow( max( dot( R, uSunDir ), 0.0 ), 60.0 ) * 0.08;
+	// v2-props W1.2: the body colour by the length of the view path through the water,
+	// with absorption per metre (red first) and a grey-green in-scatter: clear over pale
+	// sand in the shallows, green-gold, teal, then dark blue-green. The bed (sand ripples,
+	// stones, silt) is drawn here, refracted by the ripples on Medium and up.
+	float depthB = depth;
+	if ( uHQ > 0.5 ) depthB = max( texture2D( uDepth, vUvW + n.xz * depth * 0.12 / uWSize ).r * 10.0 - 2.0, 0.0 );
+	float path = depthB / max( V.y, 0.15 );
+	vec3 lightC = uSunColor * max( uSunDir.y, 0.04 ) * 0.24 + uAmbient * 0.16;
+	vec3 body = owBody( depthB, path, p, uLand, lightC );
+	float glint = pow( max( dot( R, uSunDir ), 0.0 ), 600.0 ) * 4.0 * mix( 0.35, 1.0, owRuffleMask( p, uTime, uWind ) )
+		+ pow( max( dot( R, uSunDir ), 0.0 ), 60.0 ) * 0.08 * owRuffleMask( p, uTime, uWind );
 	vec3 spec = sky * F + uSunColor * glint * ( 1.0 - refl.a * 0.9 );
-	// A thin bright wet line where the water laps the sand.
-	float lap = smoothstep( 0.0, 0.012, depth ) * ( 1.0 - smoothstep( 0.02, 0.05, depth + 0.012 * n1.x ) );
-	spec += ( uSunColor * max( uSunDir.y, 0.05 ) * 0.12 + uAmbient * 0.12 ) * lap;
-	float a = 1.0 - T * ( 1.0 - F );
-	a = max( a, lap * 0.4 );
-	vec3 col = ( lit * ( 1.0 - T ) * ( 1.0 - F ) + spec ) / max( a, 1e-3 );
-	col = owScum( col, depth, p, uSunColor, uSunDir, uAmbient ); // look-props P6
-	gl_FragColor = vec4( col, a * smoothstep( 0.0, 0.035, depth ) );
+	// Meniscus: a 1-2 cm line at the very edge, bright only toward the sun.
+	float lap = smoothstep( 0.0, 0.006, depth ) * ( 1.0 - smoothstep( 0.01, 0.022, depth + 0.006 * n1.x ) );
+	spec += uSunColor * max( uSunDir.y, 0.05 ) * 0.25 * lap * pow( max( dot( R, uSunDir ), 0.0 ), 4.0 );
+	vec3 col = body * ( 1.0 - F ) + spec;
+	// W1.4: soft shoreline, alpha by depth from 0 at 1 cm to full at 12 cm, the threshold
+	// broken by a 0.4 m noise (the terrain's own wet sand shows through the first few cm).
+	float edgeN = owN( p * 2.5 ) - 0.5;
+	float a = smoothstep( 0.0, 0.12, depth + 0.03 * edgeN - 0.01 );
+	gl_FragColor = vec4( col, a );
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 	#include <fog_fragment>
@@ -3704,6 +3721,8 @@ export function createDressingSystem(ctx) {
       uAmbient: { value: new THREE.Color(0.5, 0.55, 0.65) },
       uLand: { value: new THREE.Color().setRGB(...sandArrAt(o.x, o.z)) },
       uWader: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uWSize: { value: new THREE.Vector2(w, d) }, // v2-props W1.2: metres to depth uv (refraction)
+      uHQ: { value: qName() === 'low' ? 0 : 1 },
     });
     const waterMat = new THREE.ShaderMaterial({ name: 'sandwake-water', uniforms, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, fog: true, transparent: true, depthWrite: true });
     const geo = new THREE.PlaneGeometry(w, d, 1, 1).rotateX(-Math.PI / 2);
@@ -3768,7 +3787,7 @@ export function createDressingSystem(ctx) {
       q.setFromAxisAngle(axis, p.lean);
       qy.setFromAxisAngle(_c.set(0, 1, 0), p.yaw);
       q.multiply(qy);
-      m.compose(pos.set(p.x, p.y - 0.15, p.z), q, sc.setScalar(p.scale));
+      m.compose(pos.set(p.x, p.y - 0.15, p.z), q, sc.set(p.scale, p.scale * (p.stretch ?? 1), p.scale));
       for (const pool of palmPools[p.variant]) pool.add(m, p.y, sandTmp);
       if (p.y > o.level + 0.15) {
         qy.setFromAxisAngle(_c.set(0, 1, 0), p.yaw * 3.1 + i);
@@ -3860,6 +3879,40 @@ export function createDressingSystem(ctx) {
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -4,
     });
+    // v2-props W1.5: three wet zones (saturated and glossy at the water, damp, drying in
+    // mottled patches), the outer edge broken by 0.5-3 m noise and every edge fading to 0,
+    // so there is no traceable line on the sand and no dark stroke at the waterline.
+    const shoreU = { uShoreLevel: { value: o.level } };
+    mat.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, shoreU);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vShW;')
+        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvShW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+varying vec3 vShW;
+uniform float uShoreLevel;
+float shH( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
+float shN( vec2 p ) {
+	vec2 i = floor( p ), f = fract( p );
+	vec2 u = f * f * ( 3.0 - 2.0 * f );
+	return mix( mix( shH( i ), shH( i + vec2( 1.0, 0.0 ) ), u.x ), mix( shH( i + vec2( 0.0, 1.0 ) ), shH( i + 1.0 ), u.x ), u.y );
+}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+float shWet = clamp( vColor.a / 0.75, 0.0, 1.0 );
+float shNz = shN( vShW.xz / 3.0 ) * 0.55 + shN( vShW.xz / 0.8 + 7.3 ) * 0.3 + shN( vShW.xz / 0.25 + 2.1 ) * 0.15;
+float shE = 0.05 + 0.45 * shNz;
+float shHgt = vShW.y - uShoreLevel - 0.04;
+float shSat = smoothstep( 0.72, 0.9, shWet + 0.15 * ( shNz - 0.5 ) );
+float shDry = 1.0 - smoothstep( 0.2, 0.5, shWet + 0.2 * ( shN( vShW.xz / 0.45 ) - 0.5 ) );
+float shA = smoothstep( shE, shE + 0.4, shWet ) * smoothstep( -0.12, 0.06, shHgt );
+shA *= 1.0 - 0.45 * shDry * step( 0.55, shN( vShW.xz / 0.6 + 3.3 ) );
+diffuseColor.rgb *= mix( 1.0, 0.82, shSat );
+diffuseColor.a = 0.78 * shA;`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+roughnessFactor = mix( mix( 0.45, 0.75, shDry ), 0.3, shSat );`);
+    };
+    mat.customProgramCacheKey = () => 'sandwake-shore-2';
     const g = b.build();
     g.computeVertexNormals();
     const mesh = new THREE.Mesh(g, mat);
@@ -3894,6 +3947,7 @@ export function createDressingSystem(ctx) {
     if (state.reflection) {
       state.reflection.resize(b.reflSize);
       state.water.uniforms.uReflTexel.value.set(1 / b.reflSize, 1 / b.reflSize);
+      state.water.uniforms.uHQ.value = qName() === 'low' ? 0 : 1;
     }
   }
 

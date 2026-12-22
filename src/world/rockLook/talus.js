@@ -24,6 +24,7 @@ const TAU = Math.PI * 2;
  * @param {(type: number, variant: number) => number} dep.archetypeHeight
  * @param {{TYPE: number, STRIDE: number}} dep.REC
  * @param {number[]} dep.variants   variants per type
+ * @param {(shape: any) => Float32Array} [dep.apronFans] debris fans ([phi, half width, height] each): most stones lie on them
  * @returns {Float32Array}
  */
 export function placeTalusExtra(world, shape, dep) {
@@ -36,8 +37,14 @@ export function placeTalusExtra(world, shape, dep) {
   const BOULDER = 0;
   const BLOCK = 3;
   const SCREE = 2;
+  // v2-props M1 6.3: most stones lie on the debris fans.
+  const fans = dep.apronFans ? dep.apronFans(shape) : null;
   for (let b = 0; b < nb; b++) {
-    const ph = rand() * TAU;
+    let ph = rand() * TAU;
+    if (fans && rand() < 0.7) {
+      const f = Math.floor(rand() * (fans.length / 3)) * 3;
+      ph = fans[f] + (rand() + rand() - 1) * fans[f + 1];
+    }
     const rw = dep.angLerp(shape.rWall, ph);
     const ro = dep.angLerp(shape.rOut, ph);
     // Denser toward the toe; more under the joint slots (the hash of the joint index).

@@ -33,17 +33,19 @@ export const DRAPE = {
   /** Swags between the shoulder points, metres. */
   swag: 0.01,
   /** Cloth thickness in the body of the cloak and at the doubled hem and free edges, metres. */
-  thick: 0.0025,
-  thickEdge: 0.0065,
+  thick: 0.003,
+  thickEdge: 0.007,
 };
 
 /**
- * Fold cross-section: 1 on a crest, 0 in a valley. `pow(0.5 + 0.5 cos, 0.6)` gives broad
- * rounded crests and narrow sharp valleys (a tube, not a sine).
+ * Fold cross-section: 1 on a crest, 0 in a valley. `1 - s^2` with `s = (1 - cos) / 2` gives broad
+ * rounded crests and narrower valleys that are still round (parabolic): smooth everywhere,
+ * so no cusp shows as a hard dark line in the shading or a saw-tooth on the hem.
  * @param {number} phase radians
  */
 export function foldProfile(phase) {
-  return Math.pow(0.5 + 0.5 * Math.cos(phase), 0.6);
+  const s = 0.5 - 0.5 * Math.cos(phase);
+  return 1 - s * s;
 }
 
 /**
@@ -107,12 +109,16 @@ export function foldColumns(upCols) {
     // Warped so the spacing is uneven; low-frequency warp only (no fold doubles back).
     const ph = TAU * DRAPE.count * u + 0.8 * Math.sin(TAU * 1.3 * u + 1.2) + 0.35 * Math.sin(TAU * 2.9 * u + 0.3);
     phase[q] = ph;
-    // Each fold its own fixed depth, 0.6 to 1.0, from a hash of its index.
-    const k = Math.floor((ph + Math.PI) / TAU);
-    depthK[q] = 0.6 + 0.4 * hash(k + 3);
-    // Shallower toward the free edges (a rolled, doubled hem), never flat.
-    const e = Math.min(u, 1 - u);
-    edge[q] = 0.45 + 0.55 * Math.min(1, e / 0.08);
+    // Each fold its own depth, 0.6 to 1.0, from a hash of its index, eased from crest to
+    // crest (a jump at the valley drew a hard line in the valley shading, review round 2).
+    const x = ph / TAU;
+    const k = Math.floor(x);
+    const t = x - k;
+    const ts = t * t * (3 - 2 * t);
+    depthK[q] = 0.6 + 0.4 * (hash(k + 3) + (hash(k + 4) - hash(k + 3)) * ts);
+    // Eased out toward the free edges (the doubled hem lies flat), smoothly.
+    const e = Math.min(1, Math.min(u, 1 - u) / 0.1);
+    edge[q] = 0.15 + 0.85 * e * e * (3 - 2 * e);
   }
   return { phase, depthK, edge };
 }
@@ -129,8 +135,17 @@ export function createDrape(o) {
     const v = r / (upRows - 1);
     rowF[r] = Math.max(0, (v - vPin) / (1 - vPin));
   }
+  // The fold profiles depend on the column only: tabled once (no cosine per vertex per frame).
+  const prof = new Float32Array(upCols);
+  const prof2 = new Float32Array(upCols);
+  for (let q = 0; q < upCols; q++) {
+    prof[q] = foldProfile(colsT.phase[q]);
+    prof2[q] = foldProfile(DRAPE.secondF * colsT.phase[q] + 1.7);
+  }
   return {
     ...colsT,
+    prof,
+    prof2,
     rowF,
     vPin,
     /** Low-passed compression per simulated segment. */
@@ -152,8 +167,9 @@ export function createDrape(o) {
  * @param {Float32Array} restSeg rest length per simulated segment (rows x (cols - 1))
  * @param {number} upCols @param {number} upRows
  * @param {Float32Array} out positions @param {Float32Array} nrm normals (of the undisplaced surface)
+ * @param {number} [step] write every step-th render vertex (distance bands)
  */
-export function applyDrape(D, c, restSeg, upCols, upRows, out, nrm) {
+export function applyDrape(D, c, restSeg, upCols, upRows, out, nrm, step = 1) {
   const { cols, rows, pos } = c;
   const n1 = cols - 1;
   const t = c.time ?? 0;
@@ -178,7 +194,13 @@ export function applyDrape(D, c, restSeg, upCols, upRows, out, nrm) {
   }
   const N = DRAPE.count;
   const fold = D.fold;
-  for (let ur = 0; ur < upRows; ur++) {
+  // A cape filled by the air opens its pleats: the folds fade between 4 and 14 m/s.
+  const stream = 1 - smooth(4, 14, D.air ?? 0);
+  // Share of the fold field drawn (the rig sets it below 1 where its simulation holds folds of its own).
+  const amp = D.amp ?? 1;
+  // Clearance to the body per particle (distance, direction away from it), when the rig has it.
+  const cl = D.clear ?? null;
+  for (let ur = 0; ur < upRows; ur += step) {
     const f = D.rowF[ur];
     const base = ur * upCols;
     if (f <= 0) {
@@ -188,29 +210,44 @@ export function applyDrape(D, c, restSeg, upCols, upRows, out, nrm) {
     const v = ur / (upRows - 1);
     const xr = v * (rows - 1);
     const r0 = Math.min(rows - 2, Math.floor(xr));
-    const tr = xr - r0;
+    // Eased weights (zero slope at the simulated rows and columns): linear ones put a crease in
+    // the fold relief at every simulated row, a wavy line across the back in soft light (review round 2).
+    const tl = xr - r0;
+    const tr = tl * tl * (3 - 2 * tl);
     const lam = (width[r0] * (1 - tr) + width[r0 + 1] * tr) / N;
     const G = gatherAt(f);
     // Fold relief starts below the shoulder blades and clears the horn on the upper back.
-    const start = smooth(0.0, 0.14, f);
-    const second = smooth(0.45, 0.7, f) * DRAPE.secondK;
-    const swagK = DRAPE.swag * (1 - smooth(0.12, 0.3, f)) * smooth(0.0, 0.06, f);
-    for (let uq = 0; uq < upCols; uq++) {
+    // Long onsets (review round 2): over 0.2 and 0.25 of the length the folds rising and the
+    // second set joining drew a wavy line across the back in soft light.
+    const start = smooth(0.0, 0.45, f);
+    const second = smooth(0.35, 0.95, f) * DRAPE.secondK;
+    const swagK = (D.swag ?? DRAPE.swag) * (1 - smooth(0.12, 0.3, f)) * smooth(0.0, 0.06, f);
+    for (let uq = 0; uq < upCols; uq += step) {
       const u = uq / (upCols - 1);
       const xc = u * n1;
       const q = Math.min(n1 - 1, Math.floor(xc));
-      const k = kLP[r0 * n1 + q] * (1 - tr) + kLP[(r0 + 1) * n1 + q] * tr;
-      const depth = foldDepth(f, k, lam, G) * D.depthK[uq] * D.edge[uq] * start;
-      const ph = D.phase[uq];
-      const P = foldProfile(ph);
+      // Compression bilinear over the segment centres: the nearest segment per column stepped
+      // the fold depth every simulated column (vertical streaks in a turn, review round 2).
+      const xs = Math.min(n1 - 1, Math.max(0, xc - 0.5));
+      const s0 = Math.min(Math.max(0, n1 - 2), Math.floor(xs));
+      const s1 = Math.min(n1 - 1, s0 + 1);
+      const tsl = xs - s0;
+      const ts = tsl * tsl * (3 - 2 * tsl);
+      const k =
+        (kLP[r0 * n1 + s0] * (1 - ts) + kLP[r0 * n1 + s1] * ts) * (1 - tr) +
+        (kLP[(r0 + 1) * n1 + s0] * (1 - ts) + kLP[(r0 + 1) * n1 + s1] * ts) * tr;
+      let depth = foldDepth(f, k, lam, G) * D.depthK[uq] * D.edge[uq] * start * stream * amp;
+      const o = (base + uq) * 3;
+      const tcl = xc - q;
+      if (cl) depth *= clearance(cl, cols, r0, tr, q, tcl * tcl * (3 - 2 * tcl), nrm[o], nrm[o + 1], nrm[o + 2]);
+      const P = D.prof ? D.prof[uq] : foldProfile(D.phase[uq]);
       let d = depth * P;
-      if (second > 0) d += depth * second * foldProfile(DRAPE.secondF * ph + 1.7);
+      if (second > 0) d += depth * second * (D.prof2 ? D.prof2[uq] : foldProfile(DRAPE.secondF * D.phase[uq] + 1.7));
       // Swags hang between the shoulder points: curved like a smile across the back.
       if (swagK > 0) {
         const ub = 2 * u - 1;
         d += swagK * Math.sin(Math.PI * u) * foldProfile(TAU * (2.2 * f * 3 - 0.35 * ub * ub));
       }
-      const o = (base + uq) * 3;
       out[o] += nrm[o] * d;
       out[o + 1] += nrm[o + 1] * d;
       out[o + 2] += nrm[o + 2] * d;
@@ -234,6 +271,28 @@ export function edgeThickness(upCols, upRows) {
     }
   }
   return t;
+}
+
+/**
+ * How much of a fold may bulge along normal n at a render vertex: all of it away from the
+ * body; toward a body part (a limb the cloth lies against) only as much as the clearance
+ * allows, so a fold ridge never pushes the cloth into a shin or an arm.
+ */
+function clearance(cl, cols, r0, tr, q, tc, nx, ny, nz) {
+  const a = (r0 * cols + q) * 4;
+  const b = a + 4;
+  const c = a + cols * 4;
+  const d = c + 4;
+  const w0 = (1 - tr) * (1 - tc), w1 = (1 - tr) * tc, w2 = tr * (1 - tc), w3 = tr * tc;
+  const dist = cl[a] * w0 + cl[b] * w1 + cl[c] * w2 + cl[d] * w3;
+  const gx = cl[a + 1] * w0 + cl[b + 1] * w1 + cl[c + 1] * w2 + cl[d + 1] * w3;
+  const gy = cl[a + 2] * w0 + cl[b + 2] * w1 + cl[c + 2] * w2 + cl[d + 2] * w3;
+  const gz = cl[a + 3] * w0 + cl[b + 3] * w1 + cl[c + 3] * w2 + cl[d + 3] * w3;
+  const dn = nx * gx + ny * gy + nz * gz;
+  if (dn >= 0) return 1;
+  const room = smooth(0.0, 0.07, dist);
+  const toward = Math.min(1, -dn * 2);
+  return 1 - toward * (1 - room);
 }
 
 function smooth(a, b, x) {

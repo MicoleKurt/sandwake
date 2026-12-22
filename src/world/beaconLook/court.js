@@ -90,6 +90,34 @@ export function driftHeight(x, z, pedSdf, o) {
 }
 
 /**
+ * Sand of the court bed above the ground at a world-aligned local point (m, without BED_LIFT):
+ * the drifts, and a low skirt banked against the bottom step. The drawn bed and the height the
+ * player stands at (courtStandHeight) both come from here.
+ */
+export function bedSand(x, z, pedSdf, o) {
+  const pd = pedSdf(x, z);
+  const skirt = 0.16 * Math.exp(-Math.max(pd, 0) / 0.9) * (0.7 + 0.6 * vnoise(x * 0.9, z * 0.9, o.seed + 5));
+  return Math.max(driftHeight(x, z, pedSdf, o), skirt);
+}
+
+/** Signed distance to the pedestal's bottom step, world-aligned local frame. */
+export function pedestalSdf(yaw) {
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const R = TIERS[0].side / SQ3;
+  return (x, z) => triSdf(x * cy - z * sy, x * sy + z * cy, R);
+}
+
+/**
+ * How far the sand bed stands above the walkable ground at a world-aligned local point, for the
+ * feet and the camera (without it the Caller stood chest-deep in the lee drift). 0 off the bed.
+ */
+export function courtStandHeight(x, z, pedSdf, o) {
+  if (x * x + z * z > COURT.r * COURT.r) return 0;
+  const b = bedSand(x, z, pedSdf, o);
+  return b + BED_LIFT * smoothstep(0, 0.1, b);
+}
+
+/**
  * The stepped pedestal of separate blocks (group frame). Returns the stone geometry.
  * @param {number} seed
  */
@@ -165,9 +193,7 @@ export function buildCourtGeometry(o) {
   const rnd = mulberry32((o.seed ^ (o.part === 'bed' ? 0xbed : 0x51ab)) >>> 0);
   const em = new Emitter();
   em.minNy = -0.5;
-  const cy = Math.cos(o.yaw), sy = Math.sin(o.yaw);
-  const PED_R = TIERS[0].side / SQ3;
-  const pedSdf = (x, z) => triSdf(x * cy - z * sy, x * sy + z * cy, PED_R);
+  const pedSdf = pedestalSdf(o.yaw);
   const G = (x, z) => o.ground(o.base.x + x, o.base.z + z) - o.base.y;
   const wantSide = (x, z) => x * WIND.x + z * WIND.z; // > 0 lee
   const driftOpt = { both: !!o.both, mounds: o.fallen ?? [], seed: o.seed };
@@ -333,9 +359,7 @@ export function buildCourtGeometry(o) {
       const z = Math.sin(a) * r;
       const dh = driftHeight(x, z, pedSdf, driftOpt);
       const pd = pedSdf(x, z);
-      // A low skirt of sand banked against the bottom step covers the bedrock at the foot.
-      const skirt = 0.16 * Math.exp(-Math.max(pd, 0) / 0.9) * (0.7 + 0.6 * vnoise(x * 0.9, z * 0.9, o.seed + 5));
-      const y = G(x, z) + BED_LIFT + Math.max(dh, skirt);
+      const y = G(x, z) + BED_LIFT + bedSand(x, z, pedSdf, driftOpt);
       const ao = (0.62 + 0.38 * clamp01(dh / 0.15 + smoothstep(12.3, 13.4, r))) * (0.55 + 0.45 * smoothstep(-0.1, 1.2, pd));
       // Edge alpha: the outer 0.8 m of the bed frays (discarded against noise in the shader).
       const edge = ir === NR ? 0 : clamp01((rOut - r) / 0.8);

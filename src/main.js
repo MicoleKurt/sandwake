@@ -31,6 +31,7 @@ import { createTerrainSystem } from './world/terrain.js';
 import { createSkySystem, installAtmosphere, START_TIME } from './world/sky.js';
 import { createWeatherSystem } from './world/weather.js';
 import { createScatterSystem, setLandmarkExclusions } from './world/scatter.js';
+import { getRockResources } from './world/rockMaterial.js';
 import { createBeaconSystem } from './world/beacons.js';
 import { createGlassbloomSystem, bloomFieldsFor } from './world/glassbloom.js';
 import { createDressingSystem, computeDressingLayout, landmarksOf } from './world/dressing.js';
@@ -38,6 +39,8 @@ import { createAmbientSystem } from './fx/ambient.js';
 
 import { createWormSystem } from './worm/wormSystem.js';
 import { createRideSystem } from './game/ride.js';
+import { createCallSystem } from './call/callSystem.js';
+import { createRideRigSystem } from './rideRig/rideRigSystem.js';
 import { createPlayerSystem } from './player/player.js';
 import { createCameraSystem } from './player/camera.js';
 import { createFootprintSystem } from './player/footprints.js';
@@ -50,6 +53,11 @@ import { createMenuSystem } from './ui/menus.js';
 import { createMapSystem } from './ui/map.js';
 import { createPostSystem } from './fx/post.js';
 import { startWithLoader } from './ui/loading.js';
+import { createPreloader } from './core/preload.js';
+import { tapWorkers } from './core/preload-workers.js';
+import { recordBakes } from './core/preload-bakes.js';
+import { createFrameProbe } from './core/preload-probe.js';
+import { FROZEN } from './core/arrival.js';
 
 /**
  * @typedef {Object} System
@@ -101,7 +109,9 @@ export const SYSTEM_ORDER = [
   'ambient',
   'worm',
   'ride',
+  'call',
   'player',
+  'rideRig',
   'camera',
   'footprints',
   'particles',
@@ -117,13 +127,31 @@ export const SYSTEM_ORDER = [
 
 const MAX_DT = 0.05;
 
+/** Boot with no loading screen (tests, tools): every report call is a no-op. */
+const NO_REPORT = {
+  enter() {},
+  sync() {},
+  async() {},
+  finish() {},
+  isDone: () => true,
+  complete() {},
+  tick: async () => {},
+  engine() {},
+  onReveal() {},
+};
+
 /**
  * Boot the game into `container`.
  * @param {HTMLElement} container
- * @param {(stage: string, ctx?: Ctx) => Promise<void>} [step] awaited between boot stages (loading screen)
+ * Every system is created in the fixed order (PLAN 6.1), one task each: after each call the
+ * loading screen is told (`report.sync`) and the browser gets a turn (`report.tick`). The
+ * frame loop then starts with the preloader in charge (core/preload.js): nothing is drawn
+ * until the world is built, the shaders are compiled and the warm frames are done.
+ * @param {import('./ui/loading.js').LoadReport} [report] loading screen (docs/specs/loading.md)
  * @returns {Promise<Ctx>}
  */
-export async function boot(container, step = async () => {}) {
+export async function boot(container, report = NO_REPORT) {
+  report.enter('engine');
   installAtmosphere();
 
   const events = createEvents();
@@ -189,18 +217,31 @@ export async function boot(container, step = async () => {}) {
   // Debug first so systems can replace its placeholders (summon, mount, lightAll).
   ctx.debug = createDebug(ctx);
   engine.resize();
-  await step('world');
+  report.engine(ctx);
+  report.sync('engine', 1, 1);
+  await report.tick();
 
+  // Count worker messages (the Caller's head bake) without touching the systems that start them.
+  const tap = tapWorkers();
   const S = ctx.systems;
+  /** One unit of a boot stage done: tell the loading screen and give the browser a turn. */
+  const unit = async (/** @type {string} */ id, /** @type {number} */ n, /** @type {number} */ of) => {
+    report.sync(id, n, of);
+    await report.tick();
+  };
+  report.enter('terrain');
   S.input = createInputSystem(ctx);
   ctx.input = S.input;
   S.settings = settings;
+  await unit('terrain', 1, 6);
   const terrain = createTerrainSystem(ctx);
   // Integration (wp/sand): the baked far terrain shadow, for materials and particles beyond
   // the sun's shadow cascades. `ctx.world.farShadow.install(material)` patches a built-in lit
   // material; `sampleAt(x, y, z)` is the CPU lookup (1 lit .. 0 in a dune's shadow).
   /** @type {any} */ (ctx.world).farShadow = terrain.farShadow;
+  await unit('terrain', 2, 6);
   const sky = createSkySystem(ctx);
+  await unit('terrain', 3, 6);
   const weather = createWeatherSystem(ctx);
   S.world = {
     terrain,
@@ -218,6 +259,7 @@ export async function boot(container, step = async () => {}) {
       weather.dispose();
     },
   };
+  await unit('terrain', 4, 6);
   // Integration: rock formations keep clear of the sites other packages reserve (dressing
   // landmarks: Ribs naves, ruins, wrecks, cairns, the oasis; glassbloom fields). The dressing
   // layout is pure and deterministic (~60 ms); it is computed once here and handed to the
@@ -228,49 +270,120 @@ export async function boot(container, step = async () => {}) {
     camp: { x: FIRST_CAMP.x, z: FIRST_CAMP.z },
     waterLevel: WATER_LEVEL,
   });
+  await unit('terrain', 5, 6);
   const dressingLandmarks = landmarksOf(ctx.world.dressingLayout);
   // Glassbloom fields keep clear of the dressing landmarks (no field inside a Ribs nave).
   /** @type {any} */ (ctx.world).bloomFields = bloomFieldsFor(ctx.world, WORLD_SEED, dressingLandmarks);
   setLandmarkExclusions([...dressingLandmarks, .../** @type {any} */ (ctx.world).bloomFields]);
-  await step('scatter');
-  S.scatter = createScatterSystem(ctx);
-  await step('beacons');
-  S.beacons = createBeaconSystem(ctx);
-  await step('glassbloom');
-  S.glassbloom = createGlassbloomSystem(ctx);
-  await step('dressing');
-  S.dressing = createDressingSystem(ctx);
-  await step('ambient');
-  S.ambient = createAmbientSystem(ctx);
-  await step('creatures');
-  S.worm = createWormSystem(ctx);
-  S.ride = createRideSystem(ctx);
-  S.player = createPlayerSystem(ctx);
-  S.camera = createCameraSystem(ctx);
-  S.footprints = createFootprintSystem(ctx);
-  S.particles = createParticleSystem(ctx);
-  S.objectives = createObjectiveSystem(ctx);
-  S.tutorial = createTutorialSystem(ctx);
-  S.save = createSaveSystem(ctx);
-  S.audio = createAudioSystem(ctx);
-  S.hud = createHudSystem(ctx);
-  S.menus = createMenuSystem(ctx);
-  S.map = createMapSystem(ctx);
-  S.post = createPostSystem(ctx);
+  await unit('terrain', 6, 6);
 
-  await step('shaders', ctx);
+  // Rock textures (four GPU bakes, cached per renderer). Their programs took ~40 s to compile
+  // on a cold start, all inside the first draw: the draws are recorded instead of run, their
+  // programs compile in parallel while the rest of boot goes on, and the preloader replays the
+  // draws one per frame before anything samples the textures (core/preload-bakes.js).
+  report.enter('textures');
+  await report.tick();
+  const rockBakes = recordBakes(ctx.renderer, () => getRockResources(ctx.renderer));
+  rockBakes.start();
+  await unit('textures', 1, 1);
+
+  report.enter('scenery');
+  S.scatter = createScatterSystem(ctx);
+  await unit('scenery', 1, 5);
+  S.beacons = createBeaconSystem(ctx);
+  await unit('scenery', 2, 5);
+  S.glassbloom = createGlassbloomSystem(ctx);
+  await unit('scenery', 3, 5);
+  S.dressing = createDressingSystem(ctx);
+  await unit('scenery', 4, 5);
+  S.ambient = createAmbientSystem(ctx);
+  await unit('scenery', 5, 5);
+
+  report.enter('waker');
+  S.worm = createWormSystem(ctx);
+  await unit('waker', 1, 3);
+  S.ride = createRideSystem(ctx);
+  await unit('waker', 2, 3);
+  S.call = createCallSystem(ctx);
+  await unit('waker', 3, 3);
+
+  report.enter('caller');
+  S.player = createPlayerSystem(ctx);
+  await unit('caller', 1, 5);
+  S.rideRig = createRideRigSystem(ctx);
+  await unit('caller', 2, 5);
+  S.camera = createCameraSystem(ctx);
+  await unit('caller', 3, 5);
+  S.footprints = createFootprintSystem(ctx);
+  await unit('caller', 4, 5);
+  S.particles = createParticleSystem(ctx);
+  await unit('caller', 5, 5);
+
+  report.enter('interface');
+  S.objectives = createObjectiveSystem(ctx);
+  await unit('interface', 1, 8);
+  S.tutorial = createTutorialSystem(ctx);
+  await unit('interface', 2, 8);
+  S.save = createSaveSystem(ctx);
+  await unit('interface', 3, 8);
+  S.audio = createAudioSystem(ctx);
+  await unit('interface', 4, 8);
+  S.hud = createHudSystem(ctx);
+  await unit('interface', 5, 8);
+  S.menus = createMenuSystem(ctx);
+  await unit('interface', 6, 8);
+  S.map = createMapSystem(ctx);
+  await unit('interface', 7, 8);
+  S.post = createPostSystem(ctx);
+  await unit('interface', 8, 8);
+
+  // Build, compile and warm under the loading screen; the title shows only at 100.
+  const preload = createPreloader(ctx, report, { tap, bakes: [rockBakes] });
+  // Frame timings per system after Begin (`?loadprobe`, read by shoot-loading --measure).
+  const probe = createFrameProbe(ctx);
+  report.onReveal(() => {
+    preload.dispose();
+    qualityCtl.tuner?.disturb?.(); // the hand-over frames are not the GPU's cost
+  });
   const systems = SYSTEM_ORDER.map((name) => S[name]);
+  const post = S.post;
+  const menus = S.menus;
   let last = performance.now() / 1000;
   let elapsed = 0;
+  let heldFor = 0;
 
   engine.renderer.setAnimationLoop(() => {
     const now = performance.now() / 1000;
     const rawDt = Math.max(0, now - last);
     last = now;
     const dt = Math.min(rawDt, MAX_DT);
+    // Begin and Continue keep the screen black until the ground at the arrival spot is drawn
+    // (core/arrival.js): the player's systems stand still until then, and so does their clock.
+    const held = menus.arrival.holding;
     elapsed += dt;
-    qualityCtl.update(rawDt);
-    for (let i = 0; i < systems.length; i++) systems[i].update(dt, elapsed);
+    if (held) heldFor += dt;
+    const loading = preload.active;
+    // Auto quality judges real frames only, not the build frames under the loading screen.
+    if (!loading && !held) qualityCtl.update(rawDt);
+    const timed = probe.begin(now, rawDt);
+    for (let i = 0; i < systems.length; i++) {
+      const s = systems[i];
+      const frozen = FROZEN.has(SYSTEM_ORDER[i]);
+      if (held && frozen) continue;
+      const t = frozen ? elapsed - heldFor : elapsed;
+      if (loading && s === post) continue; // the preloader decides what is drawn
+      // The title waits for the warm frames: menus marks it ready (`#title.ready`, which
+      // tools wait for) only once everything is compiled and drawn once. Measured: letting
+      // menus run earlier moves the camera to the title vista during the warm frames, and the
+      // ground around First Camp is then first drawn after Begin (six frames over 100 ms).
+      if (loading && s === menus && !preload.state.warmed) continue;
+      if (timed) probe.run(SYSTEM_ORDER[i], s, dt, t);
+      else s.update(dt, t);
+      if (held && s === S.input) S.input.look.dx = S.input.look.dy = 0; // arrive facing as saved
+    }
+    if (timed) probe.end();
+    if (loading) preload.frame(dt, elapsed);
+    if (menus.arrival.active) menus.arrival.frame(rawDt);
     if (ctx.debug) ctx.debug.update(rawDt);
   });
 
@@ -279,4 +392,4 @@ export async function boot(container, step = async () => {}) {
 
 const container = document.getElementById('app');
 // Release: the loading screen follows start-up and reports failures (src/ui/loading.js).
-if (container) startWithLoader((step) => boot(container, step));
+if (container) startWithLoader((report) => boot(container, report));

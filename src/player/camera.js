@@ -12,7 +12,9 @@
  *   (3.5 horizontal, 2.0 vertical) with velocity feed-forward, roll into turns, mouse orbit
  *   that recentres, terrain-aware arm.
  * - 'mount': ride camera blended in from the pose at mount start over the tether time
- *   (smootherstep, quaternion slerp). Leaving the ride blends back to the foot camera.
+ *   (smootherstep, quaternion slerp). Leaving the ride blends back to the foot camera, which
+ *   follows the Caller down the flank from the moment he lets go (ride.js) and, once he is on the
+ *   sand, swings EXIT_TURN round toward the side he got off on (v2-play).
  * While `ctx.state.mode === 'title'` the camera slowly orbits a vista over First Camp.
  *
  * Shake is a trauma model (amplitude = trauma^2) with value-noise channels; Waker events
@@ -23,6 +25,7 @@ import * as THREE from 'three';
 import { FIRST_CAMP, WATER_LEVEL } from '../world/heightfield.js';
 import { WORM, speed01 } from '../worm/wormSim.js';
 import { MOUNT_TIME } from '../game/ride.js';
+import { rideFraming } from '../rideRig/rideFraming.js'; // v2-callride: rider framing
 
 const SENSITIVITY = 0.0022;
 const FOOT_ARM = 5.4;
@@ -35,6 +38,13 @@ const MOUNT_BLEND = MOUNT_TIME;
 const EXIT_BLEND = 1.2;
 /** Peak height (metres) of the arc the camera swings through during a mount/exit blend. */
 const BLEND_ARC = 30;
+/** The same for the exit: the camera already stands over the back and comes down beside it. */
+const EXIT_ARC = 5;
+/** Getting off, the camera has to go over the shoulder of the back with him: quicker. */
+const DISMOUNT_BLEND = 0.95;
+/** After a dismount the view turns this far outward (radians) over about EXIT_TURN_TIME s. */
+const EXIT_TURN = 0.35;
+const EXIT_TURN_TIME = 0.9;
 /** Extra arm length while breaching, metres. */
 const BREACH_ARM = 20;
 
@@ -108,6 +118,7 @@ export function createCameraSystem(ctx) {
   const pivot = new THREE.Vector3();
   const dir = new THREE.Vector3();
   const camFwd = new THREE.Vector3();
+  const rfOut = { dist: 0, el: 0, lat: 0, ahead: 0, below: 0, fov: 0, w: 0 }; // v2-callride
   let lookUp = 0;
 
   // Mouse wheel: ride camera zoom (0 = close chase framing, 1 = wide 40-55 m framing).
@@ -126,6 +137,11 @@ export function createCameraSystem(ctx) {
   let blendFov = 62;
   let blendT = 1;
   let blendDur = 1;
+  let blendArc = BLEND_ARC;
+  /** The blend is a dismount: the view stays on the Caller from wherever the camera is. */
+  let blendWatch = false;
+  /** Turn still to make after a dismount, radians (a look with the mouse ends it). */
+  let exitTurn = 0;
 
   // Shake.
   let trauma = 0;
@@ -173,9 +189,16 @@ export function createCameraSystem(ctx) {
     return top + CLEARANCE;
   }
 
-  /** Spring arm: shorten so no point along the arm dips under the terrain or water. */
+  /** Spring arm: shorten so no point along the arm dips under the terrain or water, or enters a tower. */
   function armLength(from, dirX, dirY, dirZ, maxLen) {
     let len = maxLen;
+    const solidAt = ctx.systems?.beacons?.solidAt;
+    if (solidAt)
+      for (let s = 0.4; s <= maxLen; s += 0.2)
+        if (solidAt(from.x + dirX * s, from.y + dirY * s, from.z + dirZ * s)) {
+          len = maxLen = Math.max(0.8, s - 0.2);
+          break;
+        }
     for (let i = 1; i <= 6; i++) {
       const s = (i / 6) * maxLen;
       probe.set(from.x + dirX * s, from.y + dirY * s, from.z + dirZ * s);
@@ -194,6 +217,14 @@ export function createCameraSystem(ctx) {
 
   /** Foot camera pose into camera.position / quaternion; returns the FOV it wants. */
   function updateFoot(dt, lookDx, lookDy) {
+    if (exitTurn !== 0) {
+      if (lookDx !== 0 || lookDy !== 0) exitTurn = 0;
+      else if (ctx.state.mode === 'foot') {
+        const st = Math.sign(exitTurn) * Math.min(Math.abs(exitTurn), (EXIT_TURN / EXIT_TURN_TIME) * dt);
+        yaw += st;
+        exitTurn -= st;
+      }
+    }
     yaw -= lookDx;
     pitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, pitch + lookDy));
     target.copy(ctx.state.player.position);
@@ -264,20 +295,21 @@ export function createCameraSystem(ctx) {
     }
 
     // Close chase framing by default; the wheel blends to the wide framing.
-    const z = ride.zoom;
-    const baseEl = ((24 + (21 - 24) * s01) * (1 - z) + (22 + (18 - 22) * s01) * z) * DEG;
+    const z = Math.max(0, ride.zoom * 2 - 1); // v2-callride: zoom 0 is the rider framing, 0.5 the old chase
+    const RF = rideFraming(s01, ride.zoom, ride.breachExtra / BREACH_ARM, rfOut, sf?.y ?? 0); // v2-callride
+    const baseEl = (((24 + (21 - 24) * s01) * (1 - z) + (22 + (18 - 22) * s01) * z) * (1 - RF.w) + RF.el * RF.w) * DEG; // v2-callride
     ride.orbitPitch = Math.max(-5 * DEG - baseEl, Math.min(55 * DEG - baseEl, ride.orbitPitch));
     const el = baseEl + ride.orbitPitch;
     const breach = w.phase === 'breach';
     ride.breachExtra += ((breach ? BREACH_ARM : 0) - ride.breachExtra) * (1 - Math.exp(-dt / 0.6));
-    const dist = (64 + 10 * s01) * (1 - z) + (125 + 25 * s01) * z + ride.breachExtra;
+    const dist = ((64 + 10 * s01) * (1 - z) + (125 + 25 * s01) * z) * (1 - RF.w) + RF.dist * RF.w + ride.breachExtra; // v2-callride
 
     // Lateral offset to the outside of the turn (screen-right when the heading increases,
     // which turns the animal screen-left); keeps its side when running straight.
     const yr = w.yawRate || 0;
     if (yr > 0.04) ride.latSide = 1;
     else if (yr < -0.04) ride.latSide = -1;
-    const latT = ride.latSide * (12 - 4 * z) * (1 - Math.min(1, Math.abs(ride.orbitYaw) / 0.6));
+    const latT = ride.latSide * ((12 - 4 * z) * (1 - RF.w) + RF.lat * RF.w) * (1 - Math.min(1, Math.abs(ride.orbitYaw) / 0.6)); // v2-callride
     const wl = 1.6;
     if (ride.snap) {
       ride.lat = latT;
@@ -350,8 +382,8 @@ export function createCameraSystem(ctx) {
 
     // Look-at point ahead of the saddle, below the body line so the head and the leading
     // curve sit in the upper part of the frame; vertical low-passed to keep dune bob out.
-    const ahead = (70 + 10 * s01) * (1 - z) + (60 + 20 * s01) * z;
-    const below = -8 * (1 - z) + 10 * z;
+    const ahead = ((70 + 10 * s01) * (1 - z) + (60 + 20 * s01) * z) * (1 - RF.w) + RF.ahead * RF.w; // v2-callride
+    const below = (-8 * (1 - z) + 10 * z) * (1 - RF.w) + RF.below * RF.w; // v2-callride
     ride.lookY += (saddle.y - ride.lookY) * (1 - Math.exp(-dt / 0.25));
     ride.look.set(saddle.x + sf.x * ahead, ride.lookY + sf.y * ahead + below, saddle.z + sf.z * ahead);
     // ... and the view tips up toward the head.
@@ -369,7 +401,7 @@ export function createCameraSystem(ctx) {
     ride.fovKick = Math.max(0, ride.fovKick - (2 / 0.6) * dt);
     const fovNear = 60 + 2 * smoothstep(WORM.V_MIN, WORM.V_CRUISE, v) + 18 * smoothstep(WORM.V_CRUISE, WORM.V_SURGE, v);
     const fovFar = 78 + 14 * smoothstep(WORM.V_MIN, WORM.V_SURGE, v);
-    const fovT = Math.min(92, fovNear * (1 - z) + fovFar * z + ride.fovKick);
+    const fovT = Math.min(92, (fovNear * (1 - z) + fovFar * z) * (1 - RF.w) + RF.fov * RF.w + ride.fovKick); // v2-callride
     if (ride.snap) ride.fov = fovT;
     const wf = 3;
     ride.fovV += (wf * wf * (fovT - ride.fov) - 2 * wf * ride.fovV) * dt;
@@ -441,6 +473,9 @@ export function createCameraSystem(ctx) {
         blendFov = camera.fov;
         blendT = 0;
         blendDur = m === 'mount' ? MOUNT_BLEND : 0.01;
+        blendArc = BLEND_ARC;
+        blendWatch = false;
+        exitTurn = 0;
         ride.snap = true;
         ride.orbitYaw = 0;
         ride.orbitPitch = 0;
@@ -450,9 +485,15 @@ export function createCameraSystem(ctx) {
         blendQuat.copy(camera.quaternion);
         blendFov = camera.fov;
         blendT = 0;
-        blendDur = EXIT_BLEND;
+
         yaw = ride.head + ride.orbitYaw + Math.PI;
         pitch = 0.25;
+        // Down the flank straight behind him (turned outward it would stand inside the body).
+        const rs = /** @type {any} */ (ctx.state).ride;
+        blendWatch = rs?.phase === 'dismounting' && !!rs.dismount;
+        blendDur = blendWatch ? DISMOUNT_BLEND : EXIT_BLEND;
+        blendArc = blendWatch ? EXIT_ARC : BLEND_ARC;
+        exitTurn = blendWatch ? -rs.dismount.side * EXIT_TURN : 0;
         snap = true;
       }
     },
@@ -483,15 +524,21 @@ export function createCameraSystem(ctx) {
       if (blendT === 0 && blendPos.distanceToSquared(camera.position) > 150 * 150) blendT = 1;
       if (blendT < 1) {
         blendT = Math.min(1, blendT + dt / blendDur);
-        const k = smootherstep(blendT);
+        const k = blendWatch ? smoothstep(0, 1, blendT) : smootherstep(blendT);
         camera.position.lerpVectors(blendPos, camera.position, k);
         // Long blends swing up in an arc so the straight path between the foot and ride
         // poses does not cut through the body and sails when the mount starts side-on.
-        if (blendDur > 0.5) camera.position.y += 4 * k * (1 - k) * BLEND_ARC;
+        if (blendDur > 0.5) camera.position.y += 4 * k * (1 - k) * blendArc;
         // Copy the target pose first: slerpQuaternions(qa, qb) with qb === this overwrites
         // qb before reading it, which froze the orientation for the whole blend.
-        tmpQ.copy(camera.quaternion);
-        camera.quaternion.copy(blendQuat).slerp(tmpQ, k);
+        if (blendWatch) {
+          camera.lookAt(focus);
+          tmpQ.copy(camera.quaternion);
+          camera.quaternion.copy(blendQuat).slerp(tmpQ, smoothstep(0, 0.45, blendT));
+        } else {
+          tmpQ.copy(camera.quaternion);
+          camera.quaternion.copy(blendQuat).slerp(tmpQ, k);
+        }
         f = blendFov + (f - blendFov) * k;
       }
       applyShake(dt, mode !== 'foot' && wormHere);

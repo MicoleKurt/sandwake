@@ -181,7 +181,9 @@ try {
   async function loadPage(preset) {
     const q = preset ? `&quality=${preset}` : '';
     await page.goto(`http://127.0.0.1:${port}/?debug=1${q}`, { waitUntil: 'load', timeout: 120000 });
-    await page.waitForFunction(() => !!window.__sandwake, null, { timeout: 120000 });
+    await page.waitForFunction(() => !!window.__sandwake, null, { timeout: 240000 });
+    // The loading screen skips drawing while it builds: measured frames must come after it.
+    await page.waitForFunction(() => document.querySelector('#title')?.classList.contains('ready'), null, { timeout: 240000, polling: 250 });
     await page.addStyleTag({ content: '#sandwake-debug{display:none!important}' });
     await page.evaluate(async () => {
       const ft = (await import('/src/core/quality.js')).frameTiming;
@@ -311,6 +313,9 @@ try {
         best: Number.isFinite(best) ? best : q(all.iv, 0.5),
         cpu: q(all.cpu, 0.5),
         gpu: q(all.gpu, 0.5),
+        // The fastest frames: what the GPU needs when no other program holds it.
+        gpuLow: q(all.gpu, 0.05),
+        gpuN: all.gpu.length,
         calls: r.calls,
         tris: r.triangles,
         scale: ctx.renderer.getPixelRatio(),
@@ -470,3 +475,4 @@ if (errors) {
   console.log(`${errors} page error(s) logged.`);
   process.exit(1);
 }
+process.exit(0); // (a leftover server handle must not keep a finished run alive)

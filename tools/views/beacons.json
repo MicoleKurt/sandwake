@@ -1,60 +1,60 @@
 [
   {
     "name": "spire-unlit-dusk",
-    "x": -2873,
-    "z": 3067,
+    "x": -2669,
+    "z": 2462,
     "time": 0.752,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-2870,2,3068.5,-2880,21,3057,74);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-2666,2,2463.5,-2676,21.64,2452,74);"
   },
   {
     "name": "spire-day-plinth",
-    "x": -2873,
-    "z": 3067,
+    "x": -2669,
+    "z": 2462,
     "time": 0.36,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-2869,2.6,3069,-2880,15,3057,70);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;window.__swCam(ctx,-2665,2.6,2464,-2676,15.64,2452,70);"
   },
   {
     "name": "spire-waking-dusk",
-    "x": -2873,
-    "z": 3067,
+    "x": -2669,
+    "z": 2462,
     "time": 0.766,
     "yaw": 0,
     "pitch": 0,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.wakeProgress('rib-lantern',0.55);window.__swCam(ctx,-2870,2,3068.5,-2880,21,3057,74);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.wakeProgress('rib-lantern',0.55);window.__swCam(ctx,-2666,2,2463.5,-2676,21.64,2452,74);"
   },
   {
     "name": "spire-lit-night-300m",
-    "x": -2880,
-    "z": 3357,
+    "x": -2676,
+    "z": 2752,
     "time": 0.02,
     "yaw": 0,
     "pitch": 0,
     "settle": 2.5,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightBeacon('rib-lantern');window.__swCam(ctx,-2880,2.5,3357,-2880,53.1,3057,50);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightBeacon('rib-lantern');window.__swCam(ctx,-2676,2.5,2752,-2676,53.74,2452,50);"
   },
   {
     "name": "spire-lit-plinth-night",
-    "x": -2873,
-    "z": 3067,
+    "x": -2669,
+    "z": 2462,
     "time": 0.03,
     "yaw": 0,
     "pitch": 0,
     "settle": 1,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightBeacon('rib-lantern');window.__swCam(ctx,-2870,2,3068.5,-2880,21,3057,74);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightBeacon('rib-lantern');window.__swCam(ctx,-2666,2,2463.5,-2676,21.64,2452,74);"
   },
   {
     "name": "beam-3km-dunes",
-    "x": -521,
-    "z": -1300,
+    "x": 739,
+    "z": -795,
     "time": 0.66,
     "yaw": 0,
     "pitch": 0,
     "settle": 1,
-    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightBeacon('quiet-tooth');window.__swCam(ctx,-521,2.5,-1300,-1636,260,-4085,55);"
+    "js": "if(!window.__swCam){window.__swRestore=function(){const c=window.__sandwake;const cs=c.systems.camera;if(cs.__u){cs.update=cs.__u;cs.__u=null;if(window.__swFov){c.camera.fov=window.__swFov;c.camera.updateProjectionMatrix();}}if(window.__swDirty){const o=c.state.objectives;for(const b of o.beacons){b.lit=false;c.debug.wakeProgress(b.id,-1);}o.litCount=0;o.complete=false;window.__swDirty=false;}};const tp=ctx.debug.teleport;ctx.debug.teleport=function(){window.__swRestore();return tp.apply(this,arguments);};window.__swCam=function(ctx,X,H,Z,TX,TY,TZ,F){const cs=ctx.systems.camera;if(!cs.__u){cs.__u=cs.update;window.__swFov=ctx.camera.fov;}const C=ctx.camera;const w=ctx.world;cs.update=function(){C.position.set(X,w.heightAt(X,Z)+H,Z);C.lookAt(TX,TY,TZ);if(C.fov!==F){C.fov=F;C.updateProjectionMatrix();}};};}window.__swDirty=true;ctx.debug.lightBeacon('quiet-tooth');window.__swCam(ctx,739,2.5,-795,-376,259.09,-3580,55);"
   },
   {
     "name": "bloom-field-noon",
@@ -95,8 +95,8 @@
   },
   {
     "name": "spire-gamecam-golden",
-    "x": -2880,
-    "z": 3150,
+    "x": -2676,
+    "z": 2545,
     "time": 0.71,
     "yaw": 0,
     "pitch": 0.12,
@@ -104,8 +104,8 @@
   },
   {
     "name": "spire-gamecam-lit-dusk",
-    "x": -2880,
-    "z": 3150,
+    "x": -2676,
+    "z": 2545,
     "time": 0.758,
     "yaw": 0,
     "pitch": 0.1,

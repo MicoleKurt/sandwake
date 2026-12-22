@@ -52,9 +52,9 @@ describe('toasts and prompts', () => {
   });
   it('gameplay prompts outrank tutorial prompts', () => {
     const p = createPromptStack();
-    p.push({ id: 'tut:horn', key: 'F', text: 'Sound the horn' });
+    p.push({ id: 'tut:horn', key: 'F', text: 'Stomp to call' });
     expect(p.top().id).toBe('tut:horn');
-    p.push({ id: 'tether', key: 'E', text: 'Throw tether' });
+    p.push({ id: 'tether', key: 'E', text: 'Throw the hooks' });
     p.push({ id: 'tut:look', text: 'Look' });
     expect(p.top().id).toBe('tether');
     p.clear('tether');

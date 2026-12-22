@@ -1,7 +1,6 @@
 # Scenery realism — direction for the terrain-and-sky and rocks-and-props tracks
 
-Owner's request: "make ... scenery [more realistic], act as the best game developer", after
-"not 3d enough and realistic". This file is the work order for two coders working at the same
+Direction: the scenery needs more depth and realism. This file is the work order for two coders working at the same
 time. It adds to `realism-bible.md` and `target-look.md`; where it is more specific, it wins.
 
 Standing rules (unchanged, repeated so nobody has to look them up):

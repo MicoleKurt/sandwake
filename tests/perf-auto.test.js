@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { AUTO, AUTO_LADDER, QUALITY_PRESETS, autoStartRung, createAutoTuner, createQuality, frameTiming, rungLabel } from '../src/core/quality.js';
+import { AUTO, AUTO_LADDER, QUALITY_PRESETS, autoStartRung, createAutoTuner, createQuality, frameTiming, rungLabel, sessionLadder } from '../src/core/quality.js';
 
 /** Feed `seconds` of frames at `ms` each (and an optional measured cost); return decisions. */
 function run(t, seconds, ms, cost = null) {
@@ -138,7 +138,7 @@ describe('Auto tuner', () => {
 });
 
 describe('createQuality on Auto', () => {
-  it('emits quality:scale for a render-scale step and quality:change for a preset step, with a toast in play', () => {
+  it('emits quality:scale for a render-scale step, with a toast in play', () => {
     globalThis.localStorage?.clear?.();
     const deps = fakeDeps('auto');
     const q = createQuality(deps);
@@ -178,5 +178,78 @@ describe('createQuality on Auto', () => {
     for (let i = 0; i < 2000; i++) q.update(0.2);
     expect(q.values.preset).toBe(start);
     q.dispose();
+  });
+
+  /** localStorage for one test, so the remembered rung can be read and reused. */
+  function withStore(fn) {
+    const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    const m = new Map();
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), clear: () => m.clear() } });
+    try {
+      fn(() => AUTO_LADDER[JSON.parse(m.get('sandwake.auto.v1')).rung]);
+    } finally {
+      if (had) Object.defineProperty(globalThis, 'localStorage', had);
+      else delete globalThis.localStorage;
+      frameTiming.gpuTimer = false;
+      frameTiming.gpuName = '';
+    }
+  }
+  const start = (gpu) => {
+    const deps = fakeDeps('auto');
+    const q = createQuality(deps);
+    frameTiming.gpuName = gpu;
+    deps.events.emit('render:gpu', gpu);
+    deps.events.emit('game:start');
+    deps.emitted.length = 0;
+    return { deps, q };
+  };
+  const changes = (deps) => deps.emitted.filter((e) => e.type === 'quality:change').length;
+
+  it('never changes the preset during play, however slow: it softens, remembers a lower preset and loads with it', () => {
+    withStore((stored) => {
+      const a = start('NVIDIA GeForce');
+      expect(a.q.values.preset).toBe('medium');
+      for (let i = 0; i < 6000; i++) a.q.update(0.06);
+      expect(changes(a.deps)).toBe(0);
+      expect(a.q.values.preset).toBe('medium');
+      expect(a.q.values.renderScale).toBeCloseTo(0.6);
+      expect(stored().preset).toBe('low');
+      expect(a.deps.emitted.filter((e) => e.type === 'ui:toast' && /next start/.test(e.payload.text)).length).toBe(1);
+      // Speed comes back: the picture sharpens again, the stored wish stays.
+      for (let i = 0; i < 9000; i++) a.q.update(0.0125);
+      expect(changes(a.deps)).toBe(0);
+      expect(a.q.values.renderScale).toBeGreaterThan(0.6);
+      expect(stored().preset).toBe('low');
+      a.q.dispose();
+      const b = start('NVIDIA GeForce');
+      expect(b.q.values.preset).toBe('low');
+      b.q.dispose();
+    });
+  });
+  it('never changes the preset during play, however fast: it remembers a higher one for the next load', () => {
+    withStore((stored) => {
+      const a = start('NVIDIA GeForce');
+      for (let i = 0; i < 20000; i++) a.q.update(0.004);
+      expect(changes(a.deps)).toBe(0);
+      expect(a.q.values.preset).toBe('medium');
+      expect(a.q.values.renderScale).toBe(1);
+      expect(stored().preset).toBe('high');
+      a.q.dispose();
+      const b = start('NVIDIA GeForce');
+      expect(b.q.values.preset).toBe('high');
+      b.q.dispose();
+    });
+  });
+  it('gives every preset a session ladder that rises in scale and cost', () => {
+    for (const p of ['low', 'medium', 'high', 'ultra']) {
+      const own = sessionLadder(p, { below: false, above: false });
+      expect(own.every((r) => r.preset === p)).toBe(true);
+      for (let i = 1; i < own.length; i++) {
+        expect(own[i].scale).toBeGreaterThan(own[i - 1].scale);
+        expect(own[i].cost).toBeGreaterThan(1);
+      }
+      const full = sessionLadder(p);
+      expect(full.length).toBe(own.length + (p === 'low' ? 0 : 1) + (p === 'ultra' ? 0 : 1));
+    }
   });
 });

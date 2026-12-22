@@ -1,576 +1,381 @@
 /**
- * The Caller's head mesh: a structured grid shot onto the signed-distance sculpt and relaxed
- * along it, two eye patches whose inner ring is the analytic lid margin (with a lid rim that
- * has thickness), and two ears (docs/specs/face-realism.md 2.4, 2.5, 2.7).
+ * The Caller's head mesh (docs/notes/v2-face.md, Round 7): the levels of detail cut from one
+ * smoothed control cage (headSurface.js). Edge loops run round the eyes, the mouth and the nose,
+ * and those features are drawn one subdivision step finer than the rest of each level; every
+ * level's points are a subset of the finest, so the silhouette, the lids and the lips never pop.
+ * Three rim rings give the lids their thickness; two ears are added as their own sheets.
  *
  * Pure module (typed arrays in, typed arrays out; no three.js), so it runs in the bake worker
  * and in Vitest. Every length is in millimetres in the head frame H (see headSdf.js).
  */
-import { headSdf, headGrad, projectToSurface, shootInward, lidDir, lidAngles, marginBeta, EYE } from './headSdf.js';
+import { headSdf } from './headSdf.js';
+import { headSurface, SHELL } from './headSurface.js';
+import { alphaAt } from './headCage.js';
+import { EYE, lidAngles, lidDir, marginBeta, marginRadius } from './headLids.js';
 
-const D2R = Math.PI / 180;
-
-/** Levels of detail: columns, rows (part A + part B), relax passes, eye patch rings. */
+/** Levels of detail: subdivision steps of the plain skin and of the features, and the ears. */
 export const LEVELS = [
-  { cols: 145, rowsA: 89, rowsB: 24, relax: 8, rings: 8, earSectors: 48, earRings: 14 },
-  { cols: 73, rowsA: 45, rowsB: 12, relax: 6, rings: 4, earSectors: 24, earRings: 7 },
-  { cols: 37, rowsA: 23, rowsB: 6, relax: 2, rings: 0, earSectors: 12, earRings: 3 },
-  { cols: 19, rowsA: 12, rowsB: 3, relax: 0, rings: 0, earSectors: 0, earRings: 0 },
+  { base: 2, feature: 3, earSectors: 48, earRings: 14 },
+  { base: 1, feature: 2, earSectors: 24, earRings: 7 },
+  { base: 0, feature: 1, earSectors: 12, earRings: 3 },
+  { base: 0, feature: 0, earSectors: 0, earRings: 0 },
 ];
 
-/** UV islands (u0, v0, u1, v1) of the shared skin atlas (spec 2.6). */
+/** UV islands (u0, v0, u1, v1) of the shared skin atlas. */
 export const ISLANDS = {
-  shell: [0, 0.28, 1, 1],
-  eye: { 1: [0, 0, 0.215, 0.27], [-1]: [0.225, 0, 0.44, 0.27] },
-  earLat: { 1: [0.455, 0, 0.615, 0.27], [-1]: [0.715, 0, 0.875, 0.27] },
-  earMed: { 1: [0.62, 0, 0.7, 0.27], [-1]: [0.88, 0, 0.96, 0.27] },
+  shell: SHELL,
+  eye: { 1: [0.81, 0.14, 0.99, 0.24], [-1]: [0.81, 0.02, 0.99, 0.12] },
+  earLat: { 1: [0.812, 0.7, 0.988, 0.99], [-1]: [0.812, 0.4, 0.988, 0.69] },
+  earMed: { 1: [0.812, 0.26, 0.892, 0.39], [-1]: [0.908, 0.26, 0.988, 0.39] },
 };
 
 /** Region codes carried per vertex (texture bake and tests). */
-export const REGION = { skin: 0, lid: 1, wet: 2, ear: 3 };
-
-const C0 = [0, 10, -5];
-const NECK = [0, -165, -6];
-
-/** Positions along [lo, hi] with spacing inversely proportional to density(x). */
-export function densityWarp(n, lo, hi, density) {
-  const N = 4096;
-  const cum = new Float64Array(N + 1);
-  for (let i = 1; i <= N; i++) cum[i] = cum[i - 1] + density(lo + ((hi - lo) * (i - 0.5)) / N);
-  const out = new Float64Array(n);
-  let j = 0;
-  for (let k = 0; k < n; k++) {
-    const target = (cum[N] * k) / (n - 1);
-    while (j < N - 1 && cum[j + 1] < target) j++;
-    const t = cum[j + 1] > cum[j] ? (target - cum[j]) / (cum[j + 1] - cum[j]) : 0;
-    out[k] = lo + ((hi - lo) * (j + Math.min(1, Math.max(0, t)))) / N;
-  }
-  out[0] = lo;
-  out[n - 1] = hi;
-  return out;
-}
+export const REGION = { skin: 0, lid: 1, wet: 2, ear: 3, eyeCap: 4, nostril: 5 };
 
 const smooth = (t) => t * t * (3 - 2 * t);
 
 /** Growable vertex store. */
 function store() {
-  return { p: [], n: [], uv: [], region: [], idx: [] };
+  return { p: [], n: [], uv: [], region: [], idx: [], lid: [], thin: [], curv: [] };
 }
-function pushV(S, x, y, f, nx, ny, nf, u, v, region) {
+function pushV(S, x, y, f, nx, ny, nf, u, v, region, curv = 0.4) {
   S.p.push(x, y, f);
   S.n.push(nx, ny, nf);
   S.uv.push(u, v);
   S.region.push(region);
+  S.lid.push(0, 0);
+  S.thin.push(0);
+  S.curv.push(curv);
   return S.region.length - 1;
 }
 
 /**
- * Build one level of the head (shell, eye patches, ears).
+ * Build one level of the head (shell with eye holes and lid rims, or closed painted eyes on the
+ * far levels; ears).
  * @param {number} level 0..3
+ * @param {{ cheap?: boolean }} [opts] cheap: no occlusion (the placeholder)
  * @returns {{ position: Float32Array, normal: Float32Array, uv: Float32Array, region: Uint8Array,
- *   ao: Float32Array, curv: Float32Array, index: Uint32Array, info: object }}
+ *   lid: Float32Array, thin: Float32Array, ao: Float32Array, curv: Float32Array, index: Uint32Array, info: object }}
  */
 export function buildHead(level = 0, opts = {}) {
   const L = LEVELS[level];
+  const G = headSurface();
   const S = store();
-  const g = [0, 0, 0];
-  const cols = L.cols;
-  const rows = L.rowsA + L.rowsB;
-  const theta = densityWarp(cols, -Math.PI, Math.PI, (t) => 1 + 3.0 * Math.exp(-((t / 0.72) ** 2)));
-  const elev = densityWarp(L.rowsA, 90 * D2R, -62 * D2R, (e) => 1 + 2.5 * Math.exp(-(((e + 20 * D2R) / (30 * D2R)) ** 2)));
-  // Shoot the grid.
-  const P = new Float64Array(rows * cols * 3);
-  for (let r = 0; r < rows; r++) {
-    let ox = C0[0];
-    let oy = C0[1];
-    let of = C0[2];
-    let e;
-    if (r < L.rowsA) e = elev[r];
+  // Level 2 draws the chin finer as well (its outline was cut off in facets).
+  const feature = level === 2 ? G.feature.map((v, i) => v | G.chin[i]) : G.feature;
+  const { P, N, uv, curv, roots, meshes, inside, margin } = G;
+  const vid = new Map();
+  const vert = (i) => {
+    let id = vid.get(i);
+    if (id !== undefined) return id;
+    id = pushV(S, P[i * 3], P[i * 3 + 1], P[i * 3 + 2], N[i * 3], N[i * 3 + 1], N[i * 3 + 2], uv[i * 2], uv[i * 2 + 1], inside[i] ? REGION.nostril : REGION.skin, curv[i]);
+    if (P[i * 3 + 2] > 50 && Math.abs(P[i * 3 + 1]) < 30) lidWeight(S, id, P[i * 3] >= 0 ? 1 : -1, 0);
+    vid.set(i, id);
+    return id;
+  };
+  // Near the axis behind the head (deep in the hair) the azimuthal atlas folds.
+  const pole = (i) => P[i * 3 + 2] < -75 && Math.hypot(P[i * 3], P[i * 3 + 1] + 16) < 1.4 * (-62 - P[i * 3 + 2]);
+  const d2 = (i, j) => (P[i * 3] - P[j * 3]) ** 2 + (P[i * 3 + 1] - P[j * 3 + 1]) ** 2 + (P[i * 3 + 2] - P[j * 3 + 2]) ** 2;
+  const seam = [];
+  const tri = (a, b, c) => {
+    // Round the back pole the atlas folds: those few triangles take one texel.
+    if (!pole(a) && !pole(b) && !pole(c)) S.idx.push(vert(a), vert(b), vert(c));
+    else seam.push(a, b, c);
+  };
+  const quad = (a, b, c, d) => {
+    if (d2(a, c) <= d2(b, d)) {
+      tri(a, b, c);
+      tri(a, c, d);
+    } else {
+      tri(a, b, d);
+      tri(b, c, d);
+    }
+  };
+  // Features at their finer step.
+  const fine = L.feature > L.base;
+  if (fine) {
+    const mf = meshes[L.feature];
+    const rf = roots[L.feature];
+    mf.faces.forEach((f, i) => {
+      if (feature[rf[i]]) quad(f[0], f[1], f[2], f[3]);
+    });
+  }
+  // The rest; where it meets a finer feature its edge takes the feature's midpoint.
+  const mb = meshes[L.base];
+  const rb = roots[L.base];
+  mb.faces.forEach((f, i) => {
+    if (fine && feature[rb[i]]) return;
+    const ring = [];
+    let mids = 0;
+    for (let k = 0; k < f.length; k++) {
+      ring.push(f[k]);
+      if (!fine) continue;
+      const e = mb.edges.fe[i][k];
+      const j = mb.edges.f0[e] === i ? mb.edges.f1[e] : mb.edges.f0[e];
+      if (j >= 0 && feature[rb[j]]) {
+        ring.push(mb.n + e);
+        mids++;
+      }
+    }
+    if (ring.length === 4) quad(...ring);
     else {
-      const s = smooth((r - L.rowsA + 1) / L.rowsB);
-      ox = C0[0] + (NECK[0] - C0[0]) * s;
-      oy = C0[1] + (NECK[1] - C0[1]) * s;
-      of = C0[2] + (NECK[2] - C0[2]) * s;
-      e = -62 * D2R * (1 - s);
+      // Fan from a corner (never from a midpoint: that would leave a flat triangle).
+      let s = 0;
+      if (mids) while (ring[s] >= mb.n || ring[(s + 1) % ring.length] >= mb.n || ring[(s + ring.length - 1) % ring.length] >= mb.n) if (++s >= ring.length) break;
+      if (s >= ring.length) {
+        // Midpoints all round: a centre point would be needed; the face point of the next step is one.
+        const c = mb.n + mb.edges.a.length + i;
+        for (let k = 0; k < ring.length; k++) tri(ring[k], ring[(k + 1) % ring.length], c);
+      } else for (let k = 1; k < ring.length - 1; k++) tri(ring[s], ring[(s + k) % ring.length], ring[(s + k + 1) % ring.length]);
     }
-    for (let c = 0; c < cols; c++) {
-      const th = c === cols - 1 ? theta[0] : theta[c];
-      const dx = Math.sin(th) * Math.cos(e);
-      const dy = Math.sin(e);
-      const df = Math.cos(th) * Math.cos(e);
-      let t = shootInward(ox, oy, of, dx, dy, df, 200);
-      if (t < 0) t = 0;
-      const o = (r * cols + c) * 3;
-      P[o] = ox + dx * t;
-      P[o + 1] = oy + dy * t;
-      P[o + 2] = of + df * t;
-    }
-  }
-  const at = (r, c) => (r * cols + c) * 3;
-
-  // Eye windows: grid-aligned rectangles round each eye (x 9..56, y -17..20).
-  const windows = [];
-  const hasPatch = L.rings > 0;
-  if (hasPatch) {
-    for (const s of [1, -1]) {
-      // The row nearest the eye line at the column nearest the eye.
-      let cm = -1;
-      let best = 1e9;
-      for (let c = 0; c < cols - 1; c++) {
-        let rb = 0;
-        let bd = 1e9;
-        for (let r = 0; r < rows; r++) {
-          const dy = Math.abs(P[at(r, c) + 1]);
-          if (dy < bd) {
-            bd = dy;
-            rb = r;
-          }
-        }
-        const d = Math.abs(P[at(rb, c)] - s * EYE.cx);
-        if (d < best && P[at(rb, c) + 2] > 40) {
-          best = d;
-          cm = c;
-        }
-      }
-      let rEye = 0;
-      let bd = 1e9;
-      for (let r = 0; r < rows; r++) {
-        const dy = Math.abs(P[at(r, cm) + 1]);
-        if (dy < bd) {
-          bd = dy;
-          rEye = r;
-        }
-      }
-      let c0 = cm;
-      let c1 = cm;
-      while (c0 > 0 && s * P[at(rEye, c0 - 1)] >= 13 && s * P[at(rEye, c0 - 1)] <= 56) c0--;
-      while (c1 < cols - 2 && s * P[at(rEye, c1 + 1)] >= 13 && s * P[at(rEye, c1 + 1)] <= 56) c1++;
-      if (s < 0) [c0, c1] = [Math.min(c0, c1), Math.max(c0, c1)];
-      let r0 = rEye;
-      let r1 = rEye;
-      while (r0 > 0 && P[at(r0 - 1, cm) + 1] <= 20) r0--;
-      while (r1 < rows - 1 && P[at(r1 + 1, cm) + 1] >= -17) r1++;
-      // Snap outward by one so the border is clear of the lid ball on every level.
-      windows.push({ s, c0: c0 - 1, c1: c1 + 1, r0: r0 - 1, r1: r1 + 1 });
-    }
-  }
-  const inWindowQuad = (r, c) => {
-    for (const w of windows) if (r >= w.r0 && r < w.r1 && c >= w.c0 && c < w.c1) return true;
-    return false;
-  };
-  const interior = (r, c) => {
-    for (const w of windows) if (r > w.r0 && r < w.r1 && c > w.c0 && c < w.c1) return true;
-    return false;
-  };
-  const onBorder = (r, c) => {
-    for (const w of windows) {
-      if (r >= w.r0 && r <= w.r1 && c >= w.c0 && c <= w.c1 && !(r > w.r0 && r < w.r1 && c > w.c0 && c < w.c1)) return true;
-    }
-    return false;
-  };
-
-  // Relax along the surface.
-  const tmp = new Float64Array(P.length);
-  const q = [0, 0, 0];
-  for (let pass = 0; pass < L.relax; pass++) {
-    tmp.set(P);
-    for (let r = 1; r < rows - 1; r++) {
-      for (let c = 0; c < cols - 1; c++) {
-        if (interior(r, c) || onBorder(r, c)) continue;
-        const cl = c === 0 ? cols - 2 : c - 1;
-        const cr = c + 1;
-        const o = at(r, c);
-        for (let k = 0; k < 3; k++) {
-          const avg = 0.25 * (tmp[at(r - 1, c) + k] + tmp[at(r + 1, c) + k] + tmp[at(r, cl) + k] + tmp[at(r, cr) + k]);
-          q[k] = tmp[o + k] + 0.5 * (avg - tmp[o + k]);
-        }
-        projectToSurface(q, 1, 2);
-        P[o] = q[0];
-        P[o + 1] = q[1];
-        P[o + 2] = q[2];
-      }
-      // Seam: the last column repeats the first.
-      for (let k = 0; k < 3; k++) P[at(r, cols - 1) + k] = P[at(r, 0) + k];
-    }
-  }
-
-  // Shell vertices.
-  const [su0, sv0, su1, sv1] = ISLANDS.shell;
-  const vid = new Int32Array(rows * cols).fill(-1);
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      if (interior(r, c)) continue;
-      const o = at(r, c);
-      headGrad(P[o], P[o + 1], P[o + 2], g);
-      vid[r * cols + c] = pushV(S, P[o], P[o + 1], P[o + 2], g[0], g[1], g[2], su0 + (su1 - su0) * (c / (cols - 1)), sv1 - (sv1 - sv0) * (r / (rows - 1)), REGION.skin);
-    }
-  }
-  for (let r = 0; r < rows - 1; r++) {
-    for (let c = 0; c < cols - 1; c++) {
-      if (inWindowQuad(r, c)) continue;
-      const a = vid[r * cols + c];
-      const b = vid[r * cols + c + 1];
-      const d = vid[(r + 1) * cols + c];
-      const e = vid[(r + 1) * cols + c + 1];
-      // Rows run top to bottom, columns from his left round the front to his right; seen from
-      // outside (a, d, b) is counter-clockwise.
-      if (r > 0) S.idx.push(a, d, b);
-      S.idx.push(b, d, e);
+  });
+  if (seam.length) {
+    const [u, v] = [uv[seam[0] * 2], uv[seam[0] * 2 + 1]];
+    const dup = new Map();
+    for (const i of seam) {
+      if (!dup.has(i)) dup.set(i, pushV(S, P[i * 3], P[i * 3 + 1], P[i * 3 + 2], N[i * 3], N[i * 3 + 1], N[i * 3 + 2], u, v, REGION.skin, curv[i]));
+      S.idx.push(dup.get(i));
     }
   }
   const shellVerts = S.region.length;
-  orient(S, 0);
 
-  // The shell under each window (the closed lid ball), for the painted eyes of the far levels.
-  const fill = { p: [], n: [], uv: [], idx: [] };
-  for (const w of windows) {
-    const base = fill.p.length / 3;
-    const wc = w.c1 - w.c0 + 1;
-    for (let r = w.r0; r <= w.r1; r++) {
-      for (let c = w.c0; c <= w.c1; c++) {
-        const o = at(r, c);
-        headGrad(P[o], P[o + 1], P[o + 2], g);
-        fill.p.push(P[o], P[o + 1], P[o + 2]);
-        fill.n.push(g[0], g[1], g[2]);
-        fill.uv.push(su0 + (su1 - su0) * (c / (cols - 1)), sv1 - (sv1 - sv0) * (r / (rows - 1)));
-      }
-    }
-    for (let r = 0; r < w.r1 - w.r0; r++) {
-      for (let c = 0; c < wc - 1; c++) {
-        const a = base + r * wc + c;
-        fill.idx.push(a, a + wc, a + 1, a + 1, a + wc, a + wc + 1);
-      }
-    }
-  }
-
-  // Eye patches.
+  // Eye openings: rims on the close levels, painted closed eyes on the far ones.
   const patchInfo = [];
-  for (const w of windows) patchInfo.push(buildEyePatch(S, w, P, cols, at, L.rings));
+  for (const s of [1, -1]) {
+    const nV = level <= 1 || fine ? (L.feature < 3 ? meshes[L.feature].P.length : P.length) / 3 : meshes[0].P.length / 3;
+    const loop = [...margin].filter(([i, m]) => i < nV && m.s === s).map(([i, m]) => ({ i, id: vert(i), t: m.t, up: m.up, a: alphaAt(m.t) }));
+    const up = loop.filter((l) => l.up >= 0).sort((a, b) => a.t - b.t);
+    const lo = loop.filter((l) => l.up < 0).sort((a, b) => b.t - a.t);
+    if (level <= 1) {
+      const ring = [...up, ...lo];
+      for (const l of ring) {
+        S.lid[l.id * 2] = l.up;
+        S.lid[l.id * 2 + 1] = Math.max(0, marginBeta(s, l.a, true) - marginBeta(s, l.a, false));
+      }
+      patchInfo.push(buildRim(S, s, ring));
+    } else buildCap(S, s, up, lo);
+  }
+  const rimEnd = S.region.length;
 
   // Ears.
   if (L.earSectors > 0) for (const s of [1, -1]) buildEar(S, s, L.earSectors, L.earRings);
 
-  // Per-vertex occlusion and curvature from the field (ears get theirs from their own shape).
+  // Occlusion from the field (the ears get theirs from their own shape).
   const n = S.region.length;
-  const ao = new Float32Array(n);
-  const curv = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    const x = S.p[i * 3];
-    const y = S.p[i * 3 + 1];
-    const f = S.p[i * 3 + 2];
-    const nx = S.n[i * 3];
-    const ny = S.n[i * 3 + 1];
-    const nf = S.n[i * 3 + 2];
-    if (opts.cheap) {
-      // Start-up placeholder: no field occlusion or curvature (keeps the main thread short).
-      ao[i] = 1;
-      curv[i] = 0.3;
-      continue;
+  const ao = new Float32Array(n).fill(1);
+  if (!opts.cheap) {
+    for (let i = 0; i < n; i++) {
+      if (S.region[i] === REGION.ear) {
+        ao[i] = S.earAO.get(i) ?? 1;
+        S.curv[i] = 0.6;
+        continue;
+      }
+      const x = S.p[i * 3];
+      const y = S.p[i * 3 + 1];
+      const f = S.p[i * 3 + 2];
+      if (S.region[i] === REGION.nostril) {
+        // The lining darkens gradually from the rim inward.
+        // (Round 9: from the rim's own slope, which climbs outward; by height alone its outer edge was black.)
+        ao[i] = 0.2 + 0.2 * Math.exp(-Math.max(0, y + 44.4 - 0.28 * Math.abs(x)) / 1.5);
+        continue;
+      }
+      ao[i] = fieldAO(x, y, f, S.n[i * 3], S.n[i * 3 + 1], S.n[i * 3 + 2]);
+      // (Round 8: the wet edge catches the light; in full occlusion it drew a black line round the white.)
+      if (S.region[i] === REGION.wet) ao[i] = Math.max(ao[i], S.lid[i * 2] > 0 ? 0.6 : 0.9);
+      else if (S.region[i] === REGION.eyeCap) ao[i] = Math.max(ao[i], 0.7);
+      // The face is shaped by its form and the light: occlusion only deepens it.
+      else if (Math.abs(x) < 56 && y < 30 && y > -86 && f > 60) ao[i] = Math.max(ao[i], y > -20 ? 0.74 : 0.64);
+      // Under the jaw: the underside reads as one shaded plane in every view.
+      // (Round 9: it comes and goes over centimetres; its hard ends drew a strap along the jaw.)
+      if (S.n[i * 3 + 1] < -0.3 && f > 6) {
+        const u = smooth(Math.min(1, (-0.3 - S.n[i * 3 + 1]) / 0.6)) * smooth(Math.min(1, Math.max(0, (-88 - y) / 14))) * smooth(Math.min(1, Math.max(0, (y + 132) / 14))) * smooth(Math.min(1, (f - 6) / 34));
+        ao[i] = Math.min(ao[i], 1 - 0.32 * u);
+      }
     }
-    if (S.region[i] === REGION.ear) {
-      ao[i] = S.earAO ? S.earAO.get(i) ?? 1 : 1;
-      curv[i] = 0.6;
-      continue;
-    }
-    ao[i] = fieldAO(x, y, f, nx, ny, nf);
-    curv[i] = fieldCurvature(x, y, f);
-    if (S.region[i] === REGION.wet) ao[i] *= 0.6;
   }
-  // Seam welding check data for tests.
   return {
     position: Float32Array.from(S.p),
     normal: Float32Array.from(S.n),
     uv: Float32Array.from(S.uv),
     region: Uint8Array.from(S.region),
+    lid: Float32Array.from(S.lid),
+    thin: Float32Array.from(S.thin),
     ao,
-    curv,
+    curv: Float32Array.from(S.curv),
     index: Uint32Array.from(S.idx),
-    info: { level, cols, rows, shellVerts, windows, patches: patchInfo },
-    fill: { position: Float32Array.from(fill.p), normal: Float32Array.from(fill.n), uv: Float32Array.from(fill.uv), index: Uint32Array.from(fill.idx), ao: null, region: null },
+    info: { level, shellVerts, rimEnd, seamTris: seam.length / 3, patches: patchInfo },
   };
 }
 
-/** Flip the winding of triangles from `start` on if most of them face against the normals. */
-function orient(S, start) {
-  let score = 0;
-  const p = S.p;
-  for (let t = start; t < S.idx.length; t += 3) {
-    const a = S.idx[t] * 3;
-    const b = S.idx[t + 1] * 3;
-    const c = S.idx[t + 2] * 3;
-    const e1x = p[b] - p[a];
-    const e1y = p[b + 1] - p[a + 1];
-    const e1z = p[b + 2] - p[a + 2];
-    const e2x = p[c] - p[a];
-    const e2y = p[c + 1] - p[a + 1];
-    const e2z = p[c + 2] - p[a + 2];
-    score += (e1y * e2z - e1z * e2y) * S.n[a] + (e1z * e2x - e1x * e2z) * S.n[a + 1] + (e1x * e2y - e1y * e2x) * S.n[a + 2];
-  }
-  if (score < 0) {
-    for (let t = start; t < S.idx.length; t += 3) {
-      const k = S.idx[t + 1];
-      S.idx[t + 1] = S.idx[t + 2];
-      S.idx[t + 2] = k;
-    }
-  }
-}
-
-/** Ambient occlusion from five taps along the normal (2 to 30 mm). */
+/** Ambient occlusion from five taps along the normal (3 to 32 mm). */
+const TAPS = [3, 6, 11, 19, 32];
 export function fieldAO(x, y, f, nx, ny, nf) {
-  const taps = [2, 5, 10, 18, 30];
   let occ = 0;
   let wsum = 0;
-  for (let i = 0; i < taps.length; i++) {
-    const t = taps[i];
-    const d = headSdf(x + nx * t, y + ny * t, f + nf * t);
+  const d0 = headSdf(x, y, f);
+  for (let i = 0; i < TAPS.length; i++) {
+    const t = TAPS[i];
+    const d = headSdf(x + nx * t, y + ny * t, f + nf * t) - d0;
     const w = 1 / (1 + i * 0.6);
     occ += (w * Math.max(0, t - d)) / t;
     wsum += w;
   }
-  return Math.max(0.4, Math.min(1, 1 - 0.9 * (occ / wsum)));
+  return Math.max(0.35, Math.min(1, 1 - 0.95 * (occ / wsum)));
 }
 
-/** Convexity in 0..1 from the field's Laplacian (1.5 mm stencil); 0 flat or concave. */
-export function fieldCurvature(x, y, f) {
-  const h = 1.5;
-  const d0 = headSdf(x, y, f);
-  const lap = (headSdf(x + h, y, f) + headSdf(x - h, y, f) + headSdf(x, y + h, f) + headSdf(x, y - h, f) + headSdf(x, y, f + h) + headSdf(x, y, f - h) - 6 * d0) / (h * h);
-  return Math.max(0, Math.min(0.25, lap / 2)) / 0.25;
-}
-
-// --- Eye patch ---------------------------------------------------------------------------------
+// --- Lid motion weights (spec 3: blink and squint in the vertex shader) -------------------------
+const laW = [0, 0, 0];
 /**
- * Ring grid between the lid margin (ring 0) and the window border (shell vertices), plus three
- * rim rings inside the margin that give the lid its thickness (spec 2.5).
+ * Per-vertex lid motion: lid[2i] is the signed weight (+ upper lid, - lower lid, 0 fixed) and
+ * lid[2i + 1] the fissure height (upper minus lower margin, radians) at the vertex's alpha.
+ * side: +1 / -1 forces upper / lower (margin and rim), 0 decides by position.
  */
-function buildEyePatch(S, w, P, cols, at, nRings) {
-  const s = w.s;
-  // Border loop, ordered round the rectangle.
-  const loop = [];
-  for (let c = w.c0; c < w.c1; c++) loop.push([w.r0, c]);
-  for (let r = w.r0; r < w.r1; r++) loop.push([r, w.c1]);
-  for (let c = w.c1; c > w.c0; c--) loop.push([w.r1, c]);
-  for (let r = w.r1; r > w.r0; r--) loop.push([r, w.c0]);
+function lidWeight(S, id, s, side) {
+  lidAngles(s, S.p[id * 3], S.p[id * 3 + 1], S.p[id * 3 + 2], laW);
+  const a = Math.min(EYE.alphaL, Math.max(EYE.alphaM, laW[0]));
+  const up = marginBeta(s, a, true);
+  const lo = marginBeta(s, a, false);
+  const span = Math.max(0, up - lo);
+  let w = 0;
+  if (side > 0) w = 1;
+  else if (side < 0) w = -1;
+  else if (laW[0] > EYE.alphaM - 0.15 && laW[0] < EYE.alphaL + 0.15 && laW[2] < 24) {
+    // Fade toward and past the corners.
+    const ca = Math.min(laW[0] - (EYE.alphaM - 0.15), EYE.alphaL + 0.15 - laW[0]);
+    const cf = smooth(Math.min(1, ca / 0.3));
+    if (laW[1] >= up) w = (1 - smooth(Math.min(1, (laW[1] - up) / 0.4))) * cf;
+    else if (laW[1] <= lo) w = -(1 - smooth(Math.min(1, (lo - laW[1]) / 0.24))) * cf;
+  }
+  S.lid[id * 2] = w;
+  S.lid[id * 2 + 1] = span;
+}
+
+/** A painted closed eye for the far levels: the ball's front between the two margins. */
+function buildCap(S, s, up, lo) {
+  const d = [0, 0, 0];
+  const low = [up[0], ...lo.slice().reverse(), up[up.length - 1]];
+  const row = (k) => {
+    const out = [];
+    for (let i = 0; i < up.length; i++) {
+      const a = up[i].a;
+      const b = marginBeta(s, a, true) * (1 - k) + marginBeta(s, a, false) * k;
+      lidDir(s, a, b, d);
+      const R = EYE.r + 0.7 + (marginRadius(a) - EYE.lidR) * 0.6;
+      const x = s * EYE.cx + d[0] * R;
+      const y = EYE.cy + d[1] * R;
+      const f = EYE.cf + d[2] * R;
+      const src = k === 0 ? up[i].id : low[i].id;
+      const [u0, v0] = [S.uv[up[i].id * 2], S.uv[up[i].id * 2 + 1]];
+      const [u1, v1] = [S.uv[low[i].id * 2], S.uv[low[i].id * 2 + 1]];
+      if (k === 0 || k === 1) out.push(pushV(S, S.p[src * 3], S.p[src * 3 + 1], S.p[src * 3 + 2], d[0], d[1], d[2], S.uv[src * 2], S.uv[src * 2 + 1], REGION.eyeCap));
+      else out.push(pushV(S, x, y, f, d[0], d[1], d[2], u0 + (u1 - u0) * k, v0 + (v1 - v0) * k, REGION.eyeCap));
+    }
+    return out;
+  };
+  const rows = [row(0), row(0.5), row(1)];
+  for (let r = 0; r < 2; r++) {
+    for (let i = 0; i < up.length - 1; i++) {
+      const [a, b, c, e] = [rows[r][i], rows[r][i + 1], rows[r + 1][i], rows[r + 1][i + 1]];
+      if (s > 0) S.idx.push(a, c, b, b, c, e);
+      else S.idx.push(a, b, c, b, e, c);
+    }
+  }
+}
+
+// --- Lid rim -----------------------------------------------------------------------------------
+/** Rings from the margin into the opening: step (mm), radius, region, share of the corner offset kept. */
+const RIM = [
+  [0.45, EYE.lidR - 0.45, REGION.lid, 0.75],
+  [0.75, EYE.r + 0.3, REGION.wet, 0.3],
+  [EYE.rim, EYE.r - 0.7, REGION.wet, 0],
+];
+/**
+ * Three rings extruded from the hole's loop into the opening: the rounded lid edge (skin), then
+ * the wet line, ending inside the eyeball. The margin is duplicated for the rim's own strip island.
+ */
+function buildRim(S, s, loop) {
   const K = loop.length;
-  const la = [0, 0, 0];
   const ac = (EYE.alphaM + EYE.alphaL) / 2;
-  const bcAt = (a) => (marginBeta(s, a, true) + marginBeta(s, a, false)) / 2;
-  const bc = bcAt(ac);
-  const SX = (EYE.alphaL - EYE.alphaM) / 2;
-  const SY = 0.36;
-  const polar = (a, b) => Math.atan2((b - bc) / SY, (a - ac) / SX);
-  // Dense margin loop: upper from the inner to the outer corner, lower back.
-  const M = 720;
-  const mA = new Float64Array(M);
-  const mB = new Float64Array(M);
-  const mPhi = new Float64Array(M);
-  const mUp = new Uint8Array(M);
-  for (let i = 0; i < M; i++) {
-    const up = i < M / 2;
-    const t = up ? i / (M / 2) : 1 - (i - M / 2) / (M / 2);
-    const a = EYE.alphaM + (EYE.alphaL - EYE.alphaM) * t;
-    mA[i] = a;
-    mB[i] = marginBeta(s, a, up);
-    mPhi[i] = polar(a, mB[i]);
-    mUp[i] = up ? 1 : 0;
-  }
-  const marginAt = (phi) => {
-    let bi = 0;
-    let bd = 1e9;
-    for (let i = 0; i < M; i++) {
-      let d = Math.abs(mPhi[i] - phi);
-      if (d > Math.PI) d = 2 * Math.PI - d;
-      if (d < bd) {
-        bd = d;
-        bi = i;
-      }
-    }
-    return bi;
-  };
-  // Sectors are matched to the margin by arc length (not by angle, which would fan many sectors
-  // into the sharp inner corner), aligned at the outer corner and running the same way round.
-  const bPhi = new Float64Array(K);
-  const bCum = new Float64Array(K + 1);
-  for (let k = 0; k < K; k++) {
-    const o = at(loop[k][0], loop[k][1]);
-    lidAngles(s, P[o], P[o + 1], P[o + 2], la);
-    bPhi[k] = polar(la[0], la[1]);
-    const o2 = at(loop[(k + 1) % K][0], loop[(k + 1) % K][1]);
-    bCum[k + 1] = bCum[k] + Math.hypot(P[o2] - P[o], P[o2 + 1] - P[o + 1], P[o2 + 2] - P[o + 2]);
-  }
-  const mCum = new Float64Array(M + 1);
-  for (let i = 0; i < M; i++) {
-    const j = (i + 1) % M;
-    mCum[i + 1] = mCum[i] + Math.hypot((mA[j] - mA[i]) * Math.cos(mB[i]), mB[j] - mB[i]);
-  }
-  let k0 = 0;
-  for (let k = 1; k < K; k++) if (Math.abs(bPhi[k]) < Math.abs(bPhi[k0])) k0 = k;
-  let dphi = bPhi[(k0 + 1) % K] - bPhi[k0];
-  if (dphi > Math.PI) dphi -= 2 * Math.PI;
-  if (dphi < -Math.PI) dphi += 2 * Math.PI;
-  // Margin index order runs with decreasing angle (inner corner, over the top, outer corner, under).
-  const sameWay = dphi < 0;
-  const i0 = M / 2;
-  const marginByArc = (frac) => {
-    const target = (mCum[i0] + (sameWay ? frac : 1 - frac) * mCum[M]) % mCum[M];
-    let i = 0;
-    while (i < M - 1 && mCum[i + 1] < target) i++;
-    const t = (target - mCum[i]) / Math.max(1e-9, mCum[i + 1] - mCum[i]);
-    const j = (i + 1) % M;
-    return [mA[i] + (mA[j] - mA[i]) * t, mB[i] + (mB[j] - mB[i]) * t, mUp[i]];
-  };
-  void marginAt;
-  // Ring 0 (margin) per sector, in lid angles.
-  const sec = [];
+  const la = [0, 0, 0];
   const dir = [0, 0, 0];
-  const ec = [s * EYE.cx, EYE.cy, EYE.cf];
-  for (let k = 0; k < K; k++) {
-    const [r, c] = loop[k];
-    const o = at(r, c);
-    const frac = (((bCum[k] - bCum[k0]) % bCum[K]) + bCum[K]) % bCum[K] / bCum[K];
-    const [a, b, upM] = marginByArc(frac);
-    const i = upM ? 0 : M - 1;
-    lidDir(s, a, b, dir);
-    // The margin sits on the lid skin: shoot from outside toward the eye centre.
-    let t = shootInward(ec[0], ec[1], ec[2], dir[0], dir[1], dir[2], 40);
-    if (t < 0) t = EYE.lidR;
-    sec.push({ a, b, up: mUp[i], m: [ec[0] + dir[0] * t, ec[1] + dir[1] * t, ec[2] + dir[2] * t], border: [P[o], P[o + 1], P[o + 2]], r, c });
-  }
-  // Rings 1..nRings-1 between margin and border: blended, projected, relaxed.
-  const R = nRings;
-  const ring = [];
-  for (let i = 0; i <= R; i++) {
-    const row = [];
-    const tt = Math.pow(i / R, 1.5);
-    for (let k = 0; k < K; k++) {
-      const S0 = sec[k];
-      const p = [S0.m[0] + (S0.border[0] - S0.m[0]) * tt, S0.m[1] + (S0.border[1] - S0.m[1]) * tt, S0.m[2] + (S0.border[2] - S0.m[2]) * tt];
-      if (i > 0 && i < R) projectToSurface(p, 6, 3);
-      row.push(p);
-    }
-    ring.push(row);
-  }
-  const q = [0, 0, 0];
-  for (let pass = 0; pass < 24; pass++) {
-    for (let i = 1; i < R; i++) {
-      for (let k = 0; k < K; k++) {
-        const kl = (k + K - 1) % K;
-        const kr = (k + 1) % K;
-        const a = ring[i][k];
-        for (let j = 0; j < 3; j++) {
-          // Rings stay graded: the ring neighbours weigh more than the sector neighbours.
-          const avg = 0.3 * (ring[i - 1][k][j] + ring[i + 1][k][j]) + 0.2 * (ring[i][kl][j] + ring[i][kr][j]);
-          q[j] = a[j] + 0.5 * (avg - a[j]);
-        }
-        projectToSurface(q, 2, 2);
-        a[0] = q[0];
-        a[1] = q[1];
-        a[2] = q[2];
-      }
-    }
-  }
-  // Rim rings inside the margin: 1.0, 1.6, 2.0 mm into the opening at radii 13.2, 12.3, 11.6.
-  // Arc steps kept small so the lid thickness reads as a rounded edge without closing the
-  // visible opening (the lid surface itself runs on round into the eye).
-  const RIM = [
-    [0.35, 13.2, REGION.lid],
-    [0.55, 12.35, REGION.wet],
-    [0.7, 11.6, REGION.wet],
-  ];
   const [u0, v0, u1, v1] = ISLANDS.eye[s];
-  const uvOf = (x, y, f) => {
-    lidAngles(s, x, y, f, la);
-    // The whole window fits (no clamping, so no texels shared by many points).
-    return [u0 + (u1 - u0) * Math.min(1, Math.max(0, (la[0] + 1.45) / 3.1)), v0 + (v1 - v0) * Math.min(1, Math.max(0, (la[1] + 1.12) / 2.12))];
-  };
-  const g = [0, 0, 0];
-  const ids = [];
-  // Innermost first: R3, R2, R1, then ring 0 .. R.
-  for (let j = RIM.length - 1; j >= 0; j--) {
-    const [dIn, rad, region] = RIM[j];
+  const m = loop.map((l) => ({ id: l.id, p: S.p.slice(l.id * 3, l.id * 3 + 3), n: S.n.slice(l.id * 3, l.id * 3 + 3), a: l.a, up: l.up }));
+  const uvRim = (k, j) => [u0 + ((u1 - u0) * k) / K, v0 + ((v1 - v0) * j) / RIM.length];
+  const rows = [];
+  {
     const row = [];
-    for (let k = 0; k < K; k++) {
-      const S0 = sec[k];
-      const hU = marginBeta(s, S0.a, true);
-      const hL = marginBeta(s, S0.a, false);
+    for (let k = 0; k <= K; k++) {
+      const M = m[k % K];
+      const [u, v] = uvRim(k, 0);
+      const id = pushV(S, ...M.p, ...M.n, u, v, REGION.lid);
+      S.lid[id * 2] = M.up;
+      S.lid[id * 2 + 1] = S.lid[M.id * 2 + 1];
+      row.push(id);
+    }
+    rows.push(row);
+  }
+  for (let j = 0; j < RIM.length; j++) {
+    const [dIn, rad0, region, keep] = RIM[j];
+    const row = [];
+    for (let k = 0; k <= K; k++) {
+      const M = m[k % K];
+      lidAngles(s, ...M.p, la);
+      const a0 = Math.min(EYE.alphaL, Math.max(EYE.alphaM, M.a));
+      const hU = marginBeta(s, a0, true);
+      const hL = marginBeta(s, a0, false);
       const room = Math.max(0, hU - hL) * 0.42;
-      const step = Math.min(dIn / rad, room);
-      const b = S0.up ? S0.b - step : S0.b + step;
-      // Toward the corners the lids meet: step along alpha toward the fissure centre instead.
-      const cornerT = Math.max(0, 1 - room / (dIn / rad + 1e-6));
-      const a = S0.a + (ac - S0.a) * Math.min(1, ((dIn / rad) * cornerT) / Math.max(0.05, Math.abs(ac - S0.a)));
+      const rad = rad0 + (marginRadius(a0) - EYE.lidR) * keep;
+      const want = dIn / rad;
+      const st = Math.min(want, room);
+      const b = M.up > 0 ? la[1] - st : M.up < 0 ? la[1] + st : la[1];
+      // Toward the corners the lids meet: the step turns along the bisector, toward the centre.
+      const cornerT = Math.max(0, 1 - room / (want + 1e-6));
+      const da = want * 1.6 * cornerT * Math.sign(ac - la[0]);
+      const a = la[0] + (Math.abs(da) > Math.abs(ac - la[0]) ? ac - la[0] : da);
       lidDir(s, a, b, dir);
-      const x = ec[0] + dir[0] * rad;
-      const y = ec[1] + dir[1] * rad;
-      const f = ec[2] + dir[2] * rad;
-      // Normal: the rounded lid edge turns from the lid surface into the opening.
-      const mm = S0.m;
-      headGrad(mm[0], mm[1], mm[2], g);
-      let tx = x - mm[0];
-      let ty = y - mm[1];
-      let tf = f - mm[2];
+      const x = s * EYE.cx + dir[0] * rad;
+      const y = EYE.cy + dir[1] * rad;
+      const f = EYE.cf + dir[2] * rad;
+      // The rounded lid edge turns from the lid surface into the opening.
+      let tx = x - M.p[0];
+      let ty = y - M.p[1];
+      let tf = f - M.p[2];
       const tl = Math.hypot(tx, ty, tf) || 1;
       tx /= tl;
       ty /= tl;
       tf /= tl;
-      const wN = j === 0 ? 0.6 : 0.4;
-      let nx = g[0] * wN + tx * (1 - wN);
-      let ny = g[1] * wN + ty * (1 - wN);
-      let nf = g[2] * wN + tf * (1 - wN);
+      const wN = j === 0 ? 0.6 : M.up > 0 ? 0.35 : 0.75;
+      let nx = M.n[0] * wN + tx * (1 - wN);
+      let ny = M.n[1] * wN + ty * (1 - wN);
+      let nf = M.n[2] * wN + tf * (1 - wN);
       const nl = Math.hypot(nx, ny, nf) || 1;
       nx /= nl;
       ny /= nl;
       nf /= nl;
-      const [u, v] = uvOf(x, y, f);
-      row.push(pushV(S, x, y, f, nx, ny, nf, u, v, region));
+      const [u, v] = uvRim(k, j + 1);
+      const id = pushV(S, x, y, f, nx, ny, nf, u, v, region);
+      S.thin[id] = region === REGION.lid ? 0.2 : 0; // (the wet rims glowed against the sun)
+      S.lid[id * 2] = M.up;
+      S.lid[id * 2 + 1] = S.lid[M.id * 2 + 1];
+      row.push(id);
     }
-    ids.push(row);
+    rows.push(row);
   }
-  for (let i = 0; i <= R; i++) {
-    const row = [];
+  // The loop runs inner corner, upper lid, outer corner, lower lid: clockwise on his right eye.
+  for (let j = 0; j < rows.length - 1; j++) {
     for (let k = 0; k < K; k++) {
-      const p = ring[i][k];
-      headGrad(p[0], p[1], p[2], g);
-      const [u, v] = uvOf(p[0], p[1], p[2]);
-      row.push(pushV(S, p[0], p[1], p[2], g[0], g[1], g[2], u, v, i === 0 ? REGION.lid : REGION.skin));
-    }
-    ids.push(row);
-  }
-  // Triangles between consecutive rings. The border loop runs clockwise seen from the front on
-  // his right side (columns increase toward his right, rows downward); pick the winding from
-  // one quad's normal against the field.
-  const quads = [];
-  for (let i = 0; i < ids.length - 1; i++) {
-    for (let k = 0; k < K; k++) {
-      const k2 = (k + 1) % K;
-      quads.push([ids[i][k], ids[i][k2], ids[i + 1][k], ids[i + 1][k2]]);
+      const a = rows[j][k];
+      const b = rows[j][k + 1];
+      const c = rows[j + 1][k];
+      const d = rows[j + 1][k + 1];
+      if (s > 0) S.idx.push(a, c, b, b, c, d);
+      else S.idx.push(a, b, c, b, d, c);
     }
   }
-  // Orientation test on a quad of the outer rings.
-  const tq = quads[(ids.length - 2) * K + Math.floor(K / 8)];
-  const pa = tq[0] * 3;
-  const pb = tq[1] * 3;
-  const pc = tq[2] * 3;
-  const e1 = [S.p[pb] - S.p[pa], S.p[pb + 1] - S.p[pa + 1], S.p[pb + 2] - S.p[pa + 2]];
-  const e2 = [S.p[pc] - S.p[pa], S.p[pc + 1] - S.p[pa + 1], S.p[pc + 2] - S.p[pa + 2]];
-  const cn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-  const flip = cn[0] * S.n[pa] + cn[1] * S.n[pa + 1] + cn[2] * S.n[pa + 2] < 0;
-  for (const [a, b, c, d] of quads) {
-    if (flip) S.idx.push(a, c, b, b, c, d);
-    else S.idx.push(a, b, c, b, d, c);
-  }
-  return { s, sectors: K, rings: ids.length, outer: ids[ids.length - 1] };
+  return { s, sectors: K, rings: rows.length, loop: m.map((M) => M.id) };
 }
 
 // --- Ears (spec 2.7), a relief on the ear plane ------------------------------------------------
-const EAR_HELIX = [
-  [3, 6],
-  [-6, 18],
-  [6, 31],
-  [26, 10],
-  [22, -14],
-  [12, -22],
-];
 const EAR_ANTI = [
   [8, -14],
   [15, 0],
@@ -594,45 +399,61 @@ function segDist(px, py, ax, ay, bx, by) {
   return [Math.hypot(px - ax - vx * h, py - ay - vy * h), h];
 }
 function tube(d, r) {
-  return d < r ? r * Math.sqrt(1 - (d / r) ** 2) : 0;
+  // A rounded ridge with sloping feet: upright walls would step on the ear's grid.
+  return d < r * 1.2 ? 1.12 * r * (1 - (d / (r * 1.2)) ** 2) ** 1.4 : 0;
 }
 const gauss2 = (a, b, ca, cb, sa, sb) => Math.exp(-(((a - ca) / sa) ** 2) - ((b - cb) / sb) ** 2);
 
-/** Lateral relief (mm above the ear plane) and an occlusion estimate at (a, b). */
-export function earRelief(a, b) {
+/** How far up the rim stands (0..1) at outline angle phi (0 back, 90 deg top, 180 front, -90 lobe). */
+function rimAt(phi) {
+  let d = (phi * 180) / Math.PI;
+  if (d < -90) d += 360;
+  // From behind the lobe up the back, over the top and down to the root in front.
+  return smooth(Math.min(1, Math.max(0, (d + 84) / 62))) * (1 - smooth(Math.min(1, Math.max(0, (d - 158) / 34))));
+}
+
+/**
+ * Lateral relief (mm above the ear plane) and an occlusion estimate at (a, b); d: mm inside the
+ * outline, rim: rimAt(). Round 8: the helix is a roll that follows the outline itself (as a curve of
+ * its own it stepped in and out of the edge: a scalloped rim with an open notch at the top).
+ */
+function earRelief(a, b, d, rim) {
   let h = 1.2;
-  // Helix rim, thinning toward the lobe.
-  let hel = 0;
-  for (let i = 0; i < EAR_HELIX.length - 1; i++) {
-    const [d, t] = segDist(a, b, ...EAR_HELIX[i], ...EAR_HELIX[i + 1]);
-    const r = 2.3 + (1.6 - 2.3) * ((i + t) / (EAR_HELIX.length - 1));
-    hel = Math.max(hel, tube(d, r * 1.25) * 1.25);
-  }
-  let anti = 0;
-  for (let i = 0; i < EAR_ANTI.length - 1; i++) anti = Math.max(anti, tube(segDist(a, b, ...EAR_ANTI[i], ...EAR_ANTI[i + 1])[0], 2.6) * 1.1);
+  const hd = (d - 2.7) / 3.5;
+  const hel = Math.abs(hd) < 1 ? 3.3 * rim * (1 - hd * hd) ** 1.4 : 0;
+  // The groove behind the rim.
+  const scapha = 1.1 * rim * Math.exp(-(((d - 7) / 1.9) ** 2));
+  // The rim's root runs in over the canal.
+  let anti = tube(segDist(a, b, -3, 11, 6, 3)[0], 2.0) * 1.0;
+  for (let i = 0; i < EAR_ANTI.length - 1; i++) anti = Math.max(anti, tube(segDist(a, b, ...EAR_ANTI[i], ...EAR_ANTI[i + 1])[0], 2.6) * 1.35);
   anti = Math.max(anti, tube(segDist(a, b, ...EAR_CRURA[0][0], ...EAR_CRURA[0][1])[0], 2.6) * 0.9);
   anti = Math.max(anti, tube(segDist(a, b, ...EAR_CRURA[1][0], ...EAR_CRURA[1][1])[0], 1.7) * 0.9);
-  h += Math.max(hel, anti);
+  h += Math.max(hel, anti) - scapha;
   // Concha and canal.
   const ce = ((a - 5) / 9) ** 2 + ((b + 2) / 11) ** 2;
   const concha = ce < 1 ? (1 - ce) ** 0.7 : 0;
-  h -= 5.5 * concha;
+  h -= 4.4 * concha;
   const canal = gauss2(a, b, 0, -3, 2.6, 2.6);
-  h -= 4 * canal;
-  // Tragus, antitragus, lobe.
-  h += 4.5 * gauss2(a, b, -3.5, -5, 3.2, 3.6);
-  h += 2.2 * gauss2(a, b, 7, -15, 3, 2.6);
-  h += 1.6 * gauss2(a, b, 6, -26, 6, 6);
-  const ao = Math.max(0.3, 1 - 0.55 * concha - 0.5 * canal - 0.15 * gauss2(a, b, 13, 18, 6, 5));
+  // Round 4: shallower, so the canal never punches through the back sheet (it showed the sky).
+  h -= 1.2 * canal;
+  // Round 6: a defined tragus and antitragus with the notch between them, a round, full lobe.
+  h += 5.0 * gauss2(a, b, -3.8, -4, 2.6, 3.4);
+  h += 3.2 * gauss2(a, b, 7.5, -14, 2.8, 2.4);
+  h -= 1.4 * gauss2(a, b, 2.2, -11, 2.0, 1.8);
+  h += 2.0 * gauss2(a, b, 5.5, -23, 7, 6);
+  // Every hollow a little darker than the ridges beside it, so the ear keeps its form in the shade.
+  const ao = Math.max(0.15, (0.62 + 0.38 * smooth(Math.min(1, Math.max(0, (h + 1.5) / 5)))) * (1 - 0.4 * concha - 0.6 * canal - 0.16 * scapha));
   return [h, ao];
 }
 
 /** Ear frame for side s: origin, a (toward the back), b (up the ear), n (out). */
 export function earFrame(s) {
   const right = s > 0;
-  const swing = ((right ? 28 : 25) * Math.PI) / 180;
+  // Turned out (round 8: 22 degrees; from the front the helix shows as a rolled rim, not the edge of
+  // a sheet ending in a point); top at the brow, lobe at the nose base.
+  const swing = ((right ? 22 : 23) * Math.PI) / 180;
   const tilt = (15 * Math.PI) / 180;
-  const o = [s * 71, -10 + (right ? 2 : 0), -9];
+  const o = [s * 71, -11 + (right ? 1 : 0), -9];
   const b = [0, Math.cos(tilt), -Math.sin(tilt)];
   const a0 = [0, -Math.sin(tilt), -Math.cos(tilt)];
   const n0 = [s, 0, 0];
@@ -646,12 +467,15 @@ function buildEar(S, s, sectors, rings) {
   const ca = 9;
   const cb = -1;
   const RA = 17;
-  const RB = 32;
+  const RB = 30;
   const outline = (phi) => {
-    // An egg: fuller at the top, narrower at the lobe.
+    // An egg: fuller at the top, narrowing to a round lobe (radius about 7 mm) that leans forward to
+    // where it joins the jaw.
     const sb = Math.sin(phi);
-    const k = 1 + 0.06 * sb;
-    return [ca + RA * k * Math.cos(phi), cb + RB * Math.sin(phi)];
+    const c = Math.cos(phi);
+    const low = Math.max(0, -sb);
+    const cw = Math.sign(c) * Math.abs(c) ** (1 - 0.3 * low);
+    return [ca - 3.5 * low * low + RA * (1 + 0.06 * sb) * (1 - 0.36 * low ** 1.7) * cw, cb + (RB - 1.5 * low) * sb];
   };
   const toH = (a, b, h, out) => {
     out[0] = F.o[0] + F.a[0] * a + F.b[0] * b + F.n[0] * h;
@@ -669,22 +493,28 @@ function buildEar(S, s, sectors, rings) {
   const lat = [];
   const med = [];
   const p = [0, 0, 0];
-  const edge = (rho) => (rho > 0.86 ? Math.sqrt(Math.max(0, 1 - ((rho - 0.86) / 0.14) ** 2)) : 1);
+  const MID = -0.2;
+  // The edge is a half round 3 mm in radius.
+  const edge = (d) => (d < 3 ? Math.sqrt(Math.max(0, 1 - ((3 - d) / 3) ** 2)) : 1);
+  // Rings crowd toward the rim, where the edge rolls over.
+  const crowd = (t) => 1 - (1 - t) ** 1.6;
   // Lateral sheet: centre (ring 0 is a single point), out to the rim.
   for (let i = 0; i <= rings; i++) {
-    const rho = i / rings;
+    const rho = crowd(i / rings);
     const row = [];
     for (let k = 0; k < (i === 0 ? 1 : sectors); k++) {
       const phi = (k / sectors) * Math.PI * 2;
       const [oa, ob] = outline(phi);
       const a = ca + (oa - ca) * rho;
       const b = cb + (ob - cb) * rho;
-      const [h0, ao] = earRelief(a, b);
-      const mid = -0.4;
-      const h = mid + (h0 - mid) * edge(rho);
+      const d = (1 - rho) * Math.hypot(oa - ca, ob - cb);
+      const [h0, ao] = earRelief(a, b, d, rimAt(phi));
+      const h = MID + (h0 - MID) * edge(d);
       toH(a, b, h, p);
       const id = pushV(S, p[0], p[1], p[2], 0, 0, 0, lu0 + (lu1 - lu0) * uvA(a), lv0 + (lv1 - lv0) * uvB(b), REGION.ear);
       S.earAO.set(id, ao);
+      // Thin parts let a low sun through (spec 5): the helix rim and the lobe.
+      S.thin[id] = Math.max(Math.min(1, Math.max(0, (rho - 0.72) / 0.22)), Math.min(1, Math.max(0, (-b - 18) / 8)));
       row.push(id);
       pos.push(id);
     }
@@ -692,19 +522,23 @@ function buildEar(S, s, sectors, rings) {
   }
   // Medial sheet shares the outer ring; it bulges toward the head over the concha.
   for (let i = medRings - 1; i >= 0; i--) {
-    const rho = i / medRings;
+    const rho = crowd(i / medRings);
     const row = [];
     for (let k = 0; k < (i === 0 ? 1 : sectors); k++) {
       const phi = (k / sectors) * Math.PI * 2;
       const [oa, ob] = outline(phi);
       const a = ca + (oa - ca) * rho;
       const b = cb + (ob - cb) * rho;
-      const mid = -0.4;
-      const h0 = -2.0 - 3.5 * Math.max(0, 1 - rho * rho);
-      const h = mid + (h0 - mid) * edge(rho);
+      const d = (1 - rho) * Math.hypot(oa - ca, ob - cb);
+      // The back of the ear: a cupped shell that runs into the head at the root, sinking 3 mm
+      // into the skull so no gap shows from behind.
+      const root = Math.max(0, Math.min(1, (14 - a) / 18));
+      const h0 = -2.6 - 3.5 * Math.max(0, 1 - rho * rho) - 7.5 * root * Math.max(0, 1 - rho * 1.15);
+      const h = MID + (h0 - MID) * edge(d);
       toH(a, b, h, p);
       const id = pushV(S, p[0], p[1], p[2], 0, 0, 0, mu0 + (mu1 - mu0) * uvA(a), mv0 + (mv1 - mv0) * uvB(b), REGION.ear);
       S.earAO.set(id, 0.55 + 0.3 * rho);
+      S.thin[id] = Math.min(1, Math.max(0, (rho - 0.6) / 0.3));
       row.push(id);
     }
     med.push(row);
@@ -730,7 +564,8 @@ function buildEar(S, s, sectors, rings) {
   for (let i = 1; i < rings; i++) band(lat[i], lat[i + 1], flipL);
   // Medial rows run from the outer ring inward; first band joins the shared rim (lat[rings]).
   const medAll = [lat[rings], ...med];
-  for (let i = 0; i < medAll.length - 2; i++) band(medAll[i + 1], medAll[i], flipL);
+  // The medial sheet faces the other way (toward the head and back).
+  for (let i = 0; i < medAll.length - 2; i++) band(medAll[i + 1], medAll[i], !flipL);
   fan(medAll[medAll.length - 1][0], medAll[medAll.length - 2], !flipL);
   // Check orientation once against +n, flip all if needed.
   const t0 = tris[sectors + 3];

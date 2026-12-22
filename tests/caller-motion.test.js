@@ -1,14 +1,14 @@
 /**
  * Shared set-up for the Caller cloth motion tests: a cloak and a sash tail hung round a body
- * axis like the Caller's, driven along a path at the game's real speeds (walk 5 * 0.85 m/s
- * and sprint 9 * 0.85 m/s on sand) with the rig's own parameters, colliders and bearing
+ * axis like the Caller's, driven along a path at the game's real speeds (jog 4.1 * 0.85 m/s
+ * and run 8.2 * 0.85 m/s on sand) with the rig's own parameters, colliders and bearing
  * wedges.
  */
 import { describe, expect, it } from 'vitest';
 import { CLOAK_PARAMS, SASH_PARAMS, SEPARATION, createCloth, stepCloth, turnResponse } from '../src/player/cloth.js';
 
-const WALK = 5 * 0.85;
-const SPRINT = 9 * 0.85;
+const WALK = 4.1 * 0.85;
+const SPRINT = 8.2 * 0.85;
 
 const A_PIN = 1.85;
 
@@ -246,13 +246,15 @@ describe('Caller cloak and sash in motion (real speeds)', () => {
     return sum / n;
   };
 
-  it('sways gently at a walk (10 to 15 degrees) and streams at a sprint (35 to 55)', () => {
+  // v2-play: the default pace fell from 4.25 to 3.49 m/s, so the drag on the cloak fell by (3.49 / 4.25)^2 = 0.67
+  // (0.83 at the run, 7.65 to 6.97).
+  it('sways gently at a jog (7 to 11 degrees) and streams at a run (30 to 50)', () => {
     const walk = mean(paths.straight(WALK), 4);
     const sprint = mean(paths.straight(SPRINT), 4);
-    expect(walk).toBeGreaterThan(10);
-    expect(walk).toBeLessThan(15);
-    expect(sprint).toBeGreaterThan(35);
-    expect(sprint).toBeLessThan(55);
+    expect(walk).toBeGreaterThan(7);
+    expect(walk).toBeLessThan(11);
+    expect(sprint).toBeGreaterThan(30);
+    expect(sprint).toBeLessThan(50);
   });
 
   for (const [name, path, secs] of [

@@ -7,19 +7,46 @@
  *
  * `createRideSystem(ctx)` feeds the machine from input, world and `ctx.state.worm`, talks to
  * `ctx.systems.worm` through its public methods, animates the tether mount and dismount
- * slide, seats the player, drives the rider lean pendulum and renders the tether line.
- * It writes `ctx.state.ride = { phase, lean, quat, tether, mountT }`.
+ * slide, seats the player and drives the rider lean pendulum. The two hooked reins are drawn by
+ * rideRig/rideRigSystem.js, which also fills `ride.lines` and mirrors the right rein into
+ * `ride.tether`. It writes `ctx.state.ride = { phase, t, lean, quat, tether, mountT, lines,
+ * dismount }`; `dismount` is `{ side, landing, yaw, k, root, up }` (side +1 the Caller's right,
+ * docs/notes/v2-play.md 2) and is only meaningful while the phase is 'dismounting'.
  * @module game/ride
  */
 import * as THREE from 'three';
 import { MOUNT_RANGE as WORM_MOUNT_RANGE, DISMOUNT_OUT, AI, WORM } from '../worm/wormSim.js';
+import {
+  RELEASE, LAND_TURN, SECTION, callerRight, wantedSide, chooseSide, landingBlocked,
+  createDismountPath, planDismountPath, dismountPathAt, dismountEase,
+} from '../rideRig/dismountSide.js';
+import { dismountTurn } from '../rideRig/dismountPose.js';
 
 export const HORN_TIME = 1.8;
-/** Tether: 0.4 s cast and tug, then a 2.2 s flight (waker-scale: about 2.2 s). */
-export const MOUNT_TIME = 2.6;
+/**
+ * The call is three stomps of the right heel, one every 0.6 s; the third is the call
+ * (spec v2-call-and-ride A.2). The phase keeps its old name `horn`.
+ */
+export const STOMP_TIMES = Object.freeze([0.6, 1.2, 1.8]);
+/** Horizontal speed (m/s) that cancels a call once the feet should be planted (fallback). */
+export const CALL_MOVE_CANCEL = 1.5;
+/**
+ * Seconds after which that speed cancels. The feet plant from the first frame, and the player brakes
+ * a full run (8.2 m/s) at 14 m/s^2 while calling: under 1.5 m/s after 0.48 s, one frame later at 20 fps.
+ */
+export const CALL_PLANT_TIME = 0.55;
+/** Tether: 0.4 s cast and tug, then a 1.8 s flight. */
+export const MOUNT_TIME = 2.2;
 const FLIGHT_T0 = 0.4;
-/** Slide down the flank to the sand (the saddle is about 20 m up). */
-export const DISMOUNT_TIME = 1.4;
+/**
+ * 0.15 s letting go, then the slide down the flank to the sand: 30 m of way from a saddle about
+ * 20 m up, so much under 1.6 s it reads as a fall.
+ */
+export const DISMOUNT_TIME = 1.6;
+/** Share of the Waker's speed he still has along it when his boots meet the sand. */
+const LAND_KEEP = 0.3;
+/** Mean share of that speed over the way down (it falls evenly from all of it to LAND_KEEP). */
+const MEAN_KEEP = 0.5 + 0.5 * LAND_KEEP;
 export const HORN_COOLDOWN_OK = 20;
 export const HORN_COOLDOWN_FAIL = 3;
 export const MOUNT_RANGE = WORM_MOUNT_RANGE;
@@ -28,14 +55,24 @@ export const DISMOUNT_SPEED = 12;
 export const DISMOUNT_ARM = 2;
 
 /**
- * Toast text for a horn that did not sound.
+ * Toast text for a call the ground did not carry (the name is kept from the horn).
  * @param {string} reason
  */
 export function hornToast(reason) {
-  if (reason === 'near-rock' || reason === 'close') return 'Too close to rock. The horn needs open sand, away from rock.';
-  if (reason === 'rock' || reason === 'surface') return 'The horn needs open sand, away from rock.';
+  if (reason === 'near-rock' || reason === 'close') return 'Too close to rock. Stomp on open sand, well away from it.';
+  if (reason === 'rock' || reason === 'surface') return 'Rock carries nothing. Stomp on open sand.';
   if (reason === 'cooldown') return 'Not yet. Let the last call fade.';
-  return 'The horn will not sound here.';
+  return 'The ground will not carry it here.';
+}
+
+/** The dismount prompt (the tutorial shows the same words). */
+export const DISMOUNT_TEXT = 'Dismount. Hold A or D to choose the side';
+
+/** Toast for a side he asked for and cannot have. @param {string} why */
+export function sideToast(why) {
+  if (why === 'water') return 'Water on that side.';
+  if (why === 'steep') return 'Too steep on that side.';
+  return 'Rock on that side.';
 }
 
 const MOUNT_PHASES = new Set(['circle', 'idle']);
@@ -43,6 +80,8 @@ const MOUNT_PHASES = new Set(['circle', 'idle']);
 /**
  * @typedef {Object} RideInput
  * @property {boolean} hornDown     F held
+ * @property {boolean} [grounded]   feet on the ground (the call starts only there; leaving it cancels)
+ * @property {number} [hSpeed]      the Caller's horizontal speed, m/s (moving during a call cancels it)
  * @property {boolean} use          E pressed this frame
  * @property {string} surface       surface under the player
  * @property {number} rockDistance  metres from the player to rock (only read when a horn completes)
@@ -67,7 +106,7 @@ const MOUNT_PHASES = new Set(['circle', 'idle']);
  * }}
  */
 export function createRideMachine() {
-  const state = { phase: 'foot', t: 0, cooldown: 0, toastCool: 0, prompt: '', returnPhase: 'foot', armed: false };
+  const state = { phase: 'foot', t: 0, cooldown: 0, toastCool: 0, prompt: '', returnPhase: 'foot', armed: false, stomps: 0, latch: false };
   /** @type {Array<{type: string, payload?: any}>} */
   const out = [];
 
@@ -90,6 +129,11 @@ export function createRideMachine() {
     return phaseOk && inp.saddleDist <= MOUNT_RANGE && inp.emergence >= 0.35 && inp.speed <= 14 && (inp.rear || 0) < 0.05;
   }
 
+  /** Cheap look-ahead for stomps 1 and 2: the ground answers before the full search runs. */
+  function stompOk(inp) {
+    return state.cooldown <= 0 && (inp.surface === 'sand' || inp.surface === 'salt');
+  }
+
   function hornResult(inp) {
     if (state.cooldown > 0) return 'cooldown';
     if (inp.surface !== 'sand' && inp.surface !== 'salt') return 'surface';
@@ -106,6 +150,9 @@ export function createRideMachine() {
     state.t += dt;
     state.cooldown = Math.max(0, state.cooldown - dt);
     state.toastCool = Math.max(0, state.toastCool - dt);
+    // After a call ends (answered, refused or cancelled) F must be let go before the next:
+    // a held key does not start the Caller stomping again.
+    if (!inp.hornDown) state.latch = false;
     switch (state.phase) {
       case 'foot':
       case 'waiting': {
@@ -114,16 +161,17 @@ export function createRideMachine() {
           go('foot');
           break;
         }
-        if (inp.hornDown) {
+        if (inp.hornDown && !state.latch && inp.grounded !== false) {
           setPrompt('', '');
           state.returnPhase = state.phase;
+          state.stomps = 0;
           out.push({ type: 'horn:start' });
           go('horn');
           break;
         }
         if (state.phase === 'waiting') {
           const ready = mountReady(inp);
-          setPrompt(ready ? 'tether' : '', 'Throw tether');
+          setPrompt(ready ? 'tether' : '', 'Throw the hooks');
           if (ready && inp.use) {
             setPrompt('', '');
             out.push({ type: 'ride:mount:start' });
@@ -133,14 +181,25 @@ export function createRideMachine() {
         break;
       }
       case 'horn': {
-        if (!inp.hornDown && state.t < HORN_TIME) {
+        // Released, off the ground, or walking off once the feet should be planted: cancel.
+        const moved = (inp.hSpeed ?? 0) > CALL_MOVE_CANCEL && state.t > CALL_PLANT_TIME;
+        if (state.t < HORN_TIME && (!inp.hornDown || inp.grounded === false || moved)) {
+          state.latch = !!inp.hornDown;
           out.push({ type: 'horn:cancel' });
           go(state.returnPhase);
           break;
         }
+        // Stomps 1 and 2 by crossing their times (a long frame cannot skip one).
+        while (state.stomps < 2 && state.t >= STOMP_TIMES[state.stomps]) {
+          state.stomps++;
+          out.push({ type: 'call:stomp', payload: { n: state.stomps, ok: stompOk(inp) } });
+        }
         if (state.t >= HORN_TIME) {
           const reason = hornResult(inp);
           const ok = reason === '';
+          state.stomps = 3;
+          state.latch = true;
+          out.push({ type: 'call:stomp', payload: { n: 3, ok } });
           out.push({ type: 'horn:sound', payload: ok ? { ok } : { ok, reason } });
           // Every failed horn says why, whether or not the tutorial is still running.
           if (!ok) out.push({ type: 'ui:toast', payload: { text: hornToast(reason) } });
@@ -162,11 +221,13 @@ export function createRideMachine() {
         }
         break;
       case 'riding': {
-        // Dismounting is armed once the ride is under way: 2 s in, or once the Waker has
-        // been faster than the dismount speed. Until then E does nothing and no prompt shows.
-        if (state.t >= DISMOUNT_ARM || inp.speed >= DISMOUNT_SPEED) state.armed = true;
+        // Dismounting is armed 2 s into the ride. Until then E does nothing and no prompt shows.
+        // v2-join: always 2 s. It was also armed by any speed over DISMOUNT_SPEED, and a circling
+        // Waker can carry that much at the landing: a stray E then threw the Caller off again as
+        // it slowed (play-test hook-mount, two runs of six).
+        if (state.t >= DISMOUNT_ARM) state.armed = true;
         const slow = inp.speed < DISMOUNT_SPEED;
-        setPrompt(slow && state.armed ? 'dismount' : '', 'Dismount');
+        setPrompt(slow && state.armed ? 'dismount' : '', DISMOUNT_TEXT);
         if (inp.use && state.armed) {
           if (inp.wormPhase === 'breach') break;
           if (slow) {
@@ -234,7 +295,8 @@ export function createRideMachine() {
 // System
 
 const UP = new THREE.Vector3(0, 1, 0);
-const TETHER_POINTS = 16;
+/** Dust off the hide where he slides. */
+const SCRAPE = { count: 3, size0: 0.4, size1: 1.7, alpha: 0.1, speed: 0.8, up: 0.6 };
 
 function easeOutCubic(x) {
   return 1 - Math.pow(1 - x, 3);
@@ -261,11 +323,11 @@ export function yawFromHeading(h) {
 }
 
 /**
- * Ride system: horn, summon, tether mount, seat, dismount, lean, tether line.
+ * Ride system: the call, summon, the hooked mount, seat, dismount, lean.
  * @param {import('../main.js').Ctx} ctx
  */
 export function createRideSystem(ctx) {
-  const { events, input, world, scene, camera } = ctx;
+  const { events, input, world } = ctx;
   const machine = createRideMachine();
 
   const ride = {
@@ -274,6 +336,10 @@ export function createRideSystem(ctx) {
     quat: new THREE.Quaternion(),
     tether: { active: false, a: new THREE.Vector3(), b: new THREE.Vector3(), slack: 0 },
     mountT: 0,
+    /** Phase clock (the stomp pose and the hook rig read one clock). */
+    t: 0,
+    /** The way down: side, landing point and facing, phase share, his boots and the hide under them. */
+    dismount: { side: 1, landing: new THREE.Vector3(), yaw: 0, k: 0, root: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) },
   };
   /** @type {any} */ (ctx.state).ride = ride;
 
@@ -297,20 +363,43 @@ export function createRideSystem(ctx) {
   const ctrl = new THREE.Vector3();
   const tmp = new THREE.Vector3();
   const tmp2 = new THREE.Vector3();
-  const right = new THREE.Vector3();
+
   const fwd = new THREE.Vector3();
   const basis = new THREE.Matrix4();
   const xAxis = new THREE.Vector3();
   const zAxis = new THREE.Vector3();
   const leanQ = new THREE.Quaternion();
   const euler = new THREE.Euler();
-  const dismountEnd = new THREE.Vector3();
-  const dismountStart = new THREE.Vector3();
-  const wormVel = new THREE.Vector3();
+  // The way down, planned once when he lets go (world-fixed section frame at the saddle).
+  const D = ride.dismount;
+  const way = createDismountPath();
+  const wp = { x: 0, y: 0, on: 0, nx: 0, ny: 1 };
+  /** His right and the Waker's way on the ground (level unit vectors). */
+  const flatR = new THREE.Vector3();
+  const flatF = new THREE.Vector3();
+  const secO = new THREE.Vector3();
+  const secR = new THREE.Vector3();
+  const secU = new THREE.Vector3();
+  const secF = new THREE.Vector3();
+  const seen = /** @type {number[]} */ ([]);
+  /** The Waker's speed when he lets go, and the metres that carries him along on the way. */
+  let speed0 = 0;
+  let carry = 0;
+  let scrape = 0;
+  let sliding = false;
+  let forcedSide = 0;
+  let heldSide = 0;
+  const ground = {
+    heightAt: world.heightAt,
+    surfaceAt: world.surfaceAt,
+    rockDistance: world.rockDistance,
+    normalY: (x, z) => world.normalAt(x, z, tmp).y,
+    standAt: (x, z) => ctx.systems.scatter?.groundAt?.(x, z) ?? -Infinity,
+    propNear: (x, z, r) => (ctx.systems.dressing?.obstaclesNear?.(x, z, r, seen) ?? 0) > 0,
+  };
   let flightStarted = false;
   const tugStart = new THREE.Vector3();
   let yawStart = 0;
-  let dismountSide = 1;
   let lastSpeed = 0;
   let leanVLat = 0;
   let leanVLon = 0;
@@ -324,36 +413,6 @@ export function createRideSystem(ctx) {
     return !!ctx.systems.tutorial?.getState?.().done;
   }
 
-  // Tether ribbon: 16 points, camera facing, three vertices across (dark edge, pale core,
-  // dark edge), unlit, never thinner than ~2.5 px on screen so it reads at any distance.
-  const tGeo = new THREE.BufferGeometry();
-  const tPos = new Float32Array(TETHER_POINTS * 3 * 3);
-  const tCol = new Float32Array(TETHER_POINTS * 3 * 3);
-  for (let i = 0; i < TETHER_POINTS; i++) {
-    for (let j = 0; j < 3; j++) {
-      const o = (i * 3 + j) * 3;
-      const c = j === 1 ? [0.93, 0.87, 0.74] : [0.24, 0.17, 0.11];
-      tCol[o] = c[0];
-      tCol[o + 1] = c[1];
-      tCol[o + 2] = c[2];
-    }
-  }
-  tGeo.setAttribute('position', new THREE.BufferAttribute(tPos, 3).setUsage(THREE.DynamicDrawUsage));
-  tGeo.setAttribute('color', new THREE.BufferAttribute(tCol, 3));
-  const idx = [];
-  for (let i = 0; i < TETHER_POINTS - 1; i++) {
-    const a = i * 3;
-    const b = a + 3;
-    idx.push(a, a + 1, b, a + 1, b + 1, b, a + 1, a + 2, b + 1, a + 2, b + 2, b + 1);
-  }
-  tGeo.setIndex(idx);
-  const tMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  const tether = new THREE.Mesh(tGeo, tMat);
-  tether.frustumCulled = false;
-  tether.visible = false;
-  tether.name = 'tether';
-  scene.add(tether);
-
   function worm() {
     return ctx.systems.worm;
   }
@@ -361,37 +420,6 @@ export function createRideSystem(ctx) {
   function saddleSeat(out) {
     const w = ctx.state.worm;
     return out.copy(w.saddle).addScaledVector(w.saddleUp, 0.9);
-  }
-
-  function updateTetherMesh() {
-    const T = ride.tether;
-    tether.visible = T.active;
-    if (!T.active) return;
-    const len = T.a.distanceTo(T.b);
-    const sag = T.slack * len;
-    // World size of one pixel at unit distance.
-    const hPx = ctx.renderer?.domElement?.height || 900;
-    const pxPerM = (2 * Math.tan(((camera.fov || 60) * Math.PI) / 360)) / hPx;
-    tmp2.subVectors(T.b, T.a).normalize();
-    for (let i = 0; i < TETHER_POINTS; i++) {
-      const u = i / (TETHER_POINTS - 1);
-      tmp.lerpVectors(T.a, T.b, u);
-      tmp.y -= sag * 4 * u * (1 - u);
-      // Camera-facing half-width: 4 cm rope, at least 1.3 px.
-      const half = Math.max(0.04, 1.3 * pxPerM * camera.position.distanceTo(tmp));
-      right.subVectors(camera.position, tmp).cross(tmp2).normalize().multiplyScalar(half);
-      const o = i * 9;
-      tPos[o] = tmp.x - right.x;
-      tPos[o + 1] = tmp.y - right.y;
-      tPos[o + 2] = tmp.z - right.z;
-      tPos[o + 3] = tmp.x;
-      tPos[o + 4] = tmp.y;
-      tPos[o + 5] = tmp.z;
-      tPos[o + 6] = tmp.x + right.x;
-      tPos[o + 7] = tmp.y + right.y;
-      tPos[o + 8] = tmp.z + right.z;
-    }
-    tGeo.attributes.position.needsUpdate = true;
   }
 
   /** Saddle-frame orientation times lean into `ride.quat`. */
@@ -404,7 +432,10 @@ export function createRideSystem(ctx) {
     tmp2.crossVectors(zAxis, xAxis).normalize();
     basis.makeBasis(xAxis, tmp2, zAxis);
     ride.quat.setFromRotationMatrix(basis);
-    euler.set(ride.lean.lon, 0, ride.lean.lat, 'XYZ');
+    // The Caller leans a beat before the Waker's own turn arrives: 0.1 rad of roll per unit of
+    // (low-passed) steer from the hook rig (v2-call-and-ride B.5).
+    const ant = 0.1 * (ctx.systems.rideRig?.steer ?? 0);
+    euler.set(ride.lean.lon, 0, ride.lean.lat + ant, 'XYZ');
     leanQ.setFromEuler(euler);
     ride.quat.multiply(leanQ);
   }
@@ -434,6 +465,44 @@ export function createRideSystem(ctx) {
     p.onGround = true;
   }
 
+  /** Where he comes down on `side` (his boots), into `out`. */
+  function landingOn(side, out) {
+    const w = ctx.state.worm;
+    out.copy(w.saddle).addScaledVector(flatR, side * DISMOUNT_OUT).addScaledVector(flatF, carry);
+    out.y = Math.max(world.heightAt(out.x, out.z), ground.standAt(out.x, out.z));
+    return out;
+  }
+
+  /**
+   * Choose the side and fill `ride.dismount` (docs/notes/v2-play.md 2.2): a held A or D, else the
+   * camera's side, else his right; a blocked side gives way to the other.
+   * @param {boolean} say tell the player when the side he holds is blocked
+   */
+  function pickSide(say) {
+    const w = /** @type {any} */ (ctx.state.worm);
+    callerRight(w.saddleFwd, w.saddleUp, w.heading, flatR);
+    flatF.set(flatR.z, 0, -flatR.x);
+    speed0 = w.speed;
+    carry = speed0 * (DISMOUNT_TIME - RELEASE) * MEAN_KEEP;
+    const cam = ctx.camera?.position;
+    const camRight = cam ? (cam.x - w.saddle.x) * flatR.x + (cam.z - w.saddle.z) * flatR.z : 0;
+    const mx = input.move?.x ?? 0;
+    if (Math.abs(mx) > 0.3) heldSide = mx > 0 ? 1 : -1;
+    const want = forcedSide || wantedSide(heldSide, camRight);
+    const footY = world.heightAt(w.saddle.x, w.saddle.z);
+    landingOn(1, tmp2);
+    const rRoom = world.rockDistance(tmp2.x, tmp2.z);
+    const rWhy = landingBlocked(ground, tmp2.x, tmp2.z, flatR.x, flatR.z, footY);
+    landingOn(-1, tmp2);
+    const lRoom = world.rockDistance(tmp2.x, tmp2.z);
+    const lWhy = landingBlocked(ground, tmp2.x, tmp2.z, -flatR.x, -flatR.z, footY);
+    D.side = forcedSide || chooseSide(want, rWhy !== '', lWhy !== '', rRoom, lRoom);
+    if (say && heldSide && D.side !== heldSide) events.emit('ui:toast', { text: sideToast(heldSide > 0 ? rWhy : lWhy) });
+    landingOn(D.side, D.landing);
+    // The figure faces -z at yaw 0; a turn to his right lowers the heading.
+    D.yaw = yawFromHeading(Math.atan2(flatF.x, flatF.z)) - D.side * LAND_TURN;
+  }
+
   function apply(list) {
     for (let i = 0; i < list.length; i++) {
       const ev = list[i];
@@ -454,7 +523,7 @@ export function createRideSystem(ctx) {
             // Idle, circling, or leaving but still up: it turns round and makes a pass
             // beside the Caller before circling again.
             worm()?.setPhase?.('approach', { recall: true });
-            if (tutorialDone()) events.emit('ui:toast', { text: 'It turns back toward the horn.' });
+            if (tutorialDone()) events.emit('ui:toast', { text: 'It feels you. It turns back.' });
           }
           break;
         }
@@ -476,37 +545,29 @@ export function createRideSystem(ctx) {
           lastSpeed = ctx.state.worm.speed;
           break;
         case 'ride:dismount': {
-          const w = ctx.state.worm;
-          // Side vector from the saddle frame (the head heading is up to ~0.9 rad off at
-          // the saddle in a tight turn): right = up x forward, flattened.
-          right.crossVectors(w.saddleUp, /** @type {any} */ (w).saddleFwd).setY(0);
-          if (right.lengthSq() < 1e-6) right.set(Math.cos(w.heading), 0, -Math.sin(w.heading));
-          right.normalize();
-          // Land at saddle + right * (R + 6) on the side with more room from rock.
-          const out = DISMOUNT_OUT;
-          const la = world.rockDistance(w.saddle.x + right.x * out, w.saddle.z + right.z * out);
-          const lb = world.rockDistance(w.saddle.x - right.x * out, w.saddle.z - right.z * out);
-          dismountSide = la >= lb ? 1 : -1;
-          saddleSeat(dismountStart);
-          dismountEnd.copy(w.saddle).addScaledVector(right, dismountSide * out);
-          dismountEnd.y = world.heightAt(dismountEnd.x, dismountEnd.z);
+          heldSide = 0;
+          sliding = false;
+          yawStart = ctx.state.player.yaw;
+          pickSide(false);
+          D.k = 0;
+          D.root.copy(ctx.state.worm.saddle);
+          D.up.copy(ctx.state.worm.saddleUp);
+          ev.payload = { side: D.side };
           break;
         }
         case '_dismounted': {
-          const w = ctx.state.worm;
+          // On the sand, still moving a little outward and along with the Waker.
           const p = ctx.state.player;
-          wormVel.copy(/** @type {any} */ (w).saddleFwd).setY(0);
-          if (wormVel.lengthSq() < 1e-6) wormVel.set(Math.sin(w.heading), 0, Math.cos(w.heading));
-          wormVel.normalize().multiplyScalar(w.speed);
-          right.crossVectors(w.saddleUp, /** @type {any} */ (w).saddleFwd).setY(0);
-          if (right.lengthSq() < 1e-6) right.set(Math.cos(w.heading), 0, -Math.sin(w.heading));
-          right.normalize();
-          p.velocity.copy(wormVel).multiplyScalar(0.3).addScaledVector(right, dismountSide * 2);
+          p.position.copy(D.landing);
+          p.yaw = D.yaw;
+          p.velocity.copy(flatF).multiplyScalar(LAND_KEEP * speed0).addScaledVector(flatR, D.side * 2);
           p.onGround = true;
+          forcedSide = 0;
           ctx.state.mode = 'foot';
           ctx.systems.camera?.setMode?.('foot');
           worm()?.setRidden?.(false);
           worm()?.setPhase?.('idle');
+          events.emit('player:land', { speed: 6 });
           break;
         }
         default:
@@ -557,11 +618,67 @@ export function createRideSystem(ctx) {
   }
 
   function dismountAnim() {
-    const k = Math.min(1, machine.state.t / DISMOUNT_TIME);
+    const t = machine.state.t;
     const p = ctx.state.player;
-    ctrl.addVectors(dismountStart, dismountEnd).multiplyScalar(0.5);
-    ctrl.y = Math.max(dismountStart.y, dismountEnd.y) + 1.5;
-    bezier(p.position, dismountStart, ctrl, dismountEnd, k * k);
+    const w = /** @type {any} */ (ctx.state.worm);
+    D.k = Math.min(1, t / DISMOUNT_TIME);
+    p.velocity.set(0, 0, 0);
+    if (t < RELEASE) {
+      // Letting go: still on the back.
+      saddleSeat(p.position);
+      D.root.copy(w.saddle);
+      D.up.copy(w.saddleUp);
+      p.yaw = yawStart;
+      return;
+    }
+    if (!sliding) {
+      // The keys once more (E, then A or D), then the way is fixed in the world.
+      sliding = true;
+      pickSide(true);
+      // The body's own section at the saddle (it may stand rolled or nose up on a dune).
+      secF.copy(w.saddleFwd).normalize();
+      secU.copy(w.saddleUp);
+      secR.crossVectors(secF, secU).normalize();
+      secO.copy(w.saddle).addScaledVector(secU, -SECTION.b);
+      tmp2.subVectors(D.landing, secO);
+      planDismountPath(way, D.side * tmp2.dot(secR), tmp2.dot(secU));
+      carry = tmp2.dot(secF);
+      ctx.systems.camera?.setMode?.('foot');
+      // The hand that trails on the hide raises a little dust.
+      if (ctx.quality?.preset !== 'low') scrape = 6;
+    }
+    const s = Math.min(1, (t - RELEASE) / (DISMOUNT_TIME - RELEASE));
+    dismountPathAt(way, dismountEase(s), wp);
+    const along = (carry * (s - 0.5 * (1 - LAND_KEEP) * s * s)) / MEAN_KEEP;
+    D.root
+      .copy(secO)
+      .addScaledVector(secR, D.side * wp.x)
+      .addScaledVector(secU, wp.y)
+      .addScaledVector(secF, along);
+    D.up.set(0, 0, 0).addScaledVector(secR, D.side * wp.nx).addScaledVector(secU, wp.ny).lerp(UP, Math.max(0, wp.on - 1)).normalize();
+    // Sand banked against the flank.
+    const g = world.heightAt(D.root.x, D.root.z);
+    if (D.root.y < g) D.root.y = g;
+    if (wp.on <= 1 && scrape > 0 && wp.on * 7 > 7 - scrape) {
+      scrape--;
+      ctx.systems.particles?.emit?.('dust', D.root, null, SCRAPE);
+    }
+    // The seat point sinks to his boots on the way (the camera and the rig read it).
+    p.position.copy(D.root).addScaledVector(D.up, 0.9 * (1 - s));
+    const base = yawFromHeading(Math.atan2(flatF.x, flatF.z));
+    const target = base - D.side * dismountTurn(D.k, LAND_TURN);
+    const turn = Math.atan2(Math.sin(target - yawStart), Math.cos(target - yawStart));
+    p.yaw = yawStart + turn * THREE.MathUtils.smoothstep(D.k, 0, 0.3);
+    p.onGround = false;
+  }
+
+  /** `ride.quat` on the way down: upright on the hide's slope, turned to the figure's yaw. */
+  function dismountQuat() {
+    zAxis.set(Math.sin(ctx.state.player.yaw), 0, Math.cos(ctx.state.player.yaw));
+    xAxis.crossVectors(D.up, zAxis).normalize();
+    zAxis.crossVectors(xAxis, D.up).normalize();
+    basis.makeBasis(xAxis, D.up, zAxis);
+    ride.quat.setFromRotationMatrix(basis);
   }
 
   /**
@@ -588,9 +705,45 @@ export function createRideSystem(ctx) {
     apply(machine.mountNow());
   }
 
+  /** Debug hold of a mount or dismount at a fixed phase time (views), or null. */
+  let hold = /** @type {null | { phase: string, t: number, left: number }} */ (null);
+  /**
+   * Debug: hold the mount ('mounting') or the dismount ('dismounting') at phase time `t`
+   * (null releases; a hold releases itself after 30 s).
+   * @param {string|null} phase @param {number} [t]
+   * @param {number} [side] dismount: force the side (+1 his right, -1 his left)
+   */
+  function rideHold(phase, t = 0, side = 0) {
+    if (!phase) {
+      hold = null;
+      return;
+    }
+    const w = worm();
+    if (!w) return;
+    if (ctx.state.mode === 'title') ctx.state.mode = 'foot';
+    if (phase === 'mounting') {
+      if (machine.state.phase !== 'mounting') {
+        if (!ctx.state.worm.present) w.spawnNear?.(ctx.state.player.position, 45);
+        machine.state.phase = 'mounting';
+        machine.state.t = 0;
+        apply([{ type: 'ride:mount:start' }]);
+      }
+    } else if (phase === 'dismounting') {
+      if (machine.state.phase !== 'dismounting') {
+        if (machine.state.phase !== 'riding') mountNow();
+        machine.state.phase = 'dismounting';
+        machine.state.t = 0;
+        forcedSide = side;
+        apply([{ type: 'ride:dismount' }]);
+      }
+    }
+    hold = { phase, t, left: 30 };
+  }
+
   if (ctx.debug) {
     ctx.debug.summon = summonNow;
     ctx.debug.mount = mountNow;
+    /** @type {any} */ (ctx.debug).rideHold = rideHold;
   }
 
   const offLeave = events.on('worm:leave', () => {
@@ -620,6 +773,8 @@ export function createRideSystem(ctx) {
       const phase = machine.state.phase;
       inp.hornDown = input.down('KeyF') && (phase === 'foot' || phase === 'waiting' || phase === 'horn');
       inp.use = input.pressed('KeyE');
+      inp.grounded = !!p.onGround;
+      inp.hSpeed = Math.hypot(p.velocity.x, p.velocity.z);
       inp.surface = p.surface;
       inp.wormPresent = w.present;
       inp.wormPhase = w.phase;
@@ -641,6 +796,14 @@ export function createRideSystem(ctx) {
           pending = true;
         }
       }
+      if (hold) {
+        hold.left -= dt;
+        if (hold.left <= 0) hold = null;
+        else {
+          machine.state.phase = hold.phase;
+          machine.state.t = hold.t - dt;
+        }
+      }
       apply(machine.update(dt, inp));
       if (pending) {
         pending = false;
@@ -648,26 +811,24 @@ export function createRideSystem(ctx) {
       }
 
       ride.phase = machine.state.phase;
+      ride.t = machine.state.t;
       if (ride.phase === 'mounting') mountAnim();
       else if (ride.phase === 'riding') placeOnSaddle();
       else if (ride.phase === 'dismounting') dismountAnim();
       if (ride.phase === 'riding' || ride.phase === 'mounting' || ride.phase === 'dismounting') {
         updateLean(dt);
-        if (w.present) updateQuat();
+        if (ride.phase === 'dismounting' && sliding) dismountQuat();
+        else if (w.present) updateQuat();
       } else {
         ride.lean.lat = 0;
         ride.lean.lon = 0;
         leanVLat = 0;
         leanVLon = 0;
       }
-      updateTetherMesh();
     },
     dispose() {
       offLeave();
       offSummoned();
-      scene.remove(tether);
-      tGeo.dispose();
-      tMat.dispose();
     },
   };
 }

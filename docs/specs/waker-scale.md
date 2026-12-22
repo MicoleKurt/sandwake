@@ -1,7 +1,7 @@
 # Waker scale: colossal
 
 Owner direction (18 Dec 2026): the creature you ride must be enormous, on the scale of the
-largest sandworms in desert science fiction. Today it is 160 m long and 12 m across, which reads
+largest creatures in desert science fiction. Today it is 160 m long and 12 m across, which reads
 as a large animal. It must read as a moving landform.
 
 Size is the change. The design stays ours (PLAN section 1): four-petal beaked jaw, bone

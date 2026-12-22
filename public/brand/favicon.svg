@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Tab-size favicon: the brand mark with three wide arc segments and heavier strokes so the
+       gaps survive at 16 px. The full five-segment mark is icon-any.svg (installed icons). -->
+  <defs>
+    <linearGradient id="sw-fav-gold" gradientUnits="userSpaceOnUse" x1="9" y1="0" x2="55" y2="0">
+      <stop offset="0" stop-color="#b8842f"/>
+      <stop offset="0.5" stop-color="#e8b860"/>
+      <stop offset="1" stop-color="#f6dc9a"/>
+    </linearGradient>
+    <clipPath id="sw-fav-above">
+      <path d="M4 47 C16 47 22 40 33 38.6 C42 37.5 47 44 60 45 V0 H4 Z"/>
+    </clipPath>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#0e0a07"/>
+  <path d="M9.5 45.5 A22.5 22.5 0 0 1 54.5 45.5" fill="none" stroke="url(#sw-fav-gold)" stroke-width="11" stroke-dasharray="18.5 6.5" stroke-dashoffset="-1.1" clip-path="url(#sw-fav-above)"/>
+  <path d="M4 47 C16 47 22 40 33 38.6 C42 37.5 47 44 60 45" fill="none" stroke="#f3ead8" stroke-width="5" stroke-linecap="round"/>
+</svg>

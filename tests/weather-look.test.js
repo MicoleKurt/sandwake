@@ -307,3 +307,24 @@ describe('storm light', () => {
     }
   });
 });
+
+describe('blowing-sand sheet', () => {
+  it('takes the colour of the sand it runs over', async () => {
+    const T = await import('three');
+    const { createSaltation } = await import('../src/world/weatherLook/saltation.js');
+    const { sampleTerrain } = await import('../src/world/heightfield.js');
+    const scene = new T.Scene();
+    const camera = new T.PerspectiveCamera();
+    const sheet = createSaltation({ scene, camera }, /** @type {any} */ ({ sheetShells: 1, sheetRadius: 100 }));
+    const at = (x, z) => {
+      camera.position.set(x, 10, z);
+      sheet.update({ visible: true, alpha: 0.5 });
+      return /** @type {any} */ (scene.getObjectByName('sand-sheet')).material.uniforms.uSheetAlb.value.clone();
+    };
+    expect(sampleTerrain(2316, 2774).red).toBeGreaterThan(0.9); // Emberfall
+    const pale = at(-1350, -1350);
+    const red = at(2316, 2774);
+    expect(red.g / red.r).toBeLessThan(0.65 * (pale.g / pale.r));
+    sheet.dispose();
+  });
+});

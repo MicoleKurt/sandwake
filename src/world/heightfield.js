@@ -93,7 +93,8 @@ export const TERRAIN_SAMPLE = {
   /** dark basalt amount (Ashen Stair) 0..1 */ dark: 0,
   /** Tharn Hollow weight 0..1 */ tharn: 0,
   /** dominant region index */ region: 0,
-  /** I1: amplitude (m) of the dune whose crest / slip zone holds this point, else 0 */ form: 0,
+  /** I1 (v2-terrain D6): continuous dune form size, metres: the greatest over the layers of amplitude x a smooth window over that dune's crest and lee x the nesting masks. Zibars (< 1.8 m) add nothing. */ form: 0,
+  /** v2-terrain D6: slip-face weight 0..1 (1 where the profile's own lee slope is above 0.5) */ lee: 0,
   /** I1: dune height above the sand sheet, metres */ relief: 0,
   /** I1: how tall the dunes of this area are (m), whatever the position on them */ pot: 0,
   /** lag-gravel region weight 0..1 (look-terrain T3) */ lag: 0,
@@ -140,8 +141,10 @@ function terrace(h, step, sharp) {
 let profileMask = 1;
 /** Set by duneProfile(): the amplitude it was called with (I1 form data). */
 let profileA = 0;
-/** Set by duneProfile(): whether u lies in the crest and slip zone [xc - 0.15 ww, xc + 1.1 wl]. */
-let profileZone = false;
+/** Set by every profile: smooth 0..1 window over the crest and lee (v2-terrain D6 form). */
+let profileW = 0;
+/** Set by every profile: slip-face weight 0..1 at u (v2-terrain D6 S.lee). */
+let profileLee = 0;
 
 /**
  * Asymmetric dune cross-section. u: metres across the cell (0..lambda), crest at xc,
@@ -150,7 +153,8 @@ let profileZone = false;
 function duneProfileV1(u, xc, A, lambda) {
   profileMask = 1;
   profileA = A;
-  profileZone = false;
+  profileW = 0;
+  profileLee = 0;
   if (A <= 0) return 0;
   return profileCore(u, xc, A, lambda, WIND_RATIO * A, LEE_RATIO * A, 0);
 }
@@ -159,11 +163,13 @@ function duneProfileV1(u, xc, A, lambda) {
  * Heightfield revision (look-terrain T1b: small dunes became rounded swells). Any stored
  * survey or bake of heights should key on it.
  */
-export const HEIGHTFIELD_REV = 2;
+export const HEIGHTFIELD_REV = 3;
 /** Small-dune windward stretch gain (T1b). Lower it, never raise the 2 m limit, if tests fail. */
 const KW_GAIN = 0.8;
 /** False while the module freezes the camp and beacon sites (they use the V1 profile). */
 let profileV2 = false;
+/** v2-terrain: revision 3 layers outside the site guards (set after the sites are frozen). */
+let profileV3 = false;
 /**
  * Height change still allowed at this point (metres): the V2 profiles of all layers together
  * never move the ground more than this from V1 (sampleTerrain resets it per sample).
@@ -180,7 +186,8 @@ function duneProfile(u, xc, A, lambda) {
   if (!profileV2 || A >= 6) return duneProfileV1(u, xc, A, lambda);
   profileMask = 1;
   profileA = A;
-  profileZone = false;
+  profileW = 0;
+  profileLee = 0;
   if (A <= 0) return 0;
   const kw = 1 + KW_GAIN * (1 - smoothstep(1.2, 6, A));
   const kl = 1 + 1.2 * (1 - smoothstep(2.5, 5, A));
@@ -252,7 +259,17 @@ function profileCore(u, xc, A, lambda, ww, wl, rc) {
   const mww = WIND_RATIO * A;
   const mwl = LEE_RATIO * A;
   const toe = xc + mwl;
-  profileZone = u >= xc - 0.15 * mww && u <= xc + 1.1 * mwl;
+  // v2-terrain D6: a smooth window over crest and lee (V1 lengths) instead of a boolean zone.
+  {
+    const tail = Math.min(1.2 * mwl, Math.max(lambda - toe, 1e-3));
+    profileW = u <= xc ? smoothstep(xc - 0.5 * mww, xc - 0.15 * mww, u) : 1 - smoothstep(toe, toe + tail, u);
+    profileW *= smoothstep(1.6, 2.4, A);
+    // Slip face: the V1 lee A (1 - s)^LEE_EXP over mwl is steeper than 0.5 near the brink.
+    if (u > xc && u < toe && wl === mwl) {
+      const sl = (A * LEE_EXP * Math.pow(Math.max(1 - (u - xc) / mwl, 1e-6), LEE_EXP - 1)) / mwl;
+      profileLee = smoothstep(0.45, 0.55, sl);
+    }
+  }
   // Only dunes big enough to have a real slip face suppress the smaller layers.
   const strength = smoothstep(1.5, 6, A);
   let m;
@@ -283,6 +300,141 @@ function profileCore(u, xc, A, lambda, ww, wl, rc) {
 }
 
 // ---------------------------------------------------------------------------------------
+// v2-terrain D1: small dunes fill their cell (revision 3)
+
+/** Angle of repose, tan(32 degrees). */
+const REPOSE = Math.tan((32 * Math.PI) / 180);
+/** Brink offset downwind of the crest, as a fraction of the stoss length. */
+const BRINK_F = 0.04;
+/** Apron (parabolic toe) starts at this fraction of the dune height. */
+const APRON_F = 0.22;
+
+/** Stoss curve: 0 at s = 0 with zero slope, 1 at s = 1 with zero slope (round crest). */
+function stossCurve(s) {
+  if (s <= 0) return 0;
+  if (s >= 1) return 1;
+  return Math.pow(s * s * (3 - 2 * s), 0.85);
+}
+const HB = stossCurve(1 - BRINK_F);
+/** Slip lee length per metre of height (face plus apron), brink offset excluded. */
+const SLIP_K = (HB - APRON_F + 2 * APRON_F) / REPOSE;
+/** Zibar lee length per metre of height (mirrored stoss, greatest slope about 0.21). */
+const ZIBAR_K = 7;
+
+/** Slip-face weight of the lee by height: 0 under 1.8 m (zibar), 1 over 3.2 m. */
+function slipBlend(A) {
+  return smoothstep(1.8, 3.2, A);
+}
+
+/**
+ * Lee length of a V3 dune of height A whose stoss is Ls long.
+ * @param {number} A
+ * @param {number} Ls
+ */
+function leeLengthV3(A, Ls) {
+  const t = slipBlend(A);
+  return (1 - t) * ZIBAR_K * A + t * (BRINK_F * Ls + SLIP_K * A);
+}
+
+/**
+ * Revision 3 dune cross-section (D1). The stoss runs from xc - Ls to the crest xc, the lee
+ * from xc to xc + wl. Zibars (A < 1.8 m) have a mirrored round lee; dunes over 3.2 m have a
+ * round crest, a sharp brink 0.04 Ls downwind of it, a straight face at the angle of repose
+ * down to 22% of A and a parabolic apron with zero slope at the toe. Writes profileMask,
+ * profileA, profileW (form window) and profileLee (slip-face weight).
+ */
+function duneProfileV3(u, xc, A, Ls, wl, ext = 0) {
+  profileA = A;
+  profileMask = 1;
+  profileW = 0;
+  profileLee = 0;
+  if (A <= 0 || Ls <= 0) return 0;
+  const strength = smoothstep(1.5, 6, A);
+  const formK = smoothstep(1.6, 2.4, A);
+  if (u <= xc) {
+    const s = (u - (xc - Ls)) / Ls;
+    if (s <= 0) return 0;
+    profileMask = 1 - smoothstep(xc - 0.5 * Ls, xc, u) * strength;
+    profileW = smoothstep(xc - 0.35 * Ls, xc - 0.15 * Ls, u) * formK;
+    return A * stossCurve(s);
+  }
+  const x = u - xc;
+  // Review 1: a dune with room past its toe (ext > 0: linear dunes) lets the smaller layers
+  // come back over 0.8 wl + 22 m past the toe (review 2; review 1 had 0.6 wl + 14, V1 0.6 wl + 10). Over 0.4 wl alone a small
+  // seif's mask lifted ~8 m of transverse dunes beneath it within 4 m: a 1.8 slope at
+  // (4763, 5647). Cell-filling dunes (ext 0) end their mask at the cell end, as before.
+  if (x >= wl + ext) return 0;
+  profileMask = 1 - (1 - smoothstep(0.6 * wl, wl + ext, x)) * strength;
+  if (x >= wl) return 0;
+  const t = slipBlend(A);
+  profileW = (1 - smoothstep(0.75 * wl, wl, x)) * formK;
+  // Zibar lee stretched to wl.
+  const hz = A * stossCurve(1 - x / wl);
+  if (t <= 0) return hz;
+  // Slip lee in its own lengths, stretched to wl.
+  const bo = BRINK_F * Ls;
+  const hb = A * HB;
+  const face = (hb - APRON_F * A) / REPOSE;
+  const apron = (2 * APRON_F * A) / REPOSE;
+  const wlS = bo + face + apron;
+  const st = wlS / wl;
+  const xs = x * st;
+  let hs;
+  if (xs < bo) hs = A * stossCurve(1 - xs / Ls);
+  else if (xs < bo + face) {
+    hs = hb - REPOSE * (xs - bo);
+    profileLee = smoothstep(0.45, 0.55, t * REPOSE * st + (1 - t) * 0.2);
+  } else {
+    const q = Math.min(1, (xs - bo - face) / apron);
+    hs = APRON_F * A * (1 - q) * (1 - q);
+  }
+  return hz + (hs - hz) * t;
+}
+
+/**
+ * Revision 3 profile for a dune in a cell of length lambda whose crest the caller places:
+ * V3 under 5 m, the V1 profile over 7 m, blended between (heights, masks, window, lee).
+ * For cell-filling (transverse) dunes pass xc < 0 and the crest goes to lambda - wl.
+ * maxLs caps the stoss length (linear dunes keep their flats).
+ */
+function duneProfileR3(u, xc, A, lambda, maxLs) {
+  const tb = smoothstep(5, 7, A);
+  let h3 = 0;
+  let m3 = 1;
+  let w3 = 0;
+  let l3 = 0;
+  if (tb < 1) {
+    let Ls;
+    let wl;
+    let ext = 0;
+    let c = xc;
+    if (c < 0) {
+      // Cell-filling: wl + Ls = lambda, with the brink offset tied to Ls.
+      const t = slipBlend(A);
+      wl = ((1 - t) * ZIBAR_K * A + t * (BRINK_F * lambda + SLIP_K * A)) / (1 + BRINK_F * t);
+      Ls = lambda - wl;
+      c = Ls;
+    } else {
+      Ls = Math.min(c, maxLs);
+      wl = Math.min(leeLengthV3(A, Ls), lambda - c - 0.5);
+      ext = Math.max(0, Math.min(0.8 * wl + 22, lambda - c - wl - 0.5));
+    }
+    h3 = duneProfileV3(u, c, A, Ls, wl, ext);
+    m3 = profileMask;
+    w3 = profileW;
+    l3 = profileLee;
+    if (tb <= 0) return h3;
+  }
+  const h1 = duneProfileV1(u, xc < 0 ? 0.78 * lambda : xc, A, lambda);
+  if (tb >= 1) return h1;
+  profileMask += (m3 - profileMask) * (1 - tb);
+  profileW += (w3 - profileW) * (1 - tb);
+  profileLee += (l3 - profileLee) * (1 - tb);
+  profileA = A;
+  return h3 + (h1 - h3) * tb;
+}
+
+// ---------------------------------------------------------------------------------------
 // Dune layers
 
 const LIN_S = 950;
@@ -299,6 +451,67 @@ function linearDunes(a, c, amp) {
   const A = Math.min(amp * (0.6 + 0.4 * hc) * mod, 0.095 * LIN_S);
   const xc = LIN_S * (0.55 + 0.1 * (hash2(cell, 1, SEED_LIN) - 0.5));
   return duneProfile(u, xc, A, LIN_S);
+}
+
+/** Linear ridges, revision 3: small ones (tapering ends) get the V3 round profile. */
+function linearDunesV3(a, c, amp) {
+  // D5 (review 2): a third, shorter meander (+-12 m over ~200 m) so a seif crest is not a ruled
+  // line across the frame from the air.
+  const cw = c + 170 * N.simplex(a / 3100, c / 3100 + 7.7) + 38 * N.simplex(a / 620 + 3.1, c / 900) + 12 * N.simplex(a / 210 + 9.3, c / 400 + 2.9);
+  const k = cw / LIN_S;
+  const cell = Math.floor(k);
+  const u = (k - cell) * LIN_S;
+  const hc = hash2(cell, 0, SEED_LIN);
+  const mod = smoothstep(-0.8, -0.15, N.simplex(a / 2300 + cell * 3.7, cell * 1.31));
+  const A = Math.min(amp * (0.6 + 0.4 * hc) * mod, 0.095 * LIN_S);
+  const xc = LIN_S * (0.55 + 0.1 * (hash2(cell, 1, SEED_LIN) - 0.5));
+  const h = duneProfileR3(u, xc, A, LIN_S, 14 * A);
+  if (A < 7.5) return h;
+  // D5 (review 2): summits and saddles every 300-500 m along a seif ridge instead of a wall
+  // of constant height (a ruled line from the air). The ridge is scaled vertically (0.8-1.0):
+  // its footprint and the masks that nest the smaller dunes stay put, so no slope steepens
+  // (a scaled A moved the lee toe along the ridge and stacked small dunes onto it: test 9).
+  const m = 0.9 + 0.1 * N.simplex(a / 420 + 5.1 * cell, 0.7 * cell);
+  profileA *= m;
+  return h * m;
+}
+
+/**
+ * Transverse ridges, revision 3 (D1 + D2): cell-filling profiles, crest lines that end in
+ * low noses where a neighbour takes over half a wavelength along (dislocations), vanish
+ * where sand is short (interdune flats), bend broadly and irregularly, and run ahead where
+ * low (crescent plan). Used for the small layers (55 m and 150 m).
+ */
+function transverseDunesV3(a, c, lambda, amp, sd) {
+  const P = N2.simplex(c / (6 * lambda) + 1.7 * sd, a / (14 * lambda) - sd);
+  const mc = 0.5 + 0.5 * N2.simplex(c / (3.3 * lambda) - sd, a / (3 * lambda));
+  const aw =
+    a +
+    0.1 * lambda * N2.simplex(c / (2.4 * lambda) + sd, a / (5 * lambda)) +
+    0.38 * lambda * N2.simplex(c / (9 * lambda) + sd, a / (20 * lambda)) +
+    0.5 * lambda * smoothstep(-0.06, 0.06, P) -
+    0.22 * lambda * (mc - 0.5);
+  const k = aw / lambda;
+  const cell = Math.floor(k);
+  const u = (k - cell) * lambda;
+  const m = 0.5 + 0.5 * N2.simplex(c / (3.3 * lambda) - sd, a / (3 * lambda) + cell * 0.71);
+  let A = amp * (0.35 + 0.65 * m) * (0.75 + 0.25 * hash2(cell, sd | 0, SEED_TRANS));
+  // Dislocations everywhere; interdune flats only in the 150 m layer (the 55 m layer then
+  // dresses the floors between the bigger ridges, which is where real flats are rippled).
+  A *= smoothstep(0.06, 0.32, Math.abs(P)) * (lambda > 84 ? smoothstep(0.18, 0.42, m) : 1);
+  A = Math.min(A, lambda < 84 ? lambda / 14 : 0.105 * lambda);
+  return duneProfileR3(u, -1, A, lambda, Infinity);
+}
+
+/** Big transverse layers, revision 3: the revision 2 crest lines, the R3 profile. */
+function transverseDunesBigV3(a, c, lambda, amp, sd) {
+  const aw = a + 0.3 * lambda * N2.simplex(c / (2.4 * lambda) + sd, a / (5 * lambda));
+  const k = aw / lambda;
+  const cell = Math.floor(k);
+  const u = (k - cell) * lambda;
+  const m = 0.5 + 0.5 * N2.simplex(c / (3.3 * lambda) - sd, a / (3 * lambda) + cell * 0.71);
+  const A = Math.min(amp * (0.35 + 0.65 * m) * (0.75 + 0.25 * hash2(cell, sd | 0, SEED_TRANS)), 0.105 * lambda);
+  return duneProfileR3(u, A >= 7 ? 0.78 * lambda : -1, A, lambda, Infinity);
 }
 
 /** Transverse ridges across the wind with wavy crests; slip face downwind. */
@@ -350,10 +563,13 @@ function starCell(ix, iz) {
 /** Star dune height: a peak with 3-5 sharp curving arms. */
 /** Amplitude of the star dune cell starDune() last looked at (0 if none). */
 let lastStarAmp = 0;
+/** Radial slope of the star dune at the last starDune() point (0 off the dune). */
+let lastStarSlope = 0;
 
 function starDune(x, z) {
   const s = starCell(Math.floor(x / STAR_CELL), Math.floor(z / STAR_CELL));
   lastStarAmp = s[0] === 0 ? 0 : s[3];
+  lastStarSlope = 0;
   if (s[0] === 0) return 0;
   const dx = x - s[1];
   const dz = z - s[2];
@@ -367,6 +583,7 @@ function starDune(x, z) {
   const reff = R * (0.4 + 0.6 * arm);
   const q = r / reff;
   if (q >= 1) return 0;
+  lastStarSlope = (1.3 * s[3] * Math.pow(1 - q, 0.3)) / reff;
   return s[3] * Math.pow(1 - q, 1.3);
 }
 
@@ -549,6 +766,72 @@ function duneAttenuation(x, z) {
 // ---------------------------------------------------------------------------------------
 // Sampling
 
+/** Swells of corridors and pans, metres (only sampled where the relief is low). */
+function undulation(a, c) {
+  return 0.2 * N2.simplex(a / 120 + 17.3, c / 60 - 3.9) + 0.1 * N2.simplex(a / 50 - 8.1, c / 25 + 5.7);
+}
+
+/** Set by stackDunes(): D6 form (metres) and slip-face weight of the stacked layers. */
+let stackForm = 0;
+let stackLee = 0;
+
+/**
+ * The nested dune layers (sheet and star dunes excluded). Layers nest from large to small:
+ * each smaller layer fades on the slip faces of the larger ones (profileMask), so stacked
+ * slopes stay near the angle of repose:
+ *   dune = lin + mLin * (t4 + m4 * (t2 + m2 * (t1 + m1 * t3)))
+ * Form: the greatest over layers of amplitude x window x the masks above that layer.
+ * @param {boolean} v3 revision 3 layers (else revision 2, or V1 while profileV2 is false)
+ */
+function stackDunes(a, c, lin, t4, t2, t1, t3, v3) {
+  let form = 0;
+  let lee = 0;
+  let dLin = 0;
+  let mLin = 1;
+  if (lin > 0.5) {
+    dLin = v3 ? linearDunesV3(a, c, lin) : linearDunes(a, c, lin);
+    mLin = profileMask;
+    form = profileA * profileW;
+    lee = profileLee;
+  }
+  let d4 = 0;
+  let m4 = 1;
+  if (t4 > 0.05) {
+    d4 = v3 ? transverseDunesBigV3(a, c, 560, t4, 53.1) : transverseDunes(a, c, 560, t4, 53.1);
+    m4 = profileMask;
+    form = Math.max(form, profileA * profileW * mLin);
+    lee = Math.max(lee, profileLee * mLin);
+  }
+  let d2 = 0;
+  let m2 = 1;
+  if (t2 > 0.05) {
+    d2 = v3 ? transverseDunesBigV3(a, c, 290, t2, 27.9) : transverseDunes(a, c, 290, t2, 27.9);
+    m2 = profileMask;
+    const k = mLin * m4;
+    form = Math.max(form, profileA * profileW * k);
+    lee = Math.max(lee, profileLee * k);
+  }
+  let d1 = 0;
+  let m1 = 1;
+  if (t1 > 0.05) {
+    d1 = v3 ? transverseDunesV3(a, c, 150, t1, 11.3) : transverseDunes(a, c, 150, t1, 11.3);
+    m1 = profileMask;
+    const k = mLin * m4 * m2;
+    form = Math.max(form, profileA * profileW * k);
+    lee = Math.max(lee, profileLee * k);
+  }
+  let d3 = 0;
+  if (t3 > 0.05) {
+    d3 = v3 ? transverseDunesV3(a, c, 55, t3, 41.7) : transverseDunes(a, c, 55, t3, 41.7);
+    const k = mLin * m4 * m2 * m1;
+    form = Math.max(form, profileA * profileW * k);
+    lee = Math.max(lee, profileLee * k);
+  }
+  stackForm = form;
+  stackLee = lee;
+  return dLin + mLin * (d4 + m4 * (d2 + m2 * (d1 + m1 * d3)));
+}
+
 /**
  * Full terrain sample at (x, z). Writes into and returns TERRAIN_SAMPLE (shared scratch).
  * @param {number} x
@@ -597,57 +880,57 @@ export function sampleTerrain(x, z) {
   // Layers nest from large to small: each smaller layer fades on the slip faces of the
   // larger ones (profileMask), so stacked slopes stay near the angle of repose.
   //   dune = sheet + lin + mLin * (t4 + m4 * (t2 + m2 * (t1 + m1 * t3)))
-  // I1 form: the largest amplitude among the layers whose crest / slip zone holds the point,
-  // times the nesting masks above that layer.
-  let form = 0;
-  let dLin = 0;
-  let mLin = 1;
-  if (lin > 0.5) {
-    dLin = linearDunes(a, c, lin);
-    mLin = profileMask;
-    if (profileZone) form = profileA;
-  }
-  let d4 = 0;
-  let m4 = 1;
-  if (t4 > 0.05) {
-    d4 = transverseDunes(a, c, 560, t4, 53.1);
-    m4 = profileMask;
-    if (profileZone) form = Math.max(form, profileA * mLin);
-  }
-  let d2 = 0;
-  let m2 = 1;
-  if (t2 > 0.05) {
-    d2 = transverseDunes(a, c, 290, t2, 27.9);
-    m2 = profileMask;
-    if (profileZone) form = Math.max(form, profileA * mLin * m4);
-  }
-  let d1 = 0;
-  let m1 = 1;
-  if (t1 > 0.05) {
-    d1 = transverseDunes(a, c, 150, t1, 11.3);
-    m1 = profileMask;
-    if (profileZone) form = Math.max(form, profileA * mLin * m4 * m2);
-  }
-  let d3 = 0;
-  if (t3 > 0.05) {
-    d3 = transverseDunes(a, c, 55, t3, 41.7);
-    if (profileZone) form = Math.max(form, profileA * mLin * m4 * m2 * m1);
-  }
   // Wind-stretched sand sheet: long along the wind, 80-250 m across it.
   const sh = sheet > 0.05 ? sheet * (0.5 + 0.5 * N2.simplex(a / 560 + 4.2, c / 160 - 1.9)) : 0;
-  let dune = sh + dLin + mLin * (d4 + m4 * (d2 + m2 * (d1 + m1 * d3)));
   const star = starDune(x, z);
-  // Blend width shrinks with the star height so the outline has no step.
-  if (star > 0) dune = smax(dune, star, Math.min(6, star));
   const sAmp = lastStarAmp;
-  if (star > 0) form = Math.max(form, sAmp);
-  const reliefRaw = dune - sh;
-  // T1b: corridors and pans are not dead flat: +-0.3 m swells stretched 2:1 along the wind,
-  // only on low relief, never on the salt pan.
-  const undK = profileV2 && guard > 0 ? (1 - smoothstep(0.4, 3, reliefRaw)) * (1 - W[SALT_R]) * guard : 0;
-  if (undK > 0) {
-    const und = 0.2 * N2.simplex(a / 120 + 17.3, c / 60 - 3.9) + 0.1 * N2.simplex(a / 50 - 8.1, c / 25 + 5.7);
-    dune += und * undK;
+  // Star dune slip weight: the cone's own slope above 0.5 (D4 not built: the cone stays).
+  const starLee = lastStarSlope > 0 ? smoothstep(0.45, 0.55, lastStarSlope) : 0;
+  // Revision 3 everywhere the site guards allow it; revision 2 (V1 inside the guards) where
+  // guard < 1, blended: h = mix(h_rev2, h_rev3, guard).
+  let dune = 0;
+  let form = 0;
+  let lee = 0;
+  let reliefRaw = 0;
+  if (profileV3 && guard > 0) {
+    dune = stackDunes(a, c, lin, t4, t2, t1, t3, true) + sh;
+    form = stackForm;
+    lee = stackLee;
+    if (star > 0) {
+      lee = star > dune ? Math.max(lee * smoothstep(0, 2, dune - star + 2), starLee) : lee;
+      dune = smax(dune, star, Math.min(6, star));
+      form = Math.max(form, Math.min(sAmp, 1.5 * star));
+    }
+    reliefRaw = dune - sh;
+    const undK = (1 - smoothstep(0.4, 3, reliefRaw)) * (1 - W[SALT_R]);
+    if (undK > 0) dune += undulation(a, c) * undK;
+  }
+  if (!profileV3 || guard < 1) {
+    let d2v = stackDunes(a, c, lin, t4, t2, t1, t3, false) + sh;
+    let f2 = stackForm;
+    let l2 = stackLee;
+    // Blend width shrinks with the star height so the outline has no step.
+    if (star > 0) {
+      l2 = star > d2v ? Math.max(l2 * smoothstep(0, 2, d2v - star + 2), starLee) : l2;
+      d2v = smax(d2v, star, Math.min(6, star));
+      f2 = Math.max(f2, Math.min(sAmp, 1.5 * star));
+    }
+    const r2 = d2v - sh;
+    // T1b: corridors and pans are not dead flat: +-0.3 m swells stretched 2:1 along the wind,
+    // only on low relief, never on the salt pan.
+    const undK = profileV2 && guard > 0 ? (1 - smoothstep(0.4, 3, r2)) * (1 - W[SALT_R]) * guard : 0;
+    if (undK > 0) d2v += undulation(a, c) * undK;
+    if (!profileV3 || guard <= 0) {
+      dune = d2v;
+      form = f2;
+      lee = l2;
+      reliefRaw = r2;
+    } else {
+      dune = d2v + (dune - d2v) * guard;
+      form = f2 + (form - f2) * guard;
+      lee = l2 + (lee - l2) * guard;
+      reliefRaw = r2 + (reliefRaw - r2) * guard;
+    }
   }
   const att0 = duneAttenuation(x, z);
   dune *= att0;
@@ -673,6 +956,7 @@ export function sampleTerrain(x, z) {
   S.tharn = tharnW;
   S.region = region;
   S.form = form * att;
+  S.lee = lee * att;
   S.relief = reliefRaw > 0 ? reliefRaw * att : 0;
   S.pot = Math.max(0.8 * lin, t4, t2, t1, sAmp) * att;
   S.lag = lag;
@@ -800,24 +1084,33 @@ export const FIRST_CAMP = Object.freeze({
   yaw: 0.35,
 });
 
-const DEFAULT_DIST = [4200, 4400, 4000, 4600, 3800, 4800, 3600, 4950, 3400, 3200, 3000, 2800, 2600];
+// `at` is [distance m, bearing degrees = atan2(z, x)] (docs/notes/v2-play.md 1.2): 3.0 to 3.7 km
+// from the First Camp, about as near as each region begins (the camp's own region reaches 3.0
+// to 3.4 km out). DEFAULT_DIST is only the fallback search, should a changed terrain spoil a spot.
+const DEFAULT_DIST = [3600, 3700, 3800, 3500, 3900, 4000, 4200, 4400, 4600, 4800, 3400, 3200, 3000];
+// Narrow Voice stands in the mouth of its canyon (`min`: the least weight of its own region, 0.85
+// elsewhere): further in, the Waker (95 m turning radius) cannot turn round to leave
+// (tools/ride-room.mjs).
+
+/** The beacon the first ride goes to: open dunes all the way (Narrow Voice is a little nearer). */
+export const FIRST_BEACON = 'ember-reed';
+
 const BEACON_DEFS = [
-  // Low Hum sits down on the floor of the hollow, near the oasis.
-  { id: 'low-hum', name: 'Low Hum', region: 'tharn', dist: [4800, 4750, 4850, 4700, 4650, 4900] },
-  { id: 'quiet-tooth', name: 'Quiet Tooth', region: 'kessamir', dist: DEFAULT_DIST },
-  { id: 'salt-bell', name: 'Salt Bell', region: 'saltglass', dist: DEFAULT_DIST },
-  { id: 'rib-lantern', name: 'Rib Lantern', region: 'ribs', dist: DEFAULT_DIST },
-  { id: 'ash-choir', name: 'Ash Choir', region: 'ashen', dist: DEFAULT_DIST },
-  { id: 'narrow-voice', name: 'Narrow Voice', region: 'narrows', dist: DEFAULT_DIST },
-  { id: 'ember-reed', name: 'Ember Reed', region: 'emberfall', dist: DEFAULT_DIST },
+  { id: 'low-hum', name: 'Low Hum', region: 'tharn', at: [3600, -62] },
+  { id: 'quiet-tooth', name: 'Quiet Tooth', region: 'kessamir', at: [3600, -96] },
+  { id: 'salt-bell', name: 'Salt Bell', region: 'saltglass', at: [3550, 170] },
+  { id: 'rib-lantern', name: 'Rib Lantern', region: 'ribs', at: [3630, 137.5] },
+  { id: 'ash-choir', name: 'Ash Choir', region: 'ashen', at: [3700, -21] },
+  { id: 'narrow-voice', name: 'Narrow Voice', region: 'narrows', at: [3036, 101.98], min: 0.5 },
+  { id: 'ember-reed', name: 'Ember Reed', region: 'emberfall', at: [3530, 49] },
 ];
 
 const CANDIDATE_ANG = [0, 0.08, -0.08, 0.16, -0.16, 0.24, -0.24, 0.32, -0.32, 0.4, -0.4];
 
 /** Flat, sand-covered and dry enough for a plinth that a player can walk up to. */
-function goodPlinthSite(x, z, regionIndex) {
+function goodPlinthSite(x, z, regionIndex, min = 0.85) {
   const r = regionWeights(x, z, W);
-  if (r !== regionIndex || W[regionIndex] < 0.85) return false;
+  if (r !== regionIndex || W[regionIndex] < min) return false;
   for (let k = 0; k < 9; k++) {
     const px = k === 0 ? x : x + 35 * Math.cos((k / 8) * Math.PI * 2);
     const pz = k === 0 ? z : z + 35 * Math.sin((k / 8) * Math.PI * 2);
@@ -836,8 +1129,11 @@ function chooseBeaconSites() {
     const ri = REGION_INDEX[def.region];
     const c = REGION_CENTERS[ri];
     const base = Math.atan2(c.z, c.x) + rng.range(-0.06, 0.06);
-    let found = null;
-    for (const dist of def.dist) {
+    const [atDist, atDeg] = def.at;
+    const ax = Math.round(Math.cos((atDeg * Math.PI) / 180) * atDist);
+    const az = Math.round(Math.sin((atDeg * Math.PI) / 180) * atDist);
+    let found = goodPlinthSite(ax, az, ri, def.min) ? { x: ax, z: az } : null;
+    for (const dist of found ? [] : DEFAULT_DIST) {
       for (const da of CANDIDATE_ANG) {
         const x = Math.round(Math.cos(base + da) * dist);
         const z = Math.round(Math.sin(base + da) * dist);
@@ -869,8 +1165,10 @@ for (const s of BEACON_SITES) {
   plinthCount++;
 }
 
-// Camp and beacon sites are frozen with the V1 profile; the world uses V2 from here on.
+// Camp and beacon sites are frozen with the V1 profile; the world uses V2 from here on, and
+// revision 3 outside the site guards (v2-terrain).
 profileV2 = true;
+profileV3 = true;
 
 /**
  * Height with the V1 (pre look-terrain) dune profile. Tests only.
@@ -879,9 +1177,32 @@ profileV2 = true;
  */
 export function heightAtV1(x, z) {
   profileV2 = false;
+  profileV3 = false;
   const h = sampleTerrain(x, z).h;
   profileV2 = true;
+  profileV3 = true;
   return h;
+}
+
+/**
+ * Height with the revision 2 heightfield (look-terrain T1b, before v2-terrain). Tests only.
+ * @param {number} x
+ * @param {number} z
+ */
+export function heightAtV2(x, z) {
+  profileV3 = false;
+  const h = sampleTerrain(x, z).h;
+  profileV3 = true;
+  return h;
+}
+
+/**
+ * Revision 3 dune cross-section for tests: a cell-filling transverse dune of height A in a
+ * cell of length lambda (the crest sits at lambda - lee). Returns the height; profileLee and
+ * profileMask are left as the profile set them.
+ */
+export function duneProfileV3Cell(u, A, lambda) {
+  return duneProfileR3(u, -1, A, lambda, Infinity);
 }
 
 /** Direct profile calls for tests: [v2, v1]. */

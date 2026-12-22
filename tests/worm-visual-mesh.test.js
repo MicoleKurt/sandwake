@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import * as wormMesh from '../src/worm/wormMesh.js';
-import { restRadius, ringLayout, ringLength, buildBodyGeometry, buildLipGeometry, LIP_GRID, RING, RADIAL } from '../src/worm/wormMesh.js';
+import { restRadius, ringLayout, ringLength, buildBodyGeometry, buildLipGeometry, grooveDepthK, grooveStones, STONES, SAIL, LIP_GRID, RING_KEEP, RADIAL } from '../src/worm/wormMesh.js';
 import { WORM, BODY } from '../src/worm/wormSim.js';
 
 // The Waker is a great ringed worm (docs/specs/waker-worm-design.md): a ringed tube with a
-// four-lipped mouth. The plates, sails, spines, membranes, beak petals and bone crest of the
-// earlier design are gone; these tests cover the ringed body and the lips that replaced them.
+// maw of four parted jaws. The plates, sails, spines, membranes, beak petals and bone crest of the
+// earlier design are gone; these tests cover the ringed body and the jaws that replaced them.
 
 function finite(arr) {
   for (let i = 0; i < arr.length; i++) if (!Number.isFinite(arr[i])) return false;
@@ -22,7 +22,7 @@ describe('waker radius', () => {
     expect(restRadius(150)).toBeCloseTo(WORM.R_TRUNK, 6);
     expect(restRadius(WORM.LENGTH)).toBeCloseTo(WORM.R_TAIL, 6);
     expect(restRadius(0)).toBeCloseTo(BODY.R_TIP, 6);
-    for (let s = BODY.NECK_S; s < WORM.LENGTH; s += 0.5) expect(restRadius(s + 0.5)).toBeLessThanOrEqual(restRadius(s) + 1e-9);
+    for (let s = 0; s < WORM.LENGTH; s += 0.5) expect(restRadius(s + 0.5)).toBeLessThanOrEqual(restRadius(s) + 1e-9);
   });
 });
 
@@ -35,19 +35,52 @@ describe('rings', () => {
     for (let i = 1; i < R.count; i++) expect(R.grooves[i].s).toBeGreaterThan(R.grooves[i - 1].s);
   });
 
-  it('keeps trunk rings 3 to 4.5 m long and grooves 0.5 to 0.9 m deep', () => {
-    let trunk = 0;
+  it('gives the trunk rings of every age: broad, plain and tight, no two alike in a row', () => {
+    const LS = [];
     for (let i = 0; i < R.count - 1; i++) {
       const g = R.grooves[i];
       if (g.s < 40 || g.s > WORM.LENGTH - 60) continue;
-      trunk++;
       const L = ringLength(R, i);
-      expect(L).toBeGreaterThanOrEqual(RING.MIN - 1e-9);
-      expect(L).toBeLessThanOrEqual(RING.MAX + 1e-9);
-      expect(g.d).toBeGreaterThanOrEqual(RING.DEPTH[0] - 1e-9);
-      expect(g.d).toBeLessThanOrEqual(RING.DEPTH[1] + 1e-9);
+      expect(L).toBeGreaterThan(1.2);
+      expect(L).toBeLessThan(7.5);
+      expect(g.d).toBeGreaterThan(0.15);
+      expect(g.d).toBeLessThanOrEqual(1.1 + 1e-9);
+      LS.push(L);
     }
-    expect(trunk).toBeGreaterThan(60);
+    expect(LS.length).toBeGreaterThan(60);
+    const mean = LS.reduce((x, y) => x + y, 0) / LS.length;
+    const sd = Math.sqrt(LS.reduce((x, y) => x + (y - mean) ** 2, 0) / LS.length);
+    expect(sd / mean).toBeGreaterThan(0.25);
+    expect(LS.filter((L) => L > 5).length).toBeGreaterThan(5);
+    expect(LS.filter((L) => L < 2.8).length).toBeGreaterThan(8);
+  });
+
+  it('leaves the harness grooves alone: depth never changes round the ring there', () => {
+    const near = R.grooves.filter((g) => g.s >= RING_KEEP[0] && g.s <= RING_KEEP[1]);
+    expect(near.length).toBeGreaterThan(6);
+    for (const g of near) for (let th = -3; th <= 3; th += 0.5) expect(grooveDepthK(g, th)).toBe(1);
+    // Elsewhere some grooves die out part of the way round, and none vanishes everywhere.
+    const fading = R.grooves.filter((g) => g.fk !== undefined);
+    expect(fading.length).toBeGreaterThan(15);
+    for (const g of fading) {
+      const ks = Array.from({ length: 60 }, (_, i) => grooveDepthK(g, (i / 60) * 2 * Math.PI - Math.PI));
+      expect(Math.min(...ks)).toBeLessThan(0.4);
+      expect(Math.max(...ks)).toBeGreaterThan(0.95);
+    }
+  });
+
+  it('puts stones only in grooves by the saddle, clear of the harness and the standing room', () => {
+    for (const p of ['low', 'medium', 'high', 'ultra']) {
+      const S = grooveStones(/** @type {any} */ (p));
+      expect(S.length).toBe(STONES[p]);
+      for (const q of S) {
+        expect(Math.abs(q.s - WORM.SADDLE_S)).toBeLessThan(16);
+        expect(Math.abs(q.s - SAIL.groove)).toBeGreaterThan(0.3);
+        expect(Math.abs(q.th) >= 0.17 || Math.abs(q.s - WORM.SADDLE_S) > 6).toBe(true);
+        expect(q.size).toBeLessThan(0.26);
+        expect(q.r).toBeLessThan(WORM.R_TRUNK + 0.3);
+      }
+    }
   });
 
   it('builds finite body chunks with near-unit normals at every tier', () => {
@@ -63,7 +96,7 @@ describe('rings', () => {
 });
 
 describe('mouth', () => {
-  it('builds the four lips at every preset with finite attributes', () => {
+  it('builds the four jaws at every preset with finite attributes', () => {
     for (const p of Object.keys(LIP_GRID)) {
       const g = buildLipGeometry(/** @type {any} */ (p));
       expect(g.getAttribute('position').count).toBeGreaterThan(0);

@@ -1,6 +1,6 @@
 # The Waker as a great worm
 
-Owner's direction, verbatim: "make it also look like sandworm, it look like dragon with scales at the back".
+Direction: the creature must read as a great burrowing worm, not as a dragon with scales on its back.
 
 This spec replaces the creature's look in `wp1-waker.md` and every mention of plates, sails and
 crest in `waker-scale.md`. Size, speeds, arrival, cameras and wake in `waker-scale.md` still hold.
@@ -23,7 +23,8 @@ All six go.
 
 A colossal burrowing worm: a plain, heavy, limbless, eyeless cylinder of ringed muscle, 420 m long
 and 38 m across. Its power comes from mass and plainness, not from ornament. In black silhouette
-from the side it is a smooth tube with fine ring notches and nothing sticking out.
+the body is a tube with fine ring notches and nothing sticking out, and the front is a gaping,
+ragged, toothed maw. The front is never a rounded end.
 
 ### Body
 - Section: circular, slightly flattened underneath (height about 0.92 of width). Radius profile as
@@ -56,22 +57,40 @@ from the side it is a smooth tube with fine ring notches and nothing sticking ou
   glow from within the groove, never a bright stripe, never an eye.
 
 ### Head (front 30 m)
-- A blunt rounded dome, like the end of a thumb, slightly narrower than the trunk. Rings tighten
-  toward the tip (down to about 1.5 m). No snout, no beak, no crest.
-- Mouth closed: four thick muscular lips meeting in a cross-shaped seam at the very tip, puckered,
-  with radial wrinkles running back into the first rings.
-- Mouth open (revised: the owner asked for an open head with many teeth): the four lips peel
-  back and outward into four broad lobes, to an opening about 46 m across, and the mouth is
-  FULL OF TEETH. Teeth line the inner face of every lobe and run on down the throat in spiral
-  rows, 600 to 900 in all at High (fewer on Low, by instancing and distance): thick, curved,
-  opaque teeth, 2.5 to 4 m long at the lip rim grading to 0.5 m deep in the throat, ivory to
-  amber-brown with darker worn tips and sand-stained bases, set in dark gum ridges, the rows a
-  little irregular, a few broken or missing. Behind them the gullet is ribbed and falls away to
-  black, with a faint teal glow far down. The teeth fold flat as the lips close.
-- When it opens: on arrival when called (it rears and opens wide), on a breach, in the finale,
-  and now and then at rest. At cruise the mouth is closed or barely parted.
-- It must read as a huge mouth full of teeth from 30 m and from 300 m.
-- Senses: a ring of shallow dimples behind the lips, the colour of the hide. No eyes.
+
+**There is no closed mouth and no dome. Do not bring either back.** The first head tapered to a
+smooth rounded tip behind a collar groove, with four lips puckered into a slit. The owner rejected
+it: in outline it read as male genitals, at every distance. That came from the shape, not from the
+texture, so it can only be prevented by shape. `src/worm/mouth/jawShape.js` holds the layout and
+`tests/worm-head.test.js` holds the rules below.
+
+- As wide as the trunk all the way to the jaws (20.4 m radius at the front, 19 m on the trunk). No
+  taper, no neck, no cap, no collar groove; the groove at the root of the jaws is the faintest one.
+- Four heavy jaws reach forward, clearly uneven: the upper longest and heaviest (24 m) and split
+  deep and off centre; the lower a broad scoop (23 m); the sides shorter (20.6 and 21.7 m) and
+  standing well out past the trunk (rims 33 m off the axis at rest), so that the rider, who sees the
+  head from behind and above, still has open jaws and teeth in the outline. Clefts at least 12 m deep part them, seen from every side.
+- **Rest pose: a parted maw.** The jaws never meet. At least 12 m stays clear between opposite jaws,
+  dark inside, with teeth always in view. This is also the cruise pose. The front is blunt, ragged
+  and wider than tall.
+- Opening is the same jaws swinging wider while the throat distends, without a jump: about 79 m
+  wide and 75 m high across the rims when wide open.
+- Teeth, about 800 at High (fewer drawn on Low and at a distance):
+  - about 65 big front teeth, up to 7 m clear of the gum, on the torn rims and across the clefts. Uneven in size,
+    spacing and lean; some snapped to splintered stumps, some gone. They point ahead over the rim,
+    never up like horns and never back along the hide. Always drawn, from every side. Pointed,
+    never rounded pegs; every one is rooted in the flesh of its jaw and none comes out through the
+    hide. No row of points stands up along the upper jaw: that would be a crest;
+  - behind them, spiral rows of thick, curved, opaque teeth on the inner faces and on down the
+    throat, 2 to 4 m at the rim and smallest deep in the throat.
+  All old ivory to amber, brown toward the root, sand-stained, set in thick, dry, torn gum. Behind
+  them the gullet is ribbed and falls away to black, with a faint teal glow far down.
+- The body's rings, folds and cracks run on over the jaws without a border; calluses where the jaws
+  meet the sand; a dry torn rim. No smooth or shiny area, no pink or red flesh, no slit, no pucker.
+- When it opens wide: on arrival when called (it rears), on a breach, in the finale, and now and
+  then at rest. While it ploughs, sand runs from between the teeth.
+- It must read as a gaping jawed monster in pure black from 10 m to 1 km, by day, dusk and night.
+- No eyes, no snout, no beak, no crest.
 
 ### Tail
 - Tapers to a blunt rounded tip 3.5 m in radius; rings tighten toward it.
@@ -91,26 +110,29 @@ The creature is our own design. It must not copy the worms of any film, book or 
 
 - many teeth are wanted, but not the film design: no flat ring of long, thin, needle-like or
   translucent crystal teeth hanging like a curtain around a round hole. Ours are thick, curved,
-  opaque teeth in spiral rows on four lobes;
+  opaque teeth in spiral rows on four uneven jaws, led by big ragged teeth on the torn rims;
 - no three-lobed mouth;
 - no beak with tongue-like tentacles;
 - no hooks or prying tools used on its rings to ride or steer it.
 
-Ours is recognisable by the four-lobed mouth lined with spiral rows of thick curved teeth, the
+Ours is recognisable by four uneven parted jaws lined with spiral rows of thick curved teeth, the
 bark-like ringed hide, and the teal groove glow.
 
 ## 4. Acceptance captures
 
 The eight captures of `waker-scale.md` section 3, plus:
 
-1. Side silhouette at dusk, whole front half: a smooth ringed tube, nothing projecting.
-2. Head closed from 60 m, three-quarter: blunt dome, cross seam, no snout.
-3. Head open from 30 m: four lobes, hundreds of teeth in spiral rows, dark gullet; reads at once
+1. Side silhouette at dusk, whole front half: a ringed tube that ends in open, toothed, uneven jaws.
+   Black outline only (`wh-09`, `wh-15`, `wh-16`): nobody may see anything but a mouth.
+2. Head at rest from 60 m, three-quarter: a parted maw, no dome, no seam (`wh-01`).
+3. Head open from 30 m: four jaws, hundreds of teeth in spiral rows, dark gullet; reads at once
    as a mouth full of teeth, not a flower or a beak.
 3b. The same open mouth from 300 m as the worm rears on arrival: teeth still read.
 4. Hide from the saddle at 2 m: cracked leathery skin with sand in the grooves, no tiling.
 5. Flank passing 45 m from the Caller, golden hour: rings 3 to 4.5 m read against the person.
 6. Night, surging: groove glow visible, body still dark.
+
+The head has its own views, `tools/views/v2-worm-head.json`.
 
 Pass rule for all: a viewer shown the frame with no caption says "giant worm", not "dragon",
 "snake", "centipede" or "machine".

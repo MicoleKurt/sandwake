@@ -26,7 +26,8 @@ import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometr
 import { createNoise } from '../core/noise.js';
 import { mulberry32, hash2 } from '../core/rng.js';
 import { BEACON_SITES, FIRST_CAMP, CHART_HALF, REGION_INDEX, sampleTerrain, heightAt as hfHeightAt } from './heightfield.js';
-import { createRockMaterial, useRockShadows, setRockTier, hardnessAt, paletteForRegion, strataY, jointAt, PALETTE } from './rockMaterial.js';
+import { regionWeights } from './regions.js';
+import { createRockMaterial, getRockResources, useRockShadows, setRockTier, hardnessAt, paletteForRegion, strataY, jointAt, PALETTE } from './rockMaterial.js';
 import { buildStone } from './rockLook/stoneShape.js';
 import { FORM_LOD, setFormationTier, formationFieldLook, formationTopExtra, cleanFormationNet, formationVertexLook, splitCreasesSliced } from './rockLook/formationShape.js';
 import { paveTuckNoise, setPaveRing } from './rockLook/pavementLook.js';
@@ -384,7 +385,7 @@ export function pavementMeanAt(x, z) {
   const s = sampleTerrain(x, z);
   const h = s.h;
   const e = s.rock - s.sandTop;
-  if (e <= -0.3) return h;
+  if (e <= -0.3 || underCliff(x, z, h)) return h;
   const k = smoothstep(-0.3, 0.3, e);
   const dome = PAVE.DOME * (0.7 + 0.3 * Math.sin(x * 0.31 + z * 0.17) * Math.sin(z * 0.23 - x * 0.11));
   return Math.max(h, h + k * (PAVE.LIFT + 0.7 * dome + 0.5 * PAVE.STEP) - (1 - k) * PAVE.TUCK);
@@ -446,6 +447,7 @@ export function paveVertex(ix, iz, exclude, out) {
   const s = sampleTerrain(x, z);
   const h = s.h;
   let e = s.rock - s.sandTop;
+  if (e > -0.6 && underCliff(x, z, h)) e = -1;
   if (exclude && e > -1 && exclude(x, z)) e = -1;
   // The slope neighbours are lattice points: cached, the same values for tile and query.
   const hx = latticeH(ix + 1, iz) - latticeH(ix - 1, iz);
@@ -456,6 +458,33 @@ export function paveVertex(ix, iz, exclude, out) {
   out.e = e;
 }
 setLatticeField((x, z) => sampleTerrain(x, z).h);
+
+const FOOT_REACH = 7; // lattice steps (4.2 m)
+const FOOT_RISE = 1.8;
+let narrowsCx = NaN;
+let narrowsCz = NaN;
+let narrowsHere = false;
+const NARROWS_W = new Float64Array(8);
+/**
+ * True on the strip at the foot of a canyon wall (and on its narrow benches) in the Narrows,
+ * where no pavement is laid: a sheet of plates a few metres wide there was a smooth, raised, cloudy
+ * ribbon with teeth climbing the wall. The terrain's own rock, sand and fallen blocks lie
+ * there instead. Used by every pavement LOD and by the standing height, so they agree.
+ */
+function underCliff(x, z, h) {
+  const cx = Math.floor(x / 48);
+  const cz = Math.floor(z / 48);
+  if (cx !== narrowsCx || cz !== narrowsCz) {
+    narrowsCx = cx;
+    narrowsCz = cz;
+    narrowsHere = regionWeights((cx + 0.5) * 48, (cz + 0.5) * 48, NARROWS_W) === REGION_INDEX.narrows;
+  }
+  if (!narrowsHere) return false;
+  const ix = Math.round(x / PAVE_CELL[0]);
+  const iz = Math.round(z / PAVE_CELL[0]);
+  const top = h + FOOT_RISE;
+  return latticeH(ix + FOOT_REACH, iz) > top || latticeH(ix - FOOT_REACH, iz) > top || latticeH(ix, iz + FOOT_REACH) > top || latticeH(ix, iz - FOOT_REACH) > top;
+}
 
 /** v2-props B1.5: steepest heightfield slope a pavement cell is emitted on. */
 const PAVE_MAX_SLOPE = STAND_MAX_SLOPE;
@@ -548,6 +577,7 @@ export function* buildPavementTile(world, tx, tz, lod, exclude) {
       const s = sampleTerrain(x0 + (i - 1) * cell, z0 + (j - 1) * cell);
       hh[j * V + i] = s.h;
       ee[j * V + i] = s.rock - s.sandTop;
+      if (ee[j * V + i] > -0.6 && underCliff(x0 + (i - 1) * cell, z0 + (j - 1) * cell, s.h)) ee[j * V + i] = -1;
       if (exclude && ee[j * V + i] > -1 && exclude(x0 + (i - 1) * cell, z0 + (j - 1) * cell)) ee[j * V + i] = -1;
     }
     if (j % 6 === 5) yield;
@@ -566,8 +596,12 @@ export function* buildPavementTile(world, tx, tz, lod, exclude) {
         const h0 = hh[j * V + i];
         let b = 0;
         for (const [di, dj] of [[1, 0], [0, 1], [1, 1], [-1, 0], [0, -1], [-1, -1], [1, -1], [-1, 1]]) {
+          // (not across a cliff: there the middle stands metres over the mean of a rim and its
+          // foot, and the lifted rim cells hung in the air over the edge)
+          const h1 = hh[(j + dj) * V + i + di];
+          if (Math.abs(h1 - h0) > 0.4 * cell) continue;
           const hm = hfHeightAt(x + di * cell * 0.5, z + dj * cell * 0.5);
-          b = Math.max(b, hm - 0.5 * (h0 + hh[(j + dj) * V + i + di]));
+          b = Math.max(b, hm - 0.5 * (h0 + h1));
         }
         bulge[j * V + i] = Math.min(1.5, b);
       }
@@ -876,8 +910,90 @@ export function* generateChunkSliced(world, cx, cz) {
       }
     }
   }
+  yield* cliffFootRubble(world, x0, z0, out);
   return new Float32Array(out);
 }
+
+/** Chance of a fall of rock per 3.2 m cell at a terrain cliff's foot, by region (as above). */
+const FOOT_RUBBLE = [0, 0, 0, 0, 0, 1, 0, 0];
+const FOOT_CELL = 3.2;
+const FOOT_BLOCK = 16;
+
+/**
+ * Broken rock at the foot (and on the benches) of the terrain's own cliffs in the Narrows: small
+ * falls of angular blocks close under the wall, thinning out away from it, bare stretches in
+ * between. All under the collider size (1.2 m), so walking is unchanged. Pure, like the layers.
+ * @param {object} world
+ * @param {number} x0 chunk min corner, metres
+ * @param {number} z0
+ * @param {number[]} out records are appended
+ */
+function* cliffFootRubble(world, x0, z0, out) {
+  const mid = world.regionAt(x0 + CONV.CHUNK / 2, z0 + CONV.CHUNK / 2);
+  let any = false;
+  for (let r = 0; r < 8; r++) if (FOOT_RUBBLE[r] && (mid.weights[r] ?? 0) > 0) any = true;
+  if (!any) return;
+  const n = { x: 0, y: 1, z: 0 };
+  const per = Math.round(FOOT_BLOCK / FOOT_CELL);
+  let work = 0;
+  for (let bj = 0; bj < CONV.CHUNK / FOOT_BLOCK; bj++) {
+    for (let bi = 0; bi < CONV.CHUNK / FOOT_BLOCK; bi++) {
+      if (++work % 8 === 0) yield;
+      // Blocks with no cliff in or beside them cost nine heights and nothing else.
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let k = 0; k < 9; k++) {
+        const h = world.heightAt(x0 + (bi - 0.25 + 0.75 * (k % 3)) * FOOT_BLOCK, z0 + (bj - 0.25 + 0.75 * Math.floor(k / 3)) * FOOT_BLOCK);
+        lo = Math.min(lo, h);
+        hi = Math.max(hi, h);
+      }
+      if (hi - lo < 5) continue;
+      yield;
+      for (let c = 0; c < per * per; c++) {
+        const gi = Math.round((x0 + bi * FOOT_BLOCK) / FOOT_CELL) + (c % per);
+        const gj = Math.round((z0 + bj * FOOT_BLOCK) / FOOT_CELL) + Math.floor(c / per);
+        const rand = mulberry32(hash32(CONV.SEED, gi, gj, 8));
+        const x = (gi + rand()) * FOOT_CELL;
+        const z = (gj + rand()) * FOOT_CELL;
+        const reg = world.regionAt(x, z);
+        for (let r = 0; r < 8; r++) FOOT_W[r] = reg.weights[r] ?? 0;
+        if (rand() >= weighted(FOOT_RUBBLE, FOOT_W) * smoothstep(-0.7, 0.1, N2.simplex(x / 26, z / 26))) continue;
+        if (nearExclusion(x, z, CONV.CAMP_CLEAR, CONV.BEACON_CLEAR)) continue;
+        // Under a wall: the ground stands 2.5 m higher somewhere within a reach that is mostly short.
+        const reach = 2.4 + 5.5 * rand() * rand();
+        const h0 = world.heightAt(x, z);
+        const a0 = rand() * TAU;
+        let wall = false;
+        for (let k = 0; k < 6 && !wall; k++) wall = world.heightAt(x + Math.cos(a0 + (k * TAU) / 6) * reach, z + Math.sin(a0 + (k * TAU) / 6) * reach) > h0 + 2.5;
+        if (!wall) continue;
+        const count = 5 + Math.floor(9 * rand());
+        const near = 1 - reach / 9;
+        for (let s = 0; s < count; s++) {
+          const a = rand() * TAU;
+          const d = s === 0 ? 0 : 0.5 + 1.8 * rand();
+          const px = x + Math.cos(a) * d;
+          const pz = z + Math.sin(a) * d;
+          const big = s === 0 ? 0.45 + 0.7 * rand() * (0.4 + 0.6 * near) : 0.16 + 0.5 * rand() * rand();
+          const variant = rand();
+          const sink = rand();
+          const yaw = rand() * TAU;
+          const tx = (rand() - 0.5) * 0.5;
+          const tz = (rand() - 0.5) * 0.5;
+          const tint = 0.38 * rand(); // (value of the block: aRock.x carries it as a fraction)
+          const priority = rand();
+          world.normalAt(px, pz, n);
+          if (n.y < 0.8) continue;
+          const surf = world.surfaceAt(px, pz);
+          if (surf === 'water') continue;
+          const type = big > 0.3 ? ROCK_TYPE.BLOCK : ROCK_TYPE.SCREE;
+          const base = surf === 'rock' ? pavementTopAt(world, px, pz) : world.heightAt(px, pz);
+          out.push(type, Math.floor(variant * VARIANTS[type]), px, base - (0.1 + 0.2 * sink) * big * 0.6, pz, yaw, tx, tz, big, priority, paletteForRegion(reg.index) + tint, base);
+        }
+      }
+    }
+  }
+}
+const FOOT_W = new Float64Array(8);
 
 // ---------------------------------------------------------------------------------------
 // Landmarks: formations and arches (pure planning, sliced geometry)
@@ -2721,6 +2837,9 @@ export function createScatterSystem(ctx) {
   const fs = (m) => (farShadow ? farShadow.install(m) : m);
   const rockMaterial = fs(createRockMaterial(ctx));
   const formMaterial = createRockMaterial(ctx, { formation: true });
+  // The terrain's own cliffs show the same baked block relief as the mesas.
+  const terrainUniforms = ctx.systems?.world?.terrain?.material?.uniforms;
+  if (terrainUniforms?.uWall) terrainUniforms.uWall.value = getRockResources(ctx.renderer, ctx.quality).uniforms.tRkWall.value;
   const crystalMaterial = fs(createRockMaterial(ctx, { mode: 'crystal' }));
   const saltMaterial = fs(createRockMaterial(ctx, { mode: 'salt' }));
   const root = new THREE.Group();

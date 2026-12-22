@@ -52,6 +52,7 @@ import {
 } from './textures.js';
 import { TERRAIN_SHADOW_GLSL, terrainShadowStubUniforms } from './terrainShadow.js';
 import { sampleLook, createPropLook } from './terrainLook/propLook.js';
+import { WALL_W, WALL_H, WALL_SLOPE } from './rockLook/wallBake.js';
 
 /** Number of wake points accepted by the shader. */
 export const WAKE_POINT_COUNT = 16;
@@ -188,6 +189,7 @@ uniform sampler2D uRock;
 uniform sampler2D uRockJ;
 uniform sampler2D uSalt;
 uniform sampler2D uStrata;
+uniform sampler2D uWall;
 uniform sampler2D uTileDetail;
 uniform vec2 uWindDir;
 uniform vec4 uWind;
@@ -268,6 +270,20 @@ float swGlitter( vec3 wp, vec3 N, vec3 H, float cell, float fp, float density ) 
 	float grain = 1.0 - smoothstep( 0.4 * rad, 0.8 * rad, dm );
 	return lobe * grain * ( 1.0 - smoothstep( 0.4, 0.8, fp / cell ) );
 }
+// Cliff relief (rockLook/wallBake.js, the tile the mesas use) at (metres along the wall, bed
+// metres) / k. Each row is shifted and half of them mirrored, so no repeat climbs the wall.
+// xy slope along and up, z height 0..1, w cavity.
+vec4 swWall( vec2 p, vec2 dx, vec2 dy, float k ) {
+	p /= k;
+	float row = floor( p.y / ${f(WALL_H)} );
+	vec2 h = fract( sin( vec2( row + k, row * 1.7 + k * 3.1 ) * vec2( 12.9898, 78.233 ) ) * 4375.545 );
+	float m = h.y < 0.5 ? -1.0 : 1.0;
+	vec2 s = vec2( m / ${f(WALL_W)}, 1.0 / ${f(WALL_H)} );
+	vec4 t = textureGrad( uWall, p * s + vec2( h.x, 0.0 ), dx * s / k, dy * s / k );
+	t.xy = ( t.xy - 0.5 ) * ${f(WALL_SLOPE)};
+	t.x *= m;
+	return t;
+}
 vec2 swR2Uv( vec2 q ) {
 	return swRot( q, 0.16 ) / ${f(RIPPLE_TILE_M * R2_SCALE)} + 0.37;
 }
@@ -282,9 +298,11 @@ vec3 swP = vSwWorld;
 vec3 swV = normalize( cameraPosition - swP );
 float swDist = length( cameraPosition - swP );
 // Screen-space derivatives taken outside any branch, so textureGrad() inside branches
-// filters correctly.
-vec3 swDPx = dFdx( swP );
-vec3 swDPy = dFdy( swP );
+// filters correctly. From the position relative to the camera: thousands of metres from the
+// origin a world coordinate steps by 0.2 to 0.5 mm, a tenth of a near pixel, and the noise in
+// the derivatives (and in the drawn triangle's normal below) speckled close walls.
+vec3 swDPx = ( vec4( dFdx( -vViewPosition ), 0.0 ) * viewMatrix ).xyz;
+vec3 swDPy = ( vec4( dFdy( -vViewPosition ), 0.0 ) * viewMatrix ).xyz;
 float swFpMax = max( length( swDPx ), length( swDPy ) );
 float swFp = sqrt( length( swDPx ) * length( swDPy ) ); // geometric footprint (aniso filtering)
 
@@ -307,6 +325,27 @@ vec3 swN0 = normalize( vec3( -swMs.x, 1.0, -swMs.y ) );
 vec3 swVN = normalize( ( vec4( vNormal, 0.0 ) * viewMatrix ).xyz );
 float swSteep = 1.0 - smoothstep( 0.55, 0.75, min( swN0.y, swVN.y ) );
 swN0 = normalize( mix( swN0, swVN, swSteep ) );
+// Cliffs: benches and risers are narrower than a coarse tile's samples, so its slopes alias (every
+// few metres a pixel column took the face for flat ground: pale bars down the wall). The drawn
+// triangle spans them and gives the true mean slope. Rock steeper than any dune only.
+// swFace: the same for a triangle that joins the floor to the wall. Its lower half lies over
+// texels of deep sand, which painted it as a tall sand spike; the vertex mask (above 0 on any
+// triangle with a corner on rock) says it is part of the wall.
+float swCliff = 0.0;
+float swFace = 0.0;
+#ifndef SW_PROP
+vec3 swGN = cross( swDPy, swDPx );
+swGN = normalize( swGN.y < 0.0 ? -swGN : swGN + vec3( 0.0, 1e-9, 0.0 ) );
+swFace = ( 1.0 - smoothstep( 0.55, 0.72, swGN.y ) ) * smoothstep( 0.0, 0.02, vSwSurf.x );
+swCliff = max( swFace, ( 1.0 - smoothstep( 0.55, 0.72, swGN.y ) ) * smoothstep( 0.0, 0.12, swDet.b ) );
+vec3 swCn = mix( swVN, swGN, 0.45 + 0.3 * smoothstep( 60.0, 140.0, swDist ) );
+// A floor corner's normal points up and washed the foot of the wall out: there the slope is the
+// drawn triangle's, and the heading turns smoothly to the wall's own as the corners take over.
+vec2 swCh = swVN.xz + 0.6 * swGN.xz;
+swCh *= length( swGN.xz ) / max( length( swCh ), 1e-3 );
+swCn = mix( swCn, vec3( swCh.x, swGN.y, swCh.y ), swFace * smoothstep( 0.05, 0.3, swVN.y - swGN.y ) );
+swN0 = normalize( mix( swN0, swCn, swCliff ) );
+#endif
 
 // Wind frame: x along the prevailing wind (downwind), y along the crests.
 vec2 swW = uWindDir;
@@ -337,6 +376,7 @@ if ( swDet.b > 0.06 || swN0.y < 0.8 ) {
 	vec2 swSb = ( texture2D( uTileDetail, vSwTileUv + vec2( swTx.x, swTx.y ) ).rg + texture2D( uTileDetail, vSwTileUv + vec2( -swTx.x, swTx.y ) ).rg
 		+ texture2D( uTileDetail, vSwTileUv + vec2( swTx.x, -swTx.y ) ).rg + texture2D( uTileDetail, vSwTileUv - swTx ).rg ) * 0.25;
 	swNyB = 1.0 / sqrt( 1.0 + dot( swSb, swSb ) );
+	swNyB = mix( swNyB, swN0.y, swCliff );
 	swNyM = mix( swNyB, swN0.y, 0.3 );
 }
 #endif
@@ -346,6 +386,7 @@ swNyM += 0.05 * swN40;
 // Star dunes stand steeper than 0.8 in places and showed striped dark rock patches in the sand.
 float swRockSteep = smoothstep( 0.74, 0.6, swNyM ) * smoothstep( 0.0, 0.12, swDet.b );
 float swRockRaw = mix( clamp( swDet.b, 0.0, 1.0 ), swRockSteep, 1.0 - smoothstep( 0.62, 0.74, swNyM ) );
+swRockRaw = max( swRockRaw, swFace );
 float swRock = smoothstep( 0.32, 0.62, swRockRaw + 0.06 * swN40 );
 #ifdef SW_PROP
 // I2 props are sand however steep their own faces are.
@@ -747,23 +788,52 @@ vec3 swGravCol = mix( ${lin('#8A735C')}, ${lin('#7E6A58')}, smoothstep( 0.3, 0.6
 swGravCol = mix( swGravCol, ${lin('#5E5650')}, swDark );
 swGravCol = mix( swGravCol, ${lin('#6A4636')}, 0.15 ) * 0.9;
 if ( swGrav > 0.01 ) {
-	// Stones in 10 cm cells (one each, jittered), carried to ~12 m: own value (0.6-1.3),
-	// sand-filled gaps, and on Medium+ a domed normal so the sheet is a surface, not a tint.
+	// Two sizes of angular stones (3-10 cm and 1-3 cm) in turned grids, many cells empty and the
+	// stones in drifts, with grit and sand between. (One round stone in every 10 cm cell, its
+	// slope pointing inward, was a sheet of even dimples.)
 	float swGcF = swLayerFade( swFp, 0.12 );
 	if ( swGcF > 0.0 ) {
-		vec2 swGq = swP.xz / 0.1;
-		vec3 swGh = swHash32( floor( swGq ) + 19.1 );
-		vec2 swGd = ( fract( swGq ) - 0.5 - ( swGh.xy - 0.5 ) * 0.3 ) / ( 0.3 + 0.14 * swGh.z );
-		float swGr = length( swGd );
-		float swStone = 1.0 - smoothstep( 0.8, 1.0, swGr );
-		vec3 swGc = mix( ${lin('#8A735C')}, ${lin('#7E6A58')}, smoothstep( 0.3, 0.6, swLook.w ) );
-		swGc = mix( swGc, ${lin('#5E5650')}, swDark );
-		swGc = mix( swGc, ${lin('#6A4636')}, step( 0.85, swGh.x ) );
-		swGc *= 0.6 + 0.7 * swGh.y;
-		swGc = mix( swSand * 0.82, swGc, swStone );
+		vec3 swGmean = mix( ${lin('#8A735C')}, ${lin('#7E6A58')}, smoothstep( 0.3, 0.6, swLook.w ) );
+		swGmean = mix( swGmean, ${lin('#5E5650')}, swDark );
+		vec3 swGc = mix( swSand * 0.9, swGmean * 0.95, 0.3 );
+		vec2 swGsl = vec2( 0.0 );
+		float swGst = 0.0;
+#if SW_Q >= 1
+		const int swGn = 2;
+#else
+		const int swGn = 1;
+#endif
+		for ( int k = 0; k < swGn; k ++ ) {
+			float swGcell = k == 0 ? 0.21 : 0.068;
+			float swGa = k == 0 ? 0.47 : -0.83;
+			vec2 swGq = swRot( swP.xz, swGa ) / swGcell;
+			vec2 swGi = floor( swGq );
+			vec3 swGh = swHash32( swGi + 19.1 + 40.0 * float( k ) );
+			// Drifts of stones about a metre across, and bare sand between them.
+			float swGcl = 0.5 + 0.5 * swVNoise1( dot( swGi, vec2( 0.31, 0.17 ) ) * swGcell * 7.0 ) * swVNoise1( dot( swGi, vec2( -0.19, 0.29 ) ) * swGcell * 7.0 + 31.0 );
+			if ( swGh.z > 0.12 + 0.75 * swGcl * swGrav ) continue;
+			float swGz = fract( swGh.z * 37.0 );
+			float swGrd = 0.09 + 0.2 * swGz * swGz; // radius in cells (never leaves its cell)
+			vec2 swGd = ( fract( swGq ) - 0.5 - ( swGh.xy - 0.5 ) * 0.4 ) / swGrd;
+			float swGt = swGh.x * 40.0;
+			swGd = swRot( swGd, swGt );
+			swGd.y *= 1.15 + 0.6 * swGh.y;
+			// Outline: a broken pebble, the largest of three flats and a circle.
+			float swGr = max( max( 1.05 * swGd.x + 0.3 * swGd.y, -1.1 * swGd.x + 0.45 * swGd.y ), max( -1.12 * swGd.y, 0.9 * length( swGd ) ) );
+			float swGaa = clamp( swFp / ( swGrd * swGcell ), 0.08, 1.0 );
+			float swStone = 1.0 - smoothstep( 1.0 - swGaa, 1.0, swGr );
+			vec3 swGs = mix( swGmean, ${lin('#6A4636')}, step( 0.82, swGh.x ) ) * ( 0.5 + 0.65 * fract( swGh.y * 13.0 ) );
+			swGc *= 1.0 - 0.3 * ( 1.0 - smoothstep( 1.0, 1.5, swGr ) );
+			swGc = mix( swGc, swGs, swStone );
+			// (a slope: it falls away from the middle, so the stone stands up)
+			vec2 swGo = -swGd * vec2( 1.0, 1.4 ) * ( 0.25 + 0.75 * smoothstep( 0.35, 0.9, swGr ) );
+			swGsl = mix( swGsl, swRot( swGo, -swGt - swGa ), swStone );
+			swGst = max( swGst, swStone );
+		}
 		swGravCol = mix( swGravCol, swGc, swGcF );
 #if SW_Q >= 1
-		swSlope += swGd * swStone * 0.55 * swGcF * swGrav;
+		// (ripples do not run over a stone)
+		swSlope = mix( swSlope, swMs + 0.7 * swGsl, swGst * swGcF * min( swGrav * 1.5, 1.0 ) );
 #endif
 	}
 	swSand = mix( swSand, swGravCol, swGrav * 0.85 );
@@ -855,24 +925,52 @@ vec3 swNRock = swN0;
 float swAccum = 0.0;
 float swRockSun = 1.0;
 float swRockCav = 0.0;
+// (prop meshes are sand only: they must not even hold the rock samplers, some add their own)
+#ifndef SW_PROP
 if ( swRock > 0.002 ) {
 	vec3 swBw = pow( abs( swN0 ), vec3( 4.0 ) );
 	swBw /= ( swBw.x + swBw.y + swBw.z + 1e-5 );
 	float swSide = clamp( swBw.x + swBw.z, 0.0, 1.0 );
-	vec4 swSt = vec4( 0.0 ), swStU = vec4( 0.0 ), swStD = vec4( 0.0 ), swStA = vec4( 0.0 );
+	vec4 swSt = vec4( 0.0 );
 	float swYp = swP.y;
-	if ( swN0.y < 0.86 ) {
+	// Sides: block relief on the dominant side axis, at its own size and at 4.3 times (what a
+	// cliff shows from 100 m on). The axis is a world axis: a coordinate turned with the
+	// per-pixel normal, thousands of metres from the origin, drew contour moire on every wall.
+	float swFa = step( swBw.z, swBw.x );
+	vec4 swW1 = vec4( 0.0, 0.0, 0.4, 0.0 ), swW4 = swW1;
+	vec4 swD1 = vec4( 0.5, 0.5, 0.5, 0.0 );
+	float swUp = 0.0; // hardness 0.3 m up the section minus here: a bed overhanging this one
+	vec2 swWq = vec2( swFa > 0.5 ? swP.z : swP.x, swP.y );
+	vec2 swWqx = vec2( swFa > 0.5 ? swDPx.z : swDPx.x, swDPx.y );
+	vec2 swWqy = vec2( swFa > 0.5 ? swDPy.z : swDPy.x, swDPy.y );
+	// (Every pixel that shows any bed colour needs it: swBed below mixes by the blurred slope.
+	// Testing swN0.y alone left the colour black where the two slopes disagree at a ledge.)
+	if ( swN0.y < 0.86 || swNyB < 0.9 ) {
 		// Bed coordinate: horizontal, warped in 3D (bible 4: 2.5 n(0.015 p) + 0.35 n(0.11 p)).
 		swYp = swP.y + 2.5 * swVNoise3( swP * 0.015 ) + 0.35 * swVNoise3( swP * 0.11 + 7.1 );
-		float swSy = swYp / ${f(STRATA_REPEAT_M)};
-		vec2 swSyD = vec2( 0.0, length( vec2( swDPx.y, swDPy.y ) ) / ${f(STRATA_REPEAT_M)} );
-		swSt = textureGrad( uStrata, vec2( 0.5, swSy ), vec2( 0.0 ), swSyD );
+		swWq.y = swYp;
 		if ( swSide > 0.02 ) {
-			swStU = textureGrad( uStrata, vec2( 0.5, swSy + 0.0012 ), vec2( 0.0 ), swSyD );
-			swStD = textureGrad( uStrata, vec2( 0.5, swSy - 0.0012 ), vec2( 0.0 ), swSyD );
-			// Bed 30 cm above: a hard bed overhanging a soft one shades it from a high sun.
-			swStA = textureGrad( uStrata, vec2( 0.5, swSy + ${f(0.3 / STRATA_REPEAT_M)} ), vec2( 0.0 ), swSyD );
+			swW1 = swWall( swWq, swWqx, swWqy, 1.0 );
+			swW4 = swWall( swWq, swWqx, swWqy, 4.3 );
+#if SW_Q >= 1
+			// Near a corner of the plan the higher block of the two axes wins (no ghosting).
+			float swEven = ( swBw.x - swBw.z ) / max( swBw.x + swBw.z, 1e-4 );
+			if ( abs( swEven ) < 0.3 ) {
+				vec4 swO1 = swWall( vec2( swFa > 0.5 ? swP.x : swP.z, swYp ), vec2( swFa > 0.5 ? swDPx.x : swDPx.z, swDPx.y ), vec2( swFa > 0.5 ? swDPy.x : swDPy.z, swDPy.y ), 1.0 );
+				if ( swO1.z - swW1.z > abs( swEven ) * 2.0 ) { swW1 = swO1; swFa = 1.0 - swFa; swW4.x = 0.0; }
+			}
+			if ( swLayerFade( swFp, 0.06 ) > 0.01 ) swD1 = textureGrad( uRock, swWq / ${f(ROCK_TILE_M)}, swWqx / ${f(ROCK_TILE_M)}, swWqy / ${f(ROCK_TILE_M)} );
+#endif
 		}
+		// Bed colour steps from block to block instead of running as a ruled line.
+		float swSy = ( swYp + ( 0.45 * ( swW1.z - 0.4 ) + 1.3 * ( swW4.z - 0.4 ) ) * swSide ) / ${f(STRATA_REPEAT_M)};
+		vec2 swSyD = vec2( 0.0, length( vec2( swDPx.y, swDPy.y ) ) / ${f(STRATA_REPEAT_M)} );
+		// (thin beds melt together with distance)
+		swSyD.y = max( swSyD.y, ${f(1.2 / STRATA_REPEAT_M)} * smoothstep( 250.0, 1400.0, swDist ) );
+		swSt = textureGrad( uStrata, vec2( 0.5, swSy ), vec2( 0.0 ), swSyD );
+#if SW_Q >= 1
+		if ( swSide > 0.02 ) swUp = textureGrad( uStrata, vec2( 0.5, swSy + ${f(0.3 / STRATA_REPEAT_M)} ), vec2( 0.0 ), swSyD ).a - swSt.a;
+#endif
 	}
 	// Top: pavement. Joint / slab layer (19 m, warped by the macro field and turned 0.6 rad,
 	// so it never lines up) with parallax occlusion and self-shadow near the camera; 4 m
@@ -887,7 +985,8 @@ if ( swRock > 0.002 ) {
 		vec2 swJdy = swRot( swDPy.xz, 0.6 ) / swJT;
 		vec2 swHitW = swQ; // world-frame (warped) position of the visible surface
 #if SW_Q >= 1
-		float swPomF = swLayerFade( swFp, 0.05 ) * smoothstep( 0.6, 0.85, swN0.y );
+		// (Not at a flat view: the march crosses a joint in one step there and drew it as a comb.)
+		float swPomF = swLayerFade( swFp, 0.05 ) * smoothstep( 0.6, 0.85, swN0.y ) * smoothstep( 0.18, 0.4, swV.y );
 		if ( swPomF > 0.01 ) {
 			// Parallax occlusion through the slab heights (metres: B * RANGE + MIN).
 			vec2 swDir = swV.xz / max( swV.y, 0.15 );
@@ -936,55 +1035,51 @@ if ( swRock > 0.002 ) {
 		swTy2 = textureGrad( uRockJ, swRot( swHitW, 0.6 ) / swJT + 0.27, swJdx, swJdy );
 		if ( swFd1 > 0.01 ) swTy = textureGrad( uRock, ( swHitW - swWo ) / ${f(ROCK_TILE_M)}, swDPx.xz / ${f(ROCK_TILE_M)}, swDPy.xz / ${f(ROCK_TILE_M)} );
 	}
-	// Sides: the detail projected on both vertical planes, weighted (no hard switch).
-	vec4 swTs4 = vec4( 0.5, 0.5, 0.5, 0.0 );
 	vec3 swGSide = vec3( 0.0 );
-	float swFlute = 0.0;
+	float swWc = 0.0;
+	float swDust = 0.0;
 	if ( swSide > 0.02 ) {
-		float swWx = swBw.x / max( swSide, 1e-4 );
-		vec2 swSdx = vec2( 1.0, 2.2 ) / ${f(ROCK_TILE_M)};
-		vec4 swTx = vec4( 0.5, 0.5, 0.5, 0.0 ), swTz = vec4( 0.5, 0.5, 0.5, 0.0 );
-		if ( swWx > 0.03 ) swTx = textureGrad( uRock, swP.zy * swSdx, swDPx.zy * swSdx, swDPy.zy * swSdx );
-		if ( swWx < 0.97 ) swTz = textureGrad( uRock, swP.xy * swSdx + 0.5, swDPx.xy * swSdx, swDPy.xy * swSdx );
-		swTs4 = mix( swTz, swTx, swWx );
-		vec2 swSsx = ( swTx.xy - 0.5 ) * ${f(2 * ROCK_SLOPE_MAX)};
-		vec2 swSsz = ( swTz.xy - 0.5 ) * ${f(2 * ROCK_SLOPE_MAX)};
-		float swFdS = swLayerFade( swFp, 0.06 );
-		// Hard beds stand proud of soft ones: slope from the hardness change across beds.
-		float swLedge = clamp( ( swStU.a - swStD.a ) / ( 0.0024 * ${f(STRATA_REPEAT_M)} ), -3.0, 3.0 ) * 0.35 * swLayerFade( swFp, 0.4 );
-		// Vertical fluting: rills 1-3 m apart running down the face.
-		vec3 swTu = normalize( vec3( swN0.z, 0.0, -swN0.x ) + 1e-5 );
-		float swU = dot( swP.xz, swTu.xz );
-		float swUw = swU / 1.7 + 0.9 * swVNoise1( swP.y / 9.0 + 3.0 );
-		float swFl = ( swVNoise1( swUw + 0.05 ) - swVNoise1( swUw - 0.05 ) ) / 0.1;
-		swFlute = swFl * 0.18 * swLayerFade( swFp, 0.5 );
-		swGSide = vec3( 0.0, 0.0, 1.0 ) * swSsx.x * swWx * swFdS + vec3( 1.0, 0.0, 0.0 ) * swSsz.x * ( 1.0 - swWx ) * swFdS
-			+ vec3( 0.0, 1.0, 0.0 ) * ( mix( swSsz.y, swSsx.y, swWx ) * 2.2 * swFdS + swLedge ) + swTu * swFlute;
-		// Overhang shadow under a hard bed.
-		if ( swLit ) swRockSun *= 1.0 - 0.6 * swSide * clamp( ( swStA.a - swSt.a ) * 2.5, 0.0, 1.0 ) * smoothstep( 0.15, 0.6, swL.y ) * swLayerFade( swFp, 0.3 );
+		// Hard beds break into square blocks, soft ones weather round and shallow.
+		float swWh = mix( 0.5, 1.0, smoothstep( 0.25, 0.65, swSt.a ) );
+		vec2 swWs = swW1.xy * swWh + swW4.xy * mix( 0.45, 0.8, smoothstep( 8.0, 40.0, swDist ) ) * mix( 0.6, 1.0, swWh ) + ( swD1.xy - 0.5 ) * ${f(2 * ROCK_SLOPE_MAX)} * 0.8 * swLayerFade( swFp, 0.06 );
+		// A hard bed stands proud of the soft one under it and shades it from a high sun.
+		swWs.y += clamp( swUp * 1.2, -0.7, 0.7 ) * swLayerFade( swFp, 0.4 );
+		swGSide = vec3( swWs.x * ( 1.0 - swFa ), swWs.y, swWs.x * swFa );
+		swWc = swSide * max( swW1.w * mix( 0.6, 1.0, swWh ), swW4.w * 0.45 );
+		if ( swLit ) swRockSun *= 1.0 - 0.5 * swSide * clamp( swUp * 2.0, 0.0, 1.0 ) * smoothstep( 0.15, 0.6, swL.y ) * swLayerFade( swFp, 0.3 );
+		// Blown sand lies on the small ledges: where the relief turns up.
+		swDust = swSide * smoothstep( 0.5, 1.5, -swWs.y ) * ( 0.35 + 0.3 * swN40 );
 	}
 	// Slab layer slopes are physical in its rotated frame: turn them back to world axes.
 	vec2 swRs = ( swTy.xy - 0.5 ) * ${f(2 * ROCK_SLOPE_MAX)} * swFd1 + swRot( ( swTy2.xy - 0.5 ) * ${f(2 * ROCK_SLOPE_MAX)}, -0.6 ) * swLayerFade( swFp, 0.4 );
 	float swRh = mix( swTy.b, 0.5, 1.0 - swFd1 ) * 0.45 + swTy2.b * 0.55;
-	swRockCav = max( swTy.a * swFd1, swTy2.a * 0.9 * swLayerFade( swFp, 0.06 ) );
+	swRockCav = max( swTy.a * swFd1, swTy2.a * 0.9 * swLayerFade( swFp, 0.06 ) ) * ( 1.0 - swSide );
+	swRockCav = max( swRockCav, 0.75 * swWc );
 	vec3 swGTop = vec3( swRs.x, 0.0, swRs.y );
 	vec3 swGr = swGTop * swBw.y + swGSide * swSide;
 	swNRock = normalize( swN0 - ( swGr - dot( swGr, swN0 ) * swN0 ) );
 	// Albedo: pavement in its own palette (bleached beds to varnished red-brown), beds on
 	// faces, cavity AO 0.6.
-	float swH = mix( swRh, swTs4.b, swSide );
+	float swH = mix( swRh, mix( 0.5, swD1.b, swLayerFade( swFp, 0.06 ) ), swSide );
+	float swBlk = swSide * ( 0.6 * swW1.z + 0.4 * swW4.z - 0.4 );
 	vec3 swPave = mix( ${lin('#9A5E40')}, ${lin('#C9A983')}, smoothstep( -0.4, 1.4, swN170 + ( swTy2.b - 0.6 ) * 0.8 + 0.6 * swN40 ) );
 	swPave = mix( swPave, ${lin('#8E4B33')}, smoothstep( 0.2, 0.8, swTy2.a + 0.4 * swN40 ) * 0.5 );
 	swPave = mix( swPave, ${lin('#573A2E')}, smoothstep( 0.4, 0.8, swN40 * 0.7 + ( 0.6 - swTy2.b ) * 0.9 ) * 0.55 );
 	// Pavement vs bed colour from the blurred slope: terraced cliffs never show the mesh.
 	vec3 swBed = mix( swSt.rgb, swPave, smoothstep( 0.62, 0.9, swNyB ) );
 	swRockCol = swBed * ( 0.82 + 0.36 * swH ) * ( 1.0 - 0.6 * swRockCav );
-	swRockCol *= 1.0 + 0.08 * swN40 + 0.06 * swFlute;
-	if ( abs( swN0.y ) < 0.45 ) {
-		vec3 swTu2 = normalize( vec3( swN0.z, 0.0, -swN0.x ) + 1e-5 );
-		float swVar = smoothstep( 0.35, 0.8, textureGrad( uMacro, vec2( dot( swP.xz, swTu2.xz ) / 12.0, swP.y / 140.0 ) + 0.1, vec2( 0.0 ), vec2( 0.0 ) ).b ) * ( 1.0 - smoothstep( 0.2, 0.45, abs( swN0.y ) ) );
-		swRockCol = mix( swRockCol, ${lin('#573A2E')} * 1.2, swVar * 0.5 );
+	// Each block has its own value and a little of its own hue.
+	swRockCol *= ( 1.0 + 0.08 * swN40 ) * ( 1.0 + 0.5 * swBlk * vec3( 1.0, 0.92, 0.8 ) );
+	if ( swN0.y < 0.6 && swSide > 0.02 ) {
+		// Weathering streaks run down the face: narrow dark varnish in patches, pale leached lines
+		// between them (the macro tile's streak channel stood on end, filtered like any layer).
+		const vec2 swVk = vec2( 1.0 / 95.0, 1.0 / 43.0 );
+		vec4 swVt4 = textureGrad( uMacro, swWq.yx * swVk + 0.1, swWqx.yx * swVk, swWqy.yx * swVk );
+		float swVp = smoothstep( 0.42, 0.66, swVt4.b ) * ( 1.0 - smoothstep( 0.3, 0.6, swN0.y ) );
+		swRockCol = mix( swRockCol, ${lin('#573A2E')} * 1.1, 0.5 * swVp * smoothstep( 0.5, 0.78, swVt4.a ) );
+		swRockCol *= 1.0 + 0.1 * ( 1.0 - swVp ) * smoothstep( 0.45, 0.2, swVt4.a );
 	}
+	swRockCol = mix( swRockCol, swSand * 0.92, swDust * ( 1.0 - 0.6 * swDark ) );
 	// Ashen Stair basalt caps (#4A4541, not black), strongest on up-facing surfaces.
 	swRockCol = mix( swRockCol, ${lin('#4A4541')} * ( 0.8 + 0.5 * swH ) * ( 1.0 - 0.4 * swRockCav ), swDark * ( 0.55 + 0.45 * smoothstep( 0.5, 0.9, swN0.y ) ) );
 	// Sand drifted into hollows and onto ledges, thicker toward the sand edge. Driven by the
@@ -993,12 +1088,16 @@ if ( swRock > 0.002 ) {
 	float swHollow = ( 0.6 - swTy2.b ) * 0.5 + swTy2.a * 0.5 + swTy.a * 0.45 * swFd1 + ( 1.0 - swRock ) * 0.9 + swN40 * 0.15;
 	swAccum = smoothstep( 0.72, 0.9, swNyM ) * smoothstep( 0.42, 0.6, swHollow );
 	swAccum = max( swAccum, smoothstep( 0.82, 0.97, swNyM ) * 0.25 * ( 0.5 + 0.5 * swN40 ) );
+	// Open joints are filled most of the way everywhere, up to the wall: on a bare floor a single
+	// dark one read as a stray shadow line.
+	swAccum = max( swAccum, 0.65 * smoothstep( 0.5, 0.72, swNyM ) * smoothstep( 0.3, 0.7, swTy2.a ) );
 	// v2-join: beyond the pavement mesh the joints are too fine to hold sand, so a bare sloping
 	// slab read as one smooth striped sheet: drift lies on it in patches tens of metres wide.
 	swAccum = max( swAccum, 0.92 * smoothstep( 0.72, 0.88, swNyM ) * smoothstep( 0.02, 0.3, 0.75 * swN40 + 0.35 * swN170 ) * smoothstep( 90.0, 220.0, swDist ) );
 	swNRock = normalize( mix( swNRock, swNSand, swAccum ) );
 	swNRock = normalize( swNRock + vec3( -swPebSlope.x, 0.0, -swPebSlope.y ) * smoothstep( 0.5, 0.8, swN0.y ) );
 }
+#endif
 
 vec3 swAlb = mix( swSand, swSaltCol, swSalt );
 // (Ashen basalt: drifted sand on the ledges is mixed with dark grit, so far ledges do not
@@ -1165,6 +1264,16 @@ function flatCloud() {
   return flatCloudTex;
 }
 
+let flatWallTex = null;
+/** 1x1 smooth wall (no slope, no cavity). */
+function flatWall() {
+  if (!flatWallTex) {
+    flatWallTex = new THREE.DataTexture(new Uint8Array([128, 128, 102, 0]), 1, 1);
+    flatWallTex.needsUpdate = true;
+  }
+  return flatWallTex;
+}
+
 /** 1x1 flat tile-detail texture for materials not bound to a tile. */
 function flatDetail() {
   const t = new THREE.DataTexture(new Uint16Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);
@@ -1192,6 +1301,8 @@ export function createSandMaterial(tex, opts = {}) {
     uRockJ: { value: tex.rockJ },
     uSalt: { value: tex.salt },
     uStrata: { value: tex.strata },
+    /** Cliff relief tile: flat until the rock system has baked it (terrain.js binds it). */
+    uWall: { value: flatWall() },
     uWindDir: { value: new THREE.Vector2(PREVAILING_WIND.x, PREVAILING_WIND.z) },
     uWind: { value: new THREE.Vector4(PREVAILING_WIND.x, PREVAILING_WIND.z, 0.4, 0) },
     uWakePoints: { value: Array.from({ length: WAKE_POINT_COUNT }, () => new THREE.Vector4(0, 0, 0, 0)) },
@@ -1251,7 +1362,7 @@ export function createSandMaterial(tex, opts = {}) {
       onBeforeCompile(shader, tileUniforms);
       m.userData.shader = shader;
     };
-    m.customProgramCacheKey = () => `sandwake-terrain-8-q${tier}`;
+    m.customProgramCacheKey = () => `sandwake-terrain-10-q${tier}`;
     materials.add(m);
     return m;
   }
@@ -1293,7 +1404,7 @@ export function createSandMaterial(tex, opts = {}) {
       onBeforeCompile(shader, tileUniforms);
       m.userData.shader = shader;
     };
-    m.customProgramCacheKey = () => `sandwake-terrain-prop-8-q${tier}`;
+    m.customProgramCacheKey = () => `sandwake-terrain-prop-10-q${tier}`;
     materials.add(m);
     return m;
   }

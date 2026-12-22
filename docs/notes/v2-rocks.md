@@ -501,3 +501,30 @@ saves nothing or R3a cracks after two attempts**; the fallback for R3a is a larg
 
 `tools/v2r-probe.mjs`, Low, Intel UHD, two interleaved pairs on a busy machine, median frame of each
 2.5 s window: before 20.3 to 23.1 ms, after 16.2 to 20.7 ms. Medium, High and Ultra were not measured.
+
+## 10. Canyon walls of the Narrows (branch v3/canyon)
+
+These walls are the terrain mesh with `sandMaterial.js`, not `rockMaterial.js`. What was wrong:
+
+| Seen | Cause | Now |
+|---|---|---|
+| Ruled stripes | `bakeStrata` gave each thin bed any palette colour at full contrast; no relief on terrain cliffs | units of 4 to 14 m, colours pulled together, graded contacts; the baked wall relief at 1 and 4.3 times its size |
+| Moire | flutes and varnish used the per-pixel normal times world position; one noise read had no gradients, so no mips | dominant world axis, real gradients |
+| Black specks | bed colour was read only below one slope limit and mixed by another, so it stayed black between them | both use the same limits |
+| Pale bars past 100 m | coarse tile slopes alias the benches | the drawn triangle's normal is blended in on steep rock |
+| Dimples in the sand | lag gravel: one round stone per 10 cm cell, lit as a hollow | two sizes of angular stones, clustered, most cells empty, domed outward |
+| Teeth and a pink ribbon at the foot | pavement sheet laid up against the wall | no pavement within 4.2 m of a wall (`underCliff`), fallen blocks instead (`cliffFootRubble`) |
+| Tall sand spikes against slot walls | a steep triangle from floor to wall lies half over deep-sand texels, so its lower half was painted sand | steep triangle with a corner on rock (`vSwSurf.x`) is rock (`swFace`), with the triangle's slope |
+| Pixel speckle on close walls | not the shadow map (still there with it off): derivatives of a world position thousands of metres out are noisy, and so was the triangle normal | derivatives of the camera-relative position |
+| Dark or comb-like lines on the bare floor | not the shadow map: joints of the rock floor texture; the parallax march stepped over them at a flat view | march fades out at a flat view, joints mostly sand-filled |
+
+Terrain heights are unchanged. Where the pavement sheet was removed, the standing height is the ground
+itself, 0.1 to 0.3 m lower. The terrain now uses all 16 texture units on High and Ultra: a new
+sampler there must replace one. Views: `tools/views/v3-canyon.json`.
+
+Low, integrated GPU, 30 m from the wall, two interleaved pairs, median frame: before 14.0 to 14.2 ms,
+after 14.4 to 15.0 ms. Medium, High and Ultra were not measured.
+
+Second round (spikes, speckle, floor lines), Low, integrated GPU, 30 m from the wall, two interleaved
+pairs: before 14.2 to 15.1 ms, after 14.1 to 14.2 ms. Known and older: on Low at golden hour a few
+narrow sunlit patches show on shaded walls.

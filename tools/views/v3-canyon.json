@@ -1,0 +1,14 @@
+[
+  {"name":"canyon-10m-noon","x":24,"z":4100,"time":0.5,"yaw":0,"pitch":0.1,"settle":12,"js":"ctx.debug.ui?.clear?.();ctx.debug.rocks.view({ x: 26, z: 4056, eye: 1.7, yaw: 0.6, pitch: 0.08, fov: 62 });"},
+  {"name":"canyon-60m-noon","x":24,"z":4100,"time":0.5,"yaw":0,"pitch":0.1,"settle":4,"js":"ctx.debug.ui?.clear?.();ctx.debug.rocks.view({ x: 24, z: 4106, eye: 1.7, yaw: 0.15, pitch: 0.14, fov: 62 });"},
+  {"name":"canyon-400m-noon","x":24,"z":4100,"time":0.5,"yaw":0,"pitch":0.1,"settle":6,"js":"ctx.debug.ui?.clear?.();ctx.debug.rocks.view({ x: 24, z: 4460, eye: 8, yaw: 0.35, pitch: 0.04, fov: 45 });"},
+  {"name":"canyon-10m-golden","x":24,"z":4100,"time":0.71,"yaw":0,"pitch":0.1,"settle":12,"js":"ctx.debug.ui?.clear?.();ctx.debug.rocks.view({ x: 26, z: 4056, eye: 1.7, yaw: 0.6, pitch: 0.08, fov: 62 });"},
+  {"name":"canyon-60m-golden","x":24,"z":4100,"time":0.71,"yaw":0,"pitch":0.1,"settle":4,"js":"ctx.debug.ui?.clear?.();ctx.debug.rocks.view({ x: 24, z: 4106, eye: 1.7, yaw: 0.15, pitch: 0.14, fov: 62 });"},
+  {"name":"canyon-400m-golden","x":24,"z":4100,"time":0.71,"yaw":0,"pitch":0.1,"settle":6,"js":"ctx.debug.ui?.clear?.();ctx.debug.rocks.view({ x: 24, z: 4460, eye: 8, yaw: 0.35, pitch: 0.04, fov: 45 });"},
+  {"name":"canyon-gravel","x":24,"z":4100,"time":0.6,"yaw":0,"pitch":0.1,"settle":3,"js":"ctx.debug.ui?.clear?.();ctx.debug.rocks.view({ x: 24, z: 4096, eye: 1.7, yaw: 0.3, pitch: -0.6, fov: 60 });"},
+  {"name":"canyon-slot-noon","x":-1200,"z":3360,"time":0.5,"yaw":-1.2,"pitch":0.25,"settle":8,"js":"ctx.debug.ui?.clear?.();ctx.debug.rocks.view({ x: -1200, z: 3360, eye: 1.7, yaw: -1.2, pitch: 0.25, fov: 62 });"},
+  {"name":"canyon-slot-golden","x":-1200,"z":3360,"time":0.71,"yaw":0.4,"pitch":0.15,"settle":8,"js":"ctx.debug.ui?.clear?.();ctx.debug.rocks.view({ x: -1200, z: 3360, eye: 1.7, yaw: 0.4, pitch: 0.15, fov: 62 });"},
+  {"name":"canyon-near-golden","x":360,"z":3660,"time":0.71,"yaw":-2.7,"pitch":0.3,"settle":8,"js":"ctx.debug.ui?.clear?.();ctx.debug.rocks.view({ x: 360, z: 3660, eye: 1.7, yaw: -2.7, pitch: 0.3, fov: 62 });"},
+  {"name":"canyon-bay-golden","x":-840,"z":3660,"time":0.71,"yaw":-4.7,"pitch":0.18,"settle":8,"js":"ctx.debug.ui?.clear?.();ctx.debug.rocks.view({ x: -840, z: 3660, eye: 1.7, yaw: -4.7, pitch: 0.18, fov: 62 });"},
+  {"name":"canyon-floor-noon","x":26,"z":4056,"time":0.5,"yaw":0.35,"pitch":-0.12,"settle":8,"js":"ctx.debug.ui?.clear?.();ctx.debug.rocks.view({ x: 26, z: 4056, eye: 1.7, yaw: 0.35, pitch: -0.12, fov: 22 });"}
+]

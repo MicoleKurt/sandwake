@@ -622,42 +622,69 @@ const STRATA_PALETTE = [
   [212, 176, 134],
 ];
 
+/**
+ * Bed colours of the terrain's cliffs. Units of 4 to 14 m (cliff-formers from the paler half of
+ * the palette, slope-formers from the deeper half) keep a family likeness; the beds inside a
+ * unit differ by a little value and hue, and about half of the contacts grade into each other.
+ * (Every bed used to take any palette colour at full strength: cream against maroon every few
+ * metres, which read as painted stripes.)
+ */
 export function bakeStrata() {
   const H = STRATA_ROWS;
   const W = 4;
   const rand = mulberry32(0x57a7a);
   const data = new Uint8Array(W * H * 4);
   const rowM = STRATA_REPEAT_M / H;
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  const cols = [...STRATA_PALETTE].sort((a, b) => lum(a) - lum(b));
+  const half = cols.length / 2;
+  const mean = [0, 1, 2].map((c) => cols.reduce((t, col) => t + col[c], 0) / cols.length);
+  const base = new Float32Array(H * 3);
+  const shade = new Float32Array(H);
+  const hardness = new Uint8Array(H);
+  const soft = new Uint8Array(H); // half width (rows) of the graded contact at this row
   let y = 0;
+  let cliff = true;
   while (y < H) {
-    // Log-distributed bed thickness 0.3-4 m.
-    const thickM = 0.3 * Math.pow(4 / 0.3, rand() * rand() * 1.3);
-    const thick = Math.max(4, Math.round(thickM / rowM));
-    const col = STRATA_PALETTE[Math.floor(rand() * STRATA_PALETTE.length)];
-    const hard = rand() < 0.38 ? 190 + rand() * 65 : rand() * 90;
-    const tint = 0.88 + rand() * 0.22;
-    // Fine laminae inside a bed (random 1-4 rows, each its own shade: no regular period),
-    // and a dark varnish line on some bed tops.
-    const topLine = rand() < 0.45;
-    const lamAmp = 0.05 + 0.08 * rand();
-    let lamLeft = 0;
-    let lamShade = 1;
-    for (let k = 0; k < thick && y < H; k++, y++) {
-      if (lamLeft <= 0) {
-        lamLeft = 1 + Math.floor(rand() * rand() * 4.99);
-        lamShade = 1 + lamAmp * (rand() * 2 - 1);
-      }
-      lamLeft--;
-      let fine = 0.96 * lamShade + 0.03 * (rand() - 0.5);
-      if (topLine && k < 2) fine *= 0.72;
-      for (let x = 0; x < W; x++) {
-        const o = (y * W + x) * 4;
-        data[o] = Math.min(255, col[0] * tint * fine);
-        data[o + 1] = Math.min(255, col[1] * tint * fine);
-        data[o + 2] = Math.min(255, col[2] * tint * fine);
-        data[o + 3] = hard;
+    const unitEnd = Math.min(H, y + Math.round((4 + 10 * rand()) / rowM));
+    const unit = cols[Math.floor(rand() * half) + (cliff ? half : 0)];
+    const unitTint = 0.95 + 0.1 * rand();
+    while (y < unitEnd) {
+      // Log-distributed bed thickness 0.3-4 m.
+      const thickM = 0.3 * Math.pow(4 / 0.3, rand() * rand() * 1.3);
+      const thick = Math.max(4, Math.round(thickM / rowM));
+      const other = cols[Math.floor(rand() * cols.length)];
+      const k = 0.06 + 0.16 * rand();
+      const hard = rand() < (cliff ? 0.6 : 0.2) ? 190 + rand() * 65 : rand() * 90;
+      const tint = unitTint * (0.94 + 0.12 * rand());
+      const graded = rand() < 0.5 ? 3 + Math.floor(rand() * 9) : 1;
+      // Fine laminae inside a bed (random 1-4 rows, each its own shade: no regular period).
+      const lamAmp = 0.03 + 0.05 * rand();
+      let lamLeft = 0;
+      let lamShade = 1;
+      for (let q = 0; q < thick && y < unitEnd; q++, y++) {
+        if (lamLeft <= 0) {
+          lamLeft = 1 + Math.floor(rand() * rand() * 4.99);
+          lamShade = 1 + lamAmp * (rand() * 2 - 1);
+        }
+        lamLeft--;
+        for (let c = 0; c < 3; c++) base[y * 3 + c] = (mean[c] * 0.42 + unit[c] * (0.58 - k) + other[c] * k) * tint;
+        shade[y] = 0.97 * lamShade + 0.02 * (rand() - 0.5);
+        hardness[y] = hard;
+        soft[y] = graded;
       }
     }
+    cliff = rand() < (cliff ? 0.3 : 0.75);
+  }
+  for (y = 0; y < H; y++) {
+    const r = soft[y];
+    for (let c = 0; c < 3; c++) {
+      let sum = 0;
+      for (let q = -r; q <= r; q++) sum += base[((y + q + H) % H) * 3 + c];
+      const v = Math.min(255, (sum / (2 * r + 1)) * shade[y]);
+      for (let x = 0; x < W; x++) data[(y * W + x) * 4 + c] = v;
+    }
+    for (let x = 0; x < W; x++) data[(y * W + x) * 4 + 3] = hardness[y];
   }
   return { data, width: W, height: H };
 }

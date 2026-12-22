@@ -22,6 +22,7 @@
 import * as THREE from 'three';
 import { createNoise } from '../../core/noise.js';
 import { hash2 } from '../../core/rng.js';
+import { airColor } from './atmoLayers.js';
 
 const SEGMENTS = 720;
 const DEG = Math.PI / 180;
@@ -133,6 +134,9 @@ uniform float uNight;
 uniform float uStorm;
 uniform float uBeta;
 uniform float uLowSun;
+uniform float uSandK;
+uniform vec3 uAir;
+uniform vec4 uEnd;
 varying vec3 vDir;
 varying float vLayer;
 varying float vElTop;
@@ -151,7 +155,7 @@ void main() {
 	float dist = vLayer < 0.5 ? ${RANGE_DIST[0].toFixed(1)} : vLayer < 1.5 ? ${RANGE_DIST[1].toFixed(1)} : vLayer < 2.5 ? ${RANGE_DIST[2].toFixed(1)} : vLayer < 3.5 ? ${RANGE_DIST[3].toFixed(1)} : ${RANGE_DIST[4].toFixed(1)};
 	// Review 1: the dune ranks carry more of their sand tone (0.75, rock 0.4): at 0.4 the near
 	// rank read as a pale strip of horizon between the land's end and the rock ranges.
-	float k = ( vLayer > 2.5 ? 0.75 : 0.4 ) * exp( - 0.35 * uBeta * dist );
+	float k = ( vLayer > 2.5 ? uSandK : 0.4 ) * exp( - 0.35 * uBeta * dist );
 	// Paler (more air) toward the foot: the foot is 35% nearer the horizon colour.
 	k *= mix( 0.65, 1.0, smoothstep( 0.0, 1.0, el / max( vElTop, 1e-4 ) ) );
 	bool sand = vLayer > 2.5;
@@ -161,11 +165,19 @@ void main() {
 	if ( vLayer > 3.5 ) {
 		float az = atan( rd.z, rd.x );
 		float inner = vElTop * ( 0.52 + 0.2 * sin( az * 53.0 + 1.3 ) + 0.12 * sin( az * 131.0 + 4.1 ) );
-		k *= mix( 1.0, 0.62, smoothstep( inner - 2.0 * fw, inner + 2.0 * fw, el ) );
+		k *= mix( 1.0, mix( 0.78, 0.62, uLowSun ), smoothstep( inner - 2.0 * fw, inner + 2.0 * fw, el ) );
 	}
 	vec3 tone = ( sand ? uToneSand : uTone ) * ( 1.0 + ( sand ? 0.1 + 0.25 * uLowSun : 0.1 + 0.15 * uLowSun ) * vFace );
 	tone = mix( tone, hor * 0.6, uNight );
-	vec3 col = mix( hor, tone, min( k * ( 1.0 + 1.6 * uNight ), 0.9 ) );
+	// v2-light: the air in front of the rock ranges is blue, not the pale horizon, so they step
+	// back into the distance (less at their foot, where the dust lies).
+	float sunSide = clamp( mu * 0.5 + 0.5, 0.0, 1.0 );
+	vec3 air = sand ? hor : mix( hor, uAir, 0.5 * ( 1.0 - 0.75 * uLowSun * sunSide * sunSide * sunSide ) * smoothstep( 0.0, 0.7, el / max( vElTop, 1e-4 ) ) * ( 1.0 - uNight ) );
+	vec3 col = mix( air, tone, min( k * ( 1.0 + 1.6 * uNight ), 0.9 ) );
+	// Below the horizon every skirt is the colour the terrain ends in (same as the dome there):
+	// a tile that has not arrived yet reads as hazy ground, not as a hole with streaks.
+	vec3 foot = mix( hor, mix( uEnd.rgb, hor * 0.6, uNight ), uEnd.w ) * ( 1.0 - 0.15 * clamp( - el / 0.17, 0.0, 1.0 ) );
+	col = mix( foot, col, smoothstep( -0.006, 0.0, el ) );
 	col = mix( col, hor, uStorm );
 	gl_FragColor = vec4( max( col, vec3( 0.0 ) ), alpha );
 	#include <tonemapping_fragment>
@@ -230,6 +242,7 @@ export function createFarRanges(ctx, skyUniforms) {
   geoLow.setIndex(indexLow);
   geoLow.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2);
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2);
+  const end = { x: 0.4, y: 0.3, z: 0.2, w: 0 };
   const uniforms = {
     uSunDir: skyUniforms.uSunDir,
     uHorizon: skyUniforms.uHorizon,
@@ -240,6 +253,9 @@ export function createFarRanges(ctx, skyUniforms) {
     uNight: { value: 0 },
     uBeta: { value: 1e-4 },
     uLowSun: { value: 0 },
+    uSandK: { value: 0.75 },
+    uAir: { value: new THREE.Vector3() },
+    uEnd: { value: end },
   };
   const mat = new THREE.ShaderMaterial({
     name: 'sandwake-far-ranges',
@@ -258,7 +274,6 @@ export function createFarRanges(ctx, skyUniforms) {
     blendDst: THREE.OneMinusSrcAlphaFactor,
   });
   const mesh = new THREE.Mesh(geo, mat);
-  const end = { x: 0.4, y: 0.3, z: 0.2, w: 0 };
   mesh.name = 'far-ranges';
   mesh.frustumCulled = false;
   mesh.renderOrder = -999;
@@ -283,14 +298,24 @@ export function createFarRanges(ctx, skyUniforms) {
       t.set((TONE_ALBEDO.r * e0) / Math.PI, (TONE_ALBEDO.g * e1) / Math.PI, (TONE_ALBEDO.b * e2) / Math.PI);
       uniforms.uToneSand.value.set((SAND_ALBEDO.r * e0) / Math.PI, (SAND_ALBEDO.g * e1) / Math.PI, (SAND_ALBEDO.b * e2) / Math.PI);
       uniforms.uNight.value = L.night;
+      const low = Math.max(0, Math.min(1, (35 - elevDeg) / 25)) * sunUp;
+      uniforms.uLowSun.value = low;
+      // v3: by day the dune ranks take their colour from the air they stand in and hardly any from
+      // the pale horizon, or they are a flat strip of fog under the blue ranges.
+      const day = Math.max(0, Math.min(1, (elevDeg - 10) / 20));
+      const sandK = 0.75 + 0.4 * day;
+      uniforms.uSandK.value = sandK;
+      const air = airColor(L.zenith, L.mid, L.horizon, uniforms.uAir.value);
+      // v2-light: the dune ranks lie behind the same blue air as the streamed land in front of
+      // them (8 km of it), or they read as a beige strip between hazy land and blue ranges.
+      uniforms.uToneSand.value.lerp(air, (1.35 - 0.9 * low) * (1 - Math.exp(-L.betaAir * RANGE_DIST[4] * 2)) * (1 - L.night));
       uniforms.uBeta.value = L.betaDust;
-      uniforms.uLowSun.value = Math.max(0, Math.min(1, (35 - elevDeg) / 25)) * sunUp;
       const all = ctx.quality.name === 'high' || ctx.quality.name === 'ultra';
       const g = all ? geo : geoLow;
       if (mesh.geometry !== g) mesh.geometry = g;
       // A1: the near rank's foot colour, for the terrain's end (sky.js swFogEnd). Same terms as
       // the fragment shader at a face-on foot (vFace 0, el below the horizon).
-      const k4 = 0.65 * 0.75 * Math.exp(-0.35 * L.betaDust * RANGE_DIST[4]);
+      const k4 = 0.65 * sandK * Math.exp(-0.35 * L.betaDust * RANGE_DIST[4]);
       const ts = uniforms.uToneSand.value;
       end.x = ts.x;
       end.y = ts.y;

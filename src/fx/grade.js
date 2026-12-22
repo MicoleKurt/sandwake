@@ -4,12 +4,14 @@
  * within a few percent).
  *
  * Rows (v2-terrain spec section 8), blended by sun elevation, then toward the night row:
- *   noon (over 45 deg)   sat 1.04  contrast 0.20  shadow tint 0.05  high tint 0.02  bloom 0.06
- *   morning (20-40)      1.02      0.12           0.05              0.03            0.06
- *   golden (2-12)        0.97      0.08           0.08              0.07            0.07
- *   dusk (-6 to 1)       0.93      0.05           0.09              0.04            0.08
- *   dawn (am, 0-8)       0.95      0.07           0.08              0.04            0.07
- *   night                0.86      0.10           0.07              0.00            0.10
+ *   noon (over 45 deg)   sat 1.00  contrast 0.06  shadow tint 0.02  high tint 0.01  bloom 0.06
+ *   morning (30)         1.00      0.05           0.02              0.02            0.06
+ *   golden (7)           0.98      0.04           0.02              0.06            0.07
+ *   dusk (-3)            0.94      0.03           0.05              0.03            0.08
+ *   dawn (am, 4)         0.94      0.03           0.03              0.02            0.07
+ *   night                0.86      0.05           0.03              0.00            0.10
+ * The light table cools the shade and the film curve sets the contrast (v2-light steps 1-2), so
+ * these stay small.
  * @module fx/grade
  */
 
@@ -24,19 +26,19 @@ const HIGH_HUE = [1.26, 0.96, 0.61];
 
 // [elevation deg, sat, contrast, shadow tint weight, high tint weight, bloom]
 const PM_ROWS = [
-  [-3, 0.93, 0.05, 0.09, 0.04, 0.08],
-  [7, 0.97, 0.08, 0.08, 0.07, 0.07],
-  [30, 1.0, 0.09, 0.05, 0.03, 0.06],
-  [50, 1.0, 0.1, 0.05, 0.02, 0.06],
+  [-3, 0.94, 0.03, 0.05, 0.03, 0.08],
+  [7, 0.98, 0.04, 0.02, 0.06, 0.07],
+  [30, 1.0, 0.05, 0.02, 0.02, 0.06],
+  [45, 1.0, 0.06, 0.02, 0.01, 0.06],
 ];
 // Morning side: dawn is cooler and softer than golden, not a mirrored sunset.
 const AM_ROWS = [
-  [-3, 0.93, 0.05, 0.09, 0.04, 0.08],
-  [4, 0.95, 0.07, 0.08, 0.04, 0.07],
-  [30, 1.0, 0.09, 0.05, 0.03, 0.06],
-  [50, 1.0, 0.1, 0.05, 0.02, 0.06],
+  [-3, 0.94, 0.03, 0.05, 0.03, 0.08],
+  [4, 0.94, 0.03, 0.03, 0.02, 0.07],
+  [30, 1.0, 0.05, 0.02, 0.02, 0.06],
+  [45, 1.0, 0.06, 0.02, 0.01, 0.06],
 ];
-const NIGHT_ROW = [0, 0.86, 0.1, 0.07, 0.0, 0.1];
+const NIGHT_ROW = [0, 0.86, 0.05, 0.03, 0.0, 0.1];
 const ROW = [0, 0, 0, 0, 0, 0];
 
 function rowAt(rows, e) {

@@ -6,8 +6,8 @@
  *   -> AO (High+: 12/16 samples; off below High)             texture only, no swap
  *   -> Sun shafts (High+, only with a low sun near the frame) texture only, no swap
  *   -> Bloom (Medium+, threshold on lum * exposure, sun and speculars only)
- *   -> Tone pass: heat shimmer (High+), AO, shafts, exposure, ACES filmic (three's exact
- *      operator), black-level lift, time-of-day grade, sRGB encode, and - when no FXAA
+ *   -> Tone pass: heat shimmer (High+), AO, shafts, exposure, the film curve (fx/film.js),
+ *      black-level lift, time-of-day grade, sRGB encode, and - when no FXAA
  *      follows - vignette, grain and dither
  *   -> [FXAA on encoded colour (Medium/Low)] -> [vignette, grain, dither]
  *
@@ -27,6 +27,12 @@ import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { AOPass } from './ao.js';
 import { ShaftsPass } from './shafts.js';
 import { gradeFor } from './grade.js';
+import { FILM_GLSL } from './film.js';
+import { SAND_ALBEDO, luminance } from '../world/lightTable.js';
+
+const SAND_LUM = luminance(SAND_ALBEDO);
+/** @param {THREE.Color} c */
+const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 
 const VERT = /* glsl */ `
 varying vec2 vUv;
@@ -68,6 +74,8 @@ uniform sampler2D tShafts;
 uniform mat4 uProjInv;
 uniform float uExposure;
 uniform float uAO;          // AO strength (0 = off)
+uniform float uAmbFrac;     // sky's share of the light on sunlit flat ground
+uniform float uShadeLum;    // exposed luminance of shaded sand
 uniform float uShafts;      // shaft strength (0 = off)
 uniform vec3 uShaftCol;
 uniform float uShimmer;     // heat shimmer strength (0 = off)
@@ -105,30 +113,7 @@ float swNoise( vec2 p ) {
 	return mix( mix( a, b, f.x ), mix( c, d, f.x ), f.y );
 }
 
-// three.js ACESFilmicToneMapping, verbatim (includes the 1/0.6 pre-scale).
-vec3 swRRTAndODTFit( vec3 v ) {
-	vec3 a = v * ( v + 0.0245786 ) - 0.000090537;
-	vec3 b = v * ( 0.983729 * v + 0.4329510 ) + 0.238081;
-	return a / b;
-}
-vec3 swACES( vec3 color ) {
-	const mat3 ACESInputMat = mat3(
-		vec3( 0.59719, 0.07600, 0.02840 ),
-		vec3( 0.35458, 0.90834, 0.13383 ),
-		vec3( 0.04823, 0.01566, 0.83777 )
-	);
-	const mat3 ACESOutputMat = mat3(
-		vec3(  1.60475, -0.10208, -0.00327 ),
-		vec3( -0.53108,  1.10813, -0.07276 ),
-		vec3( -0.07367, -0.00605,  1.07602 )
-	);
-	color *= uExposure / 0.6;
-	color = ACESInputMat * color;
-	color = swRRTAndODTFit( color );
-	color = ACESOutputMat * color;
-	return clamp( color, 0.0, 1.0 );
-}
-vec3 swLinearToSRGB( vec3 c ) {
+${FILM_GLSL}vec3 swLinearToSRGB( vec3 c ) {
 	return mix( c * 12.92, 1.055 * pow( c, vec3( 1.0 / 2.4 ) ) - 0.055, step( vec3( 0.0031308 ), c ) );
 }
 
@@ -147,18 +132,18 @@ void main() {
 	float lumE = dot( hdr, vec3( 0.2126, 0.7152, 0.0722 ) ) * uExposure;
 	if ( uAO > 0.0 ) {
 		float ao = texture2D( tAO, vUv ).r;
-		// AO is mostly an ambient term: reduced (not removed) on sunlit surfaces so contacts
-		// still ground objects in the sun, and faded out in the darkest pixels, which are
-		// already in cast shadow (AO on top of a cast shadow crushes contacts to black).
-		float w = uAO * ( 1.0 - smoothstep( 0.18, 0.7, lumE ) * 0.5 ) * smoothstep( 0.02, 0.12, lumE );
-		hdr *= mix( 1.0, max( ao, 0.6 ), w );
+		// v2-light step 5: occlusion of the sky's light. Full in shade (where contact was missing),
+		// only the sky's share in the sun; light that does reach a crease has bounced off warm sand.
+		float lit = smoothstep( 1.3, 2.4, lumE / max( uShadeLum, 1e-4 ) );
+		float w = min( uAO, 1.0 ) * mix( 1.0, max( uAmbFrac, 0.35 ), lit ) * smoothstep( 0.004, 0.02, lumE );
+		hdr *= mix( vec3( 1.0 ), pow( vec3( max( ao, 0.35 ) ), vec3( 0.88, 1.0, 1.12 ) ), w );
 		if ( uAO > 1.5 ) { gl_FragColor = vec4( vec3( ao ), 1.0 ); return; } // debug view (post.debugAO): raw AO, 1 = open
 	}
 	// Shafts are light scattered by the air in front of a surface: full on the sky, growing
 	// with distance on the ground (near sand under a low sun got a pale ruled wedge before).
 	if ( uShafts > 0.0 ) hdr += texture2D( tShafts, vUv ).rgb * uShaftCol * uShafts * ( 1.0 - exp( - swViewDist( vUv ) / 500.0 ) );
 
-	vec3 c = swACES( hdr );
+	vec3 c = swFilm( hdr * uExposure );
 	c = c * ( 1.0 - 0.004 ) + 0.004;                        // black-level lift (veiling glare)
 	// Grade in display-linear: saturation, gentle split tone, storm wash.
 	c = mix( c, c * c * ( 3.0 - 2.0 * c ), uContrast );
@@ -184,7 +169,7 @@ void main() {
 }
 `;
 
-/** Exposure, AO and shafts compositing, ACES, grade and sRGB in one full-screen pass. */
+/** Exposure, AO and shafts compositing, film curve, grade and sRGB in one full-screen pass. */
 class TonePass extends Pass {
   constructor() {
     super();
@@ -198,6 +183,8 @@ class TonePass extends Pass {
         uProjInv: { value: new THREE.Matrix4() },
         uExposure: { value: 1 },
         uAO: { value: 0 },
+        uAmbFrac: { value: 0.3 },
+        uShadeLum: { value: 0.08 },
         uShafts: { value: 0 },
         uShaftCol: { value: new THREE.Vector3(1, 1, 1) },
         uShimmer: { value: 0 },
@@ -280,7 +267,7 @@ export function createPostSystem(ctx) {
     aoPass = null;
     const aoSamples = quality.aoSamples || 0;
     if (aoSamples > 0) {
-      aoPass = new AOPass(camera, { samples: aoSamples, radius: 2.5, intensity: 1.6, fadeFar: 150 });
+      aoPass = new AOPass(camera, { samples: aoSamples, radius: 1.2, intensity: 1.6, fadeFar: 420 });
       composer.addPass(aoPass);
     }
     shaftsPass = null;
@@ -373,10 +360,17 @@ export function createPostSystem(ctx) {
       u.uHighTint.value.fromArray(grade.highTint);
       u.uStormTint.value.set(0.77, 0.6, 0.4).multiplyScalar(1.25);
       u.uStorm.value = storm * 0.6;
-      u.uVignette.value = quality.grain ? 0.16 : 0;
-      u.uGrain.value = quality.grain ? 0.012 + 0.006 * night : 0;
+      u.uVignette.value = quality.grain ? 0.08 + 0.04 * night : 0;
+      u.uGrain.value = quality.grain ? 0.006 + 0.006 * night : 0;
       u.uProjInv.value.copy(camera.projectionMatrixInverse);
       u.uAO.value = aoPass ? (this.debugAO ? 2 : 1) : 0;
+      if (aoPass && world.atmo) {
+        const a = world.atmo.uniforms;
+        const eSky = lum(a.uSkyCol.value) * a.uSkyE.value;
+        const eKey = lum(a.uSunCol.value) * a.uSunE.value * Math.max(0, a.uKeyDir.value.y);
+        u.uAmbFrac.value = eSky / Math.max(1e-4, eSky + eKey);
+        u.uShadeLum.value = ((SAND_LUM * eSky) / Math.PI) * exposure;
+      }
       // Heat shimmer: sun higher than 40 deg only.
       u.uShimmer.value = quality.heatShimmer ? Math.max(0, Math.min(1, (Math.sin((elevDeg * Math.PI) / 180) - 0.64) * 4)) * (1 - storm) : 0;
 

@@ -573,6 +573,10 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
   /** Frames between far-shadow rebuilds. */
   const FS_EVERY = { low: 3, medium: 2, high: 1, ultra: 1 };
   let fsOn = false;
+  /** The strip holds a whole shadow of this Waker (else all sections are done at once). */
+  let fsWhole = false;
+  /** Metres a section must lie inside the shadow maps, beyond its own radius, to be left out. */
+  const FS_CLEAR = 24;
   const fsLight = { right: new THREE.Vector3(), up: new THREE.Vector3(), dir: new THREE.Vector3(), c: new THREE.Vector3() };
   const Y_UP = new THREE.Vector3(0, 1, 0);
 
@@ -1205,11 +1209,15 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
   }
 
   // ---- Far shadow ------------------------------------------------------------------------
+  /** Per section: does it throw any far shadow. */
+  const fsRow = new Uint8Array(FS_N);
   /**
-   * Project each section's silhouette along the sun onto the sand.
+   * Project the silhouette of sections n0, n0 + step, ... along the sun onto the sand. A section well inside the
+   * sun's own shadow maps draws nothing here, so its ground is not looked up either.
+   * @param {number} n0 @param {number} step
    * @returns {boolean} anything drawn
    */
-  function rebuildFarShadow() {
+  function rebuildFarShadow(n0, step) {
     const sun = world.sunDir;
     if (!sun || sun.y < 0.03) return false;
     const sky = ctx.systems?.world?.sky;
@@ -1246,9 +1254,25 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
     };
     const A = { x: 0, z: 0 };
     const B = { x: 0, z: 0 };
-    let any = false;
-    for (let n = 0; n < FS_N; n++) {
+    for (let n = n0; n < FS_N; n += step) {
       const i = Math.min(SPINE_NODES - 1, n * FS_STEP);
+      fsRow[n] = 0;
+      if (H > 0) {
+        // Seen along the light, a point and its shadow are in one place: the section's own place
+        // says whether its shadow, and that of the sections beside it, falls inside the maps.
+        const dx = nx(i) - fsLight.c.x, dy = ny(i) - fsLight.c.y, dz = nz(i) - fsLight.c.z;
+        const m = Math.max(Math.abs(dx * fsLight.right.x + dy * fsLight.right.y + dz * fsLight.right.z), Math.abs(dx * fsLight.up.x + dy * fsLight.up.y + dz * fsLight.up.z));
+        if (m + 1.3 * nR(i) + FS_CLEAR < 0.86 * H) {
+          for (let a = 0; a < FS_ACROSS; a++) {
+            const o = n * FS_ACROSS + a;
+            fsPos[o * 3] = nx(i);
+            fsPos[o * 3 + 1] = nSand(i);
+            fsPos[o * 3 + 2] = nz(i);
+            fsShade[o] = 0;
+          }
+          continue;
+        }
+      }
       const fxn = S[ROW + i * 4], fyn = S[ROW + i * 4 + 1], fzn = S[ROW + i * 4 + 2];
       // Light component across the body, then the silhouette direction (perpendicular to f
       // and to it).
@@ -1297,12 +1321,12 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
         const dist = Math.hypot(x - camera.position.x, z - camera.position.z);
         const sh = top ? strength * FS_PROFILE[a] * endFade * lit * (1 - cover) * (1 - sstep(1500, 3200, dist)) : 0;
         fsShade[o] = sh;
-        if (sh > 0.01) any = true;
+        if (sh > 0.01) fsRow[n] = 1;
       }
     }
     fsGeo.attributes.position.needsUpdate = true;
     fsGeo.attributes.aShade.needsUpdate = true;
-    return any;
+    return fsRow.includes(1);
   }
 
   // ---- Simulation and upload -------------------------------------------------------------
@@ -1592,9 +1616,14 @@ void main() { gl_FragColor = vec4( vec3( 1.0 - clamp( vShade, 0.0, 0.9 ) ), 1.0 
           lastSpine = null;
         }
       }
-      // The far shadow lies beyond the cascades: on Low and Medium it can lag a frame or two.
-      if (!(src && src.spine && visible)) fsOn = false;
-      else if (frame % FS_EVERY[preset] === 0 || !fsOn) fsOn = rebuildFarShadow();
+      // The far shadow lies beyond the cascades: on Low and Medium it can lag a frame or two, a
+      // third or half of it each frame (all of it every third frame was a beat of 5 ms and more).
+      if (!(src && src.spine && visible)) fsOn = fsWhole = false;
+      else {
+        const every = fsWhole ? FS_EVERY[preset] : 1;
+        fsOn = rebuildFarShadow(frame % every, every);
+        fsWhole = true;
+      }
       fsMesh.visible = fsOn;
       stepParticles(dt);
       upload();

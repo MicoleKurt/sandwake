@@ -6,7 +6,7 @@
  * until 25), Space jump (a short crouch, then the take-off), gravity, ground follow via heightAt (the feet sink
  * a little into deep sand), 15% slower on sand, uphill slows, slides down slopes steeper
  * than 38 degrees, wades in the oasis. Writes `ctx.state.player` and emits
- * `player:step {surface, sprint, side, x, z, speed}` once per foot strike of the Caller's
+ * `player:step {surface, sprint, side, x, z, speed, weight, drag}` once per foot strike of the Caller's
  * gait (docs/specs/v2-motion.md 9.1), `player:jump`, `player:land {speed}` (`region:enter`
  * is emitted by game/objectives.js). Ground acceleration is rate-limited (6 m/s^2 speeding
  * up, 8 braking or reversing, 14 to plant for a call) and the facing turns at most 5 rad/s
@@ -374,7 +374,7 @@ export function createPlayerSystem(ctx) {
         if (n > 0 && n < 4) {
           for (let c = lastPlant + 1; c <= plants.count; c++) {
             const e = plants.log ? plants.log[c % plants.log.length] : plants;
-            events.emit('player:step', { surface, sprint: !!e.sprint, side: e.side, x: e.x, z: e.z, speed: hs });
+            events.emit('player:step', { surface, sprint: !!e.sprint, side: e.side, x: e.x, z: e.z, speed: hs, weight: e.weight ?? 1, drag: e.drag ?? 0 });
           }
         }
         lastPlant = plants.count;

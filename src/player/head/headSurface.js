@@ -18,8 +18,8 @@ const gauss = (d, s) => Math.exp(-((d / s) ** 2));
 
 /** The line between the lips: its height at |x| (mm), shared by the mesh and the maps. */
 export function lipLineY(ax) {
-  const t = Math.min(1, ax / 24);
-  return -66.15 + 0.95 * Math.exp(-(((ax - 6.5) / 4.2) ** 2)) + 0.25 * Math.exp(-(((ax - 14) / 5) ** 2)) + 1.5 * t ** 2.4;
+  const t = Math.min(1, ax / 26.6);
+  return -66.15 + 0.45 * Math.exp(-(((ax - 6.5) / 4.2) ** 2)) + 0.25 * Math.exp(-(((ax - 14) / 5) ** 2)) + 1.7 * t ** 2.4;
 }
 
 // --- Asymmetry: small invented offsets, under 1.2 mm anywhere -------------------------------
@@ -55,10 +55,10 @@ function relief(x, y, f) {
   // Philtrum: a shallow groove between two soft columns that run into the bow's peaks.
   if (ax < 10 && y > -60 && y < -44.5 && f > 85) {
     const t = sstep(-46, -50, y) * (1 - sstep(-57, -59.4, y));
-    d += t * (0.35 * gauss(ax - 4.6, 1.5) - 0.45 * gauss(x, 2.2));
+    d += t * (0.45 * gauss(ax - 4.8, 1.7) - 0.6 * gauss(x, 2.4));
   }
   // The pale raised edge along the upper lip's border.
-  if (ax < 24 && y > -66 && y < -55 && f > 80) d += 0.16 * gauss(y - lipBorderUpper(ax) - 0.4, 1.3) * (1 - sstep(16, 21.5, ax));
+  if (ax < 24 && y > -66 && y < -55 && f > 80) d += 0.1 * gauss(y - lipBorderUpper(ax) - 0.4, 1.3) * (1 - sstep(16, 21.5, ax));
   // Groove round the nose wing.
   if (ax > 8 && ax < 23 && y > -48 && y < -26 && f > 78) {
     const r = Math.hypot((ax - 9.3) / 1.0, (y + 38) / 1.35);
@@ -66,13 +66,33 @@ function relief(x, y, f) {
   }
   // The mouth's corner: a small rounded node just outside it (round 9).
   if (ax > 20 && ax < 36 && y > -76 && y < -54 && f > 66) {
-    d += 0.6 * gauss(ax - 28.6, 2.8) * gauss(y + 65.4, 3.8);
+    d += 0.3 * gauss(ax - 32, 3.4) * gauss(y + 65.4, 4.4);
   }
   // The soft fold from the wing down past the mouth: a change of plane, no line (round 9).
   if (ax > 14 && ax < 48 && y > -70 && y < -34 && f > 60) {
     const t = Math.min(1, Math.max(0, (-36 - y) / 30));
     const q = ax - (17.6 + 14.2 * t ** 0.85);
-    d += (0.5 * gauss(q - 6.5, 5) - 0.5 * gauss(q, 3.8)) * sstep(0.08, 0.4, t) * (1 - sstep(0.6, 1, t));
+    d += (0.2 * gauss(q - 6.5, 6) - 0.25 * gauss(q, 4.6)) * sstep(0.08, 0.4, t) * (1 - sstep(0.6, 1, t));
+  }
+  // v3: the hollow under the lower lip, and the shallow trough from the eye's inner corner down over
+  // the cheek (without them the face is one inflated plane).
+  if (ax < 26 && y > -92 && y < -76 && f > 70) d -= 0.35 * gauss(y + 83.5, 3.8) * gauss(x, 13);
+  if (ax > 12 && ax < 46 && y > -34 && y < -8 && f > 58) {
+    const t = (ax - 16) / 24;
+    d -= 0.65 * gauss(y + 12.5 + 9 * t, 3.4) * sstep(-0.1, 0.15, t) * (1 - sstep(0.55, 1.1, t));
+  }
+  // Form of a lean face (v3): the brow bone with the shallow trough over it, the two rounds of the
+  // forehead, the temple's hollow, the cheekbone's edge and the hollow under it.
+  if (f > 30 && y > 6 && y < 72) {
+    d += 0.8 * gauss(y - 16 - 0.05 * ax, 6) * gauss(ax - 24, 15);
+    d -= 0.7 * gauss(y - 31, 7) * gauss(ax, 40);
+    d += 0.9 * gauss(y - 50, 12) * gauss(ax - 25, 15);
+    d -= 1.3 * gauss(y - 27, 15) * gauss(ax - 57, 9);
+  }
+  if (f > 20 && y < 0 && y > -80) {
+    // (Wide and shallow: a narrow edge over a deep hollow lit as a fold in card across the cheek.)
+    d += 0.4 * gauss(y + 17 - 0.35 * (ax - 46), 10) * gauss(ax - 48, 14);
+    d -= 0.55 * gauss(y + 48 + 0.4 * (ax - 44), 16) * gauss(ax - 47, 15);
   }
   // Voice box and the cords of the neck.
   d += 3.2 * gauss(x, 9) * gauss(y + 134, 11) * sstep(20, 40, f);
@@ -80,11 +100,11 @@ function relief(x, y, f) {
 }
 /** Upper red border of the lips at |x| (mm). */
 export function lipBorderUpper(ax) {
-  return ax < 5.5 ? -57.9 - 1.25 * (1 - ax / 5.5) ** 1.6 : -57.9 - 6.9 * ((ax - 5.5) / 19.9) ** 1.35;
+  return ax < 5.5 ? -58.1 - 1.1 * (1 - ax / 5.5) ** 1.6 : -58.1 - 6.6 * ((ax - 5.5) / 21.8) ** 1.42;
 }
 /** Lower red border of the lips at |x| (mm). */
 export function lipBorderLower(ax) {
-  return -75.8 + 10.9 * Math.min(1, ax / 25.4) ** 2.5;
+  return -75.3 + 10.5 * Math.min(1, ax / 27.4) ** 2.7;
 }
 
 // --- Atlas ------------------------------------------------------------------------------------
@@ -168,6 +188,7 @@ export function headSurface() {
     warp(P[o], P[o + 1], P[o + 2], w);
     for (let k = 0; k < 3; k++) P[o + k] += N[o + k] * r + w[k];
   }
+  easeCheeks(P, top.faces);
   N = vertexNormals(P, top.faces);
   const curv = curvature(P, N, top.faces);
 
@@ -221,6 +242,36 @@ export function browSurface(x, y, out) {
     for (let k = 0; k < 3; k++) out[1 + k] = w * N[a * 3 + k] + u * N[b * 3 + k] + v * N[c * 3 + k];
   }
   return best > 0 ? out : null;
+}
+
+/**
+ * The cheeks between the eye, the nose, the mouth and the ear eased over a wide band: the cage turns
+ * from the front of the face to its side within a finger's width there, and the edge of the light lay on
+ * that turn as a hard diagonal fold. The features round it keep their points.
+ */
+function easeCheeks(P, faces, passes = 110) {
+  const n = P.length / 3;
+  const W = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const ax = Math.abs(P[i * 3]);
+    const y = P[i * 3 + 1];
+    const m = sstep(22, 33, ax) * (1 - sstep(56, 66, ax)) * sstep(-94, -72, y) * (1 - sstep(-26, -8, y)) * sstep(6, 30, P[i * 3 + 2]);
+    W[i] = 0.75 * m * (1 - gauss(Math.hypot((ax - 24) / 10, (y + 65) / 8), 1));
+  }
+  const S = new Float64Array(n * 3);
+  const C = new Uint8Array(n);
+  for (const f of faces) for (const v of f) C[v]++;
+  for (let p = 0; p < passes; p++) {
+    S.fill(0);
+    for (const f of faces) {
+      if (!(W[f[0]] || W[f[1]] || W[f[2]] || W[f[3]])) continue;
+      for (let k = 0; k < 3; k++) {
+        const m = 0.25 * (P[f[0] * 3 + k] + P[f[1] * 3 + k] + P[f[2] * 3 + k] + P[f[3] * 3 + k]);
+        for (const v of f) S[v * 3 + k] += m;
+      }
+    }
+    for (let i = 0; i < n; i++) if (W[i]) for (let k = 0; k < 3; k++) P[i * 3 + k] += W[i] * (S[i * 3 + k] / C[i] - P[i * 3 + k]);
+  }
 }
 
 /** Area-weighted vertex normals of a quad mesh. */

@@ -135,6 +135,10 @@ const CASCADE_FN = /* glsl */ `
 // Sun shadow of this fragment after the light loop (1 = lit, cascades blended, strength
 // applied). Always declared so custom code can read it after lights_fragment_begin.
 float swSunShadow = 1.0;
+// v2-light step 3 (directional ambient): the sun-side horizon's extra irradiance, key azimuth.
+#define SW_AMBIENT
+uniform vec4 swHorSun;
+uniform vec4 swKeyH;
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
 // x = number of live sun cascades (world/shadows.js). Shared by reference across materials.
 uniform vec4 swShadowInfo;
@@ -185,13 +189,32 @@ let chunksInstalled = false;
 /** Shared uniform value (plain object so material clones keep the reference). x = cascade count. */
 const shadowInfo = { x: 1, y: 0, z: 0, w: 0 };
 
+/** Directional ambient inputs, written by sky.js every frame (plain objects, shared by reference). */
+export const ambientInfo = { horSun: { x: 0, y: 0, z: 0, w: 0 }, keyH: { x: 1, y: 0, z: 0, w: 0 } };
+
+// After the hemisphere light. The hemisphere only knows up from down: walls facing the glowing
+// side of the sky turn warm, the others stay blue. And the bounce comes from lit ground, so it
+// goes quiet where the sun is shadowed (the terrain has its own bounce term, SW_Q).
+const AMBIENT_BODY = /* glsl */ `
+	#if ( NUM_HEMI_LIGHTS > 0 ) && defined( SW_AMBIENT )
+	{
+		vec3 swNw = inverseTransformDirection( geometryNormal, viewMatrix );
+		irradiance += swHorSun.xyz * max( dot( swNw.xz, swKeyH.xz ), 0.0 );
+		#ifndef SW_Q
+		irradiance -= hemisphereLights[ 0 ].groundColor * ( 0.5 - 0.5 * swNw.y ) * 0.45 * ( 1.0 - swSunShadow );
+		#endif
+	}
+	#endif
+`;
+const HEMI_RE = /#if \( NUM_HEMI_LIGHTS > 0 \)[\s\S]*?#pragma unroll_loop_end\s*#endif/;
+
 /**
  * Uniforms to merge into a custom ShaderMaterial with `lights: true` that includes
  * `shadowmap_pars_fragment` and `lights_fragment_begin`.
- * @returns {{ swShadowInfo: { value: typeof shadowInfo } }}
+ * @returns {Record<string, { value: any }>}
  */
 export function cascadeUniforms() {
-  return { swShadowInfo: { value: shadowInfo } };
+  return { swShadowInfo: { value: shadowInfo }, swHorSun: { value: ambientInfo.horSun }, swKeyH: { value: ambientInfo.keyH } };
 }
 /** True once the shader patch is in place (false means three changed and we fell back). */
 export let cascadesPatched = false;
@@ -212,10 +235,13 @@ export function installCascadeChunks() {
   }
   const at = start + m.index;
   THREE.ShaderChunk.lights_fragment_begin = lfb.slice(0, at) + m[1] + DIR_LOOP_BODY + m[3] + lfb.slice(at + m[0].length);
+  if (HEMI_RE.test(THREE.ShaderChunk.lights_fragment_begin)) {
+    THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(HEMI_RE, (s) => s + AMBIENT_BODY);
+  } else console.warn('[shadows] three.js hemisphere block changed; no directional ambient');
   THREE.ShaderChunk.shadowmap_pars_fragment += CASCADE_FN;
   // Every built-in lit material gets the shared cascade-count uniform (by reference).
   for (const lib of Object.values(THREE.ShaderLib)) {
-    if (lib.uniforms && lib.uniforms.directionalLightShadows) lib.uniforms.swShadowInfo = { value: shadowInfo };
+    if (lib.uniforms && lib.uniforms.directionalLightShadows) Object.assign(lib.uniforms, cascadeUniforms());
   }
   cascadesPatched = true;
 }

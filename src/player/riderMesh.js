@@ -40,6 +40,7 @@ import { shadowHints } from '../world/shadows.js';
 import { createCallerHead } from './head/head.js';
 import { wornGoggleOrigin, wornStrapPath } from './head/hairGoggle.js'; // v2/face hook
 import { dismountPose, dismountWeight } from '../rideRig/dismountPose.js'; // v2-play
+import { padPoint, hideGap, BOOTS } from '../rideRig/footing.js'; // v3-rider
 import { patchBodyShader, tuneBodyMaterials, updateBodyUniforms, setBodyTier, bodyTier } from './body/shading.js';
 import { hemJitterBand } from './body/drape.js';
 import { createPosture } from './body/posture.js';
@@ -50,6 +51,7 @@ import {
   LATCH, BRAKE, INITIATE, SAND_SINK, stepLatch, brakeParams, pelvisBase, swayCurve, listCurve, chestLag, sandSink, stepSpring, stepCritical, rollAnkle,
   STANCE, SWING,
 } from './body/gait.js';
+import { createSandPattern, resetSandPattern, fadeSandPattern, applySandPattern } from './body/sandPattern.js'; // v3-gait
 
 const CONV = {
   /** Ankle height above the sole, metres. */
@@ -4052,6 +4054,7 @@ export function createRiderMesh(ctx) {
   const wish = { x: 0, z: 0, set: false, decel: BRAKE.decel };
   /** Walk-run latch, gait initiation, braking run, arm pendulums (fore-aft, turning), turn lead. */
   const latch = { on: false, w: 0 };
+  const unevenWalk = createSandPattern(); // v3-gait: the uneven walk over open sand
   let initK = 0;
   let brakeW = 0;
   let stopW = 0;
@@ -4124,7 +4127,7 @@ export function createRiderMesh(ctx) {
     side: 1,
     sprint: false,
     stomp: false,
-    log: Array.from({ length: PLANT_LOG }, () => ({ x: 0, z: 0, yaw: 0, side: 1, sprint: false, stomp: false })),
+    log: Array.from({ length: PLANT_LOG }, () => ({ x: 0, z: 0, yaw: 0, side: 1, sprint: false, stomp: false, weight: 1, drag: 0 })),
   };
   /** A reported strike from the feet: fill `plants` and its log. */
   const onStrike = (foot, rep) => {
@@ -4143,6 +4146,8 @@ export function createRiderMesh(ctx) {
     e.side = L.side;
     e.sprint = L.sprint;
     e.stomp = L.stomp;
+    e.weight = L.weight;
+    e.drag = L.drag;
     plants.count++;
   };
 
@@ -4215,6 +4220,25 @@ export function createRiderMesh(ctx) {
   const footPitch = { [-1]: 0, [1]: 0 };
   const footYaw = { [-1]: 0, [1]: 0 };
   const armQ = new THREE.Quaternion();
+  // v3-rider: standing on the pad. `seatW` is how far the rig is on the pad's own frame (a
+  // function of the ride's phase, so a load or a debug mount is seated at once), `holdW` how far
+  // the boots are held to it.
+  let seatW = 0;
+  let holdW = 0;
+  /** Getting off: the last leg pose of the way down, handed over to the feet on the sand. */
+  let landB = 0;
+  let landNew = false;
+  const landT = { [-1]: new THREE.Vector3(), [1]: new THREE.Vector3() };
+  const landP = { [-1]: 0, [1]: 0 };
+  const seatP = new THREE.Vector3();
+  const seatX = new THREE.Vector3();
+  const seatY = new THREE.Vector3();
+  const seatZ = new THREE.Vector3();
+  const seatQ = new THREE.Quaternion();
+  const bootT = new THREE.Vector3();
+  const bootN = new THREE.Vector3();
+  /** The live spine while the Caller is on the Waker or getting on or off, else null. */
+  const rideSpine = (st) => (!preview && st.worm?.present && (st.mode === 'riding' || st.mode === 'mounting') ? ctx.systems?.worm?.spine ?? null : null);
   let poseInitLow = false;
   let lowestHold = 0;
   const footN = { [-1]: new THREE.Vector3(0, 1, 0), [1]: new THREE.Vector3(0, 1, 0) };
@@ -4322,6 +4346,19 @@ export function createRiderMesh(ctx) {
     foot.nz = v2.z;
   };
 
+  /**
+   * Moving down a slope the hips travel along a line over the slope, low enough for the leg to
+   * reach the ground ahead, instead of going down onto every foot that lands and up again as he
+   * passes over it (13 cm a step at a run, and 10 cm in 6 frames as he set off). Returns what to
+   * add to the height of a foot at x, z (world metres).
+   */
+  const DOWN = 0.6;
+  function downLine(I, x, z) {
+    const along = (x - I.x) * I.tx + (z - I.z) * I.tz;
+    const k = smoothstep(0.05, 0.2, -I.rise) * smoothstep(-0.3, 1.1, I.v);
+    return k * I.rise * (DOWN * gaitP.Lf * I.S - along);
+  }
+
   /** Any foot in a gait swing (keeps the upper body moving until the last step lands). */
   function gaitSwinging() {
     return feetM.feet[-1].mode === SWING || feetM.feet[1].mode === SWING;
@@ -4337,6 +4374,7 @@ export function createRiderMesh(ctx) {
     leanSt.v = 0;
     latch.on = false;
     latch.w = 0;
+    resetSandPattern(unevenWalk);
     initK = 0;
     brakeW = 0;
     stopW = 0;
@@ -4406,6 +4444,27 @@ export function createRiderMesh(ctx) {
     I.pelFwd = -target[CH.pelZ];
     // The pelvis stands on the lowest planted foot (sunk in sand): the reach is measured there.
     I.pelY = target[CH.pelY] + lowestS;
+    // The hip joints as this frame will draw them (applyPose smooths the pelvis channels): a
+    // run's leg is a centimetre from straight at the push-off, ten degrees of knee.
+    {
+      const k = poseInit ? damp(CONV.smooth + 31 * moveW, dt) : 1;
+      const ch = (i) => (poseInit ? smoothPose[i] + (target[i] - smoothPose[i]) * k : target[i]);
+      euler.set(ch(CH.pelPitch), ch(CH.pelYaw), ch(CH.pelRoll), 'YXZ');
+      qa.setFromEuler(euler);
+      for (const side of SIDES) {
+        v1.copy((side > 0 ? B.hipR : B.hipL).position).applyQuaternion(qa);
+        v1.x += ch(CH.pelX);
+        v1.y += CONV.pelvisY + ch(CH.pelY) + lowestS - dropS;
+        v1.z += ch(CH.pelZ);
+        v1.multiplyScalar(S).applyQuaternion(root.quaternion);
+        const h = I.hip[side];
+        h.x = v1.x;
+        h.y = v1.y;
+        h.z = v1.z;
+      }
+      I.hipOn = poseInitLow && !feetReset;
+      I.hipK = k;
+    }
     // Stopping (section 9.2): the wish along the travel is nothing, or reversed.
     I.stop = onGround && stopNow;
     I.vStop = stopV;
@@ -4472,14 +4531,14 @@ export function createRiderMesh(ctx) {
           // so the pelvis does not sink onto it at every step (14 cm a step up a 0.53 grade).
           const along = (f.lx - I.x) * I.tx + (f.lz - I.z) * I.tz;
           if (along < 0) gy -= I.rise * along * smoothstep(0.05, 0.2, I.rise);
-        }
+        } else if (I.rise < -0.05) gy += downLine(I, f.lx, f.lz);
         fr.g = (gy - I.y) / S;
       } else {
         // A swing foot turns from the take-off ground's tilt to the landing's (gait.js).
         if (fr.swing) fr.n.set(f.nx, f.ny, f.nz).applyQuaternion(rigQWorldInv).normalize();
         else fr.n.lerp(Y_AXIS, damp(6, dt)).normalize();
         fr.g = f.mode === SWING ? (f.gy0 + (f.gy1 - f.gy0) * f.w - I.y) / S : 0;
-        fr.g1 = f.mode === SWING ? (f.gy1 - I.y) / S : 0;
+        fr.g1 = f.mode === SWING ? (f.gy1 + (I.rise < -0.05 ? downLine(I, f.gx1, f.gz1) : 0) - I.y) / S : 0;
         fr.w = f.mode === SWING && !f.timed ? f.w : 0;
       }
     }
@@ -4580,6 +4639,14 @@ export function createRiderMesh(ctx) {
     stopNow = !preview && onFoot && stopV > 0.05 && wishA < 0.3 && (wishL < 0.3 || wishA < -0.85 * wishL);
     brakeW += ((stopNow && stopV > BRAKE.step ? 1 : 0) - brakeW) * damp(12, dt);
     if (brakeW > 0.01) brakeParams(gaitP, brakeW);
+    // v3-gait: walking steadily over open sand his steps are uneven. Ordinary steps for a start,
+    // a stop, a sharp turn, a steep face or a storm, at once.
+    if (!preview) {
+      const straight = wish.set ? wishA > 0.82 * wishL : true;
+      const open = sand && onFoot && onGround && !stopNow && straight && wishL > 0.9 && vg > 0.9 && moveW > 0.8 && slideW < 0.1;
+      fadeSandPattern(unevenWalk, open ? (1 - smoothstep(0.16, 0.32, Math.abs(riseS))) * (1 - posture.state.brace) : 0, dt);
+      applySandPattern(unevenWalk, gaitP, feetM.Phi);
+    }
     stopW += ((stopNow && stopV > 0.4 ? 1 : 0) - stopW) * damp(10, dt);
     terrainK.base -= BRAKE.sink * stopW * clamp(vg / 2.5, 0, 1);
 
@@ -4673,7 +4740,7 @@ export function createRiderMesh(ctx) {
 
     // Pelvis height: vault at a walk, bounce with a flight arc at a run (clamped in applyPose).
     // Standing knees soft but not crouched (about 22 degrees; -0.02 read as a squat).
-    layer[CH.pelY] = pelvisCurve(Phi, gaitP, terrainK.base) * m - 0.008 * idleK + landY;
+    layer[CH.pelY] = (pelvisCurve(Phi, gaitP, terrainK.base) - gaitP.drop) * m - 0.008 * idleK + landY;
     // Initiation (v2-play 3.4): the weight goes over the foot that stays and a little ahead.
     const starting = !preview && wish.set && wishL > 0.3 && feetM.tGo < INITIATE.lean;
     initK += ((starting ? 1 : 0) - initK) * damp(starting ? 16 : 7, dt);
@@ -4684,7 +4751,8 @@ export function createRiderMesh(ctx) {
     const yawA = pelYawAmp(vg, r) * m;
     const pelYaw = yawA * -Math.cos(TAU * (Phi - 0.02 + TA));
     const pelRoll = lerp(0.075, 0.03, r) * listCurve(Phi) * m;
-    const swayA = lerp(lerp(0.035, 0.0195, clamp((vg - 0.7) / 0.9, 0, 1)), 0.012, r);
+    const hush = gaitP.hush * m; // v3-gait: a careful step, the weight well over the leg he stands on
+    const swayA = lerp(lerp(0.035, 0.0195, clamp((vg - 0.7) / 0.9, 0, 1)), 0.012, r) + 0.009 * hush;
     layer[CH.pelYaw] = pelYaw;
     layer[CH.pelRoll] = pelRoll + 0.05 * shiftV * idleK;
     layer[CH.pelX] = swayA * swayCurve(Phi, beta) * m + (0.034 * shiftV + 0.004 * Math.sin(clock * TAU * 0.3)) * idleK + 0.02 * clamp(sideS * 2, -1, 1) * m + 0.03 * feetM.standSide * initK;
@@ -4697,10 +4765,10 @@ export function createRiderMesh(ctx) {
     // Landing and crouching fold the trunk over the bent knees, the seat a little back.
     const fold = -landY;
     layer[CH.pelPitch] = -0.4 * lean - 0.02 * initK - 0.9 * fold;
-    layer[CH.pelZ] = -0.3 * Math.sin(lean) - 0.02 * initK + 0.35 * fold + 0.003 * Math.sin(clock * TAU * 0.19) * idleK;
+    layer[CH.pelZ] = -0.3 * Math.sin(lean) - 0.02 * initK + 0.35 * fold + 0.003 * Math.sin(clock * TAU * 0.19) * idleK + gaitP.lag * m;
     // Neutral stance: ears over shoulders over hips over ankles (section 12).
     const nod = 0.015 * r * Math.cos(4 * Math.PI * (Phi - 0.05)) * m;
-    layer[CH.spPitch] = -0.33 * lean - 0.03 * initK - 0.9 * fold - 0.03 * idleK + (-0.5 * (0.012 + 0.02 * E) * breath) * idleK;
+    layer[CH.spPitch] = -0.33 * lean - 0.03 * initK - 0.035 * hush - 0.9 * fold - 0.03 * idleK + (-0.5 * (0.012 + 0.02 * E) * breath) * idleK;
     layer[CH.chPitch] = -0.27 * lean - 0.02 * idleK + (0.012 + 0.02 * E) * breath * idleK - nod;
     // Shoulders against the hips: they lag by chestLag, a third of a cycle at a walk and half
     // at a run (with the arms). The spine bone undoes half of the pelvis's yaw (applyPose).
@@ -4728,7 +4796,7 @@ export function createRiderMesh(ctx) {
     // facing and tilt steady through the cycle. Moving, he looks where he goes.
     const chainRoll = pelRoll + spRoll + chRoll;
     const bob = pelvisCurve(Phi, gaitP) - pelvisBase(gaitP);
-    layer[CH.hdPitch] = 0.85 * lean + 1.2 * fold + nod - Math.atan(bob / 1.5) * m + 0.03 * idleK + headPitchLook + 0.04 * Math.sin(clock * 0.63) * idleK;
+    layer[CH.hdPitch] = 0.85 * lean + 0.02 * hush + 1.2 * fold + nod - Math.atan(bob / 1.5) * m + 0.03 * idleK + headPitchLook + 0.04 * Math.sin(clock * 0.63) * idleK;
     layer[CH.hdYaw] =
       clamp(headYaw * lerp(1, 0.35, m) + leadHead, -0.9, 0.9) - 0.9 * thorax + 0.22 * Math.sin(clock * TAU * 0.1 + 1.3) * Math.sin(clock * 0.37) * idleK;
     layer[CH.hdRoll] = -0.8 * chainRoll;
@@ -4759,7 +4827,7 @@ export function createRiderMesh(ctx) {
       const R = side > 0;
       // Arms read the gait speed, but never more than the body is doing: they settle as he stops.
       armPose(Phi, Math.min(vg, v + 0.4), side, r, armO, beta, elbowR);
-      const k = terrainK.arms * m * loose * (1 - 0.65 * stopW);
+      const k = terrainK.arms * m * loose * (1 - 0.65 * stopW) * (1 - 0.35 * hush);
       const extraSw = clamp(carry + side * armTurn.x, -0.4, 0.4) * hang;
       layer[R ? CH.shRp : CH.shLp] = armO.sh * k + extraSw - 0.12 * stopW * elbowR + 1.2 * fold + (R ? 0.0 : 0.03) * idleK;
       layer[R ? CH.elR : CH.elL] = armO.el * m + 0.5 * Math.max(-0.2, extraSw) + 1.5 * fold + (R ? 0.2 : 0.26) * idleK;
@@ -4865,7 +4933,7 @@ export function createRiderMesh(ctx) {
       layer[CH.wrLp] = 0.35;
       layer[CH.wrRp] = 0.35;
       // v2-callride: the standing stance with a rein in each fist replaces the kneel.
-      ctx.systems.rideRig?.pose?.(layer, CH, bounce);
+      ctx.systems.rideRig?.pose?.(layer, CH, bounce, dt);
       const off = dismountOf(st); // v2-play: getting off, to either side
       if (off) {
         dismountPose(layer, CH, off.k, off.side);
@@ -4938,6 +5006,48 @@ export function createRiderMesh(ctx) {
   }
 
   // ---------------------------------------------------------------------------------------
+  /** Move a rig-space point out of the drawn hide until it stands `clear` metres off it. */
+  function clearHide(spine, p, clear) {
+    bootT.copy(p).applyMatrix4(rigWorld);
+    const gap = hideGap(spine, bootT, bootN);
+    if (gap < clear) p.copy(bootT.addScaledVector(bootN, clear - gap).applyMatrix4(rigWorldInv));
+  }
+
+  /**
+   * On the way down no boot goes into the hide; on the sand the feet take over from the last pose
+   * of the way down in 0.2 s (at once, the knee turned 39 degrees in one frame).
+   */
+  function legsOffHide(dt, st, spine) {
+    if (spine && dismountOf(st)) {
+      for (const side of SIDES) {
+        clearHide(spine, footT[side], CONV.ankleH);
+        landT[side].copy(footT[side]);
+        landP[side] = footPitch[side];
+      }
+      landB = 1;
+      landNew = true;
+      return;
+    }
+    if (landB <= 0) return;
+    if (st.mode !== 'foot') {
+      landB = 0;
+      return;
+    }
+    if (landNew) {
+      landNew = false;
+      for (const side of SIDES) {
+        landT[side].sub(footT[side]);
+        landP[side] -= footPitch[side];
+      }
+    }
+    landB = Math.max(0, landB - dt / 0.2);
+    const e = landB * landB * (3 - 2 * landB);
+    for (const side of SIDES) {
+      footT[side].addScaledVector(landT[side], e);
+      footPitch[side] += landP[side] * e;
+    }
+  }
+
   /** Apply the smoothed pose to the bones, solving the legs onto the ground. */
   function applyPose(dt, st, info) {
     if (!poseInit) {
@@ -4980,17 +5090,35 @@ export function createRiderMesh(ctx) {
         }
       }
     }
+    // v3-rider: riding, the boots stay on two spots of the pad and turn with it.
+    const spine = rideSpine(st);
+    if (spine && holdW > 0.001) {
+      const e = holdW * holdW * (3 - 2 * holdW);
+      for (const side of SIDES) {
+        padPoint(spine, BOOTS[side].x, BOOTS[side].z, bootT, bootN);
+        bootT.applyMatrix4(rigWorldInv);
+        bootN.applyQuaternion(rigQWorldInv);
+        bootT.addScaledVector(bootN, CONV.ankleH);
+        footT[side].lerp(bootT, e);
+        footN[side].lerp(bootN, e).normalize();
+        footPitch[side] *= 1 - e;
+        footYaw[side] += (-side * 0.16 - footYaw[side]) * e;
+      }
+    }
+    legsOffHide(dt, st, spine);
     // In flight the pelvis keeps the last stance's ground.
     if (anyPlanted) lowestHold = lowest;
     else lowest = lowestHold;
     // A gait swing landing lower (downhill) takes the pelvis down with it over its second
-    // half, so the strike does not ask the clamp for a 10 cm drop at once.
+    // half, so the strike does not ask the clamp for a 10 cm drop at once (down a steep slope
+    // from the lift on: the first step of a start fell 4.5 cm in 4 frames).
+    const w0 = 0.5 - 0.5 * smoothstep(0.05, 0.25, -riseS);
     for (const side of SIDES) {
       const fr = footRig[side];
-      if (!fr.swing || fr.w <= 0.5) continue;
+      if (!fr.swing || fr.w <= w0) continue;
       const gk = P[side > 0 ? CH.gndR : CH.gndL];
       const g1 = fr.g1 * gk;
-      if (g1 < lowest) lowest += (g1 - lowest) * smoothstep(0.5, 1, fr.w);
+      if (g1 < lowest) lowest += (g1 - lowest) * smoothstep(w0, 1, fr.w);
     }
     // The pelvis follows the lowest planted foot down a slope, eased (no step in height).
     if (!poseInitLow) {
@@ -4999,6 +5127,7 @@ export function createRiderMesh(ctx) {
     }
     lowestS += (lowest - lowestS) * damp(18, dt);
     pel.position.set(P[CH.pelX], CONV.pelvisY + P[CH.pelY] + lowestS, P[CH.pelZ]);
+    if (spine && dismountOf(st)) clearHide(spine, pel.position, 0.17);
     setEuler(pel, P[CH.pelPitch], P[CH.pelYaw], P[CH.pelRoll], 'YXZ');
     // Solved height (section 7): no planted leg is asked to be longer than LEG.max. A foot
     // late in its stance that would need more than 2 cm leaves the ground instead (at 30 fps
@@ -5056,13 +5185,30 @@ export function createRiderMesh(ctx) {
     const dropRate = 0.6 * Math.max(dt, 1e-3);
     // ... and starts and ends softly (12 m/s^2).
     const dropAcc = 12 * dt * dt;
-    dropV = clamp(clamp(drop - dropS, -dropRate, dropRate), dropV - dropAcc, dropV + dropAcc);
-    dropS += dropV;
+    // (No time, no way: on a held clock the last speed carried the hips 14 cm down.)
+    if (dt > 0) {
+      dropV = clamp(clamp(drop - dropS, -dropRate, dropRate), dropV - dropAcc, dropV + dropAcc);
+      dropS += dropV;
+    }
     if (dropS <= 0) {
       dropS = 0;
       dropV = 0;
     }
     pel.position.y -= dropS + Math.min(dropS, 0.002);
+    // v3-rider: a leg never has to be longer than it is, so the boots stay down: the hips give.
+    if (spine && holdW > 0.001) {
+      let over = 0;
+      for (const side of SIDES) {
+        const hip = side > 0 ? B.hipR : B.hipL;
+        hipPos.copy(hip.position).applyQuaternion(pel.quaternion).add(pel.position);
+        const T = footT[side];
+        const dh = Math.min(LEG.max - 0.05, Math.hypot(hipPos.x - T.x, hipPos.z - T.z));
+        // Eased in over the last 3 cm: a leg that locks and lets go turns the knee 13 degrees a frame.
+        const d = hipPos.y - T.y - Math.sqrt(LEG.max * LEG.max - dh * dh);
+        over = Math.max(over, 0.5 * (d + Math.sqrt(d * d + 0.0009)));
+      }
+      pel.position.y -= over * holdW;
+    }
     // A walk asks the stance leg for its full reach at mid-stance (up to 3 cm, by design).
     clampRun = drop > 0.03 ? clampRun + 1 : 0;
     if (clampRun > 3 && ctx.debug && !clampLogged) {
@@ -5091,7 +5237,7 @@ export function createRiderMesh(ctx) {
       const gk = P[side > 0 ? CH.gndR : CH.gndL];
       footOrientation(side, footN[side], footPitch[side], footYaw[side], footQ);
       // The folded shin swings a little wider, clear of the cloak.
-      solveLeg(side, footT[side], footQ, 0.12 + (fr.swing ? 0.1 * gaitP.r * gk : 0));
+      solveLeg(side, footT[side], footQ, 0.12 + (fr.swing ? 0.1 * gaitP.r * gk * smoothstep(0, 0.2, fr.w) : 0));
     }
     // Hand targets (another track's two-handed grip): two-bone arm solve to world points.
     handW = clamp(handW + (handOn[-1] || handOn[1] ? dt / 0.25 : -dt / 0.25), 0, 1);
@@ -5255,7 +5401,41 @@ export function createRiderMesh(ctx) {
     } else {
       rigTargetQ.identity();
     }
-    rig.quaternion.slerp(rigTargetQ, damp(10, dt));
+    // Getting off he turns with the hide's slope: a late tilt put his legs into it.
+    rig.quaternion.slerp(rigTargetQ, damp(live && dismountOf(st) ? 30 : 10, dt));
+    seatOnPad(dt, st);
+  }
+
+  /**
+   * v3-rider: riding, the rig stands on the drawn pad and turns with it exactly (yaw, pitch and
+   * roll, no lag); what lags is the body above the boots (rideRig/rideSway.js). Blended in over
+   * the last of the mount's flight and out over the first step of the way down.
+   */
+  function seatOnPad(dt, st) {
+    const spine = rideSpine(st);
+    const off = dismountOf(st);
+    if (!spine) seatW = 0;
+    else if (st.mode === 'mounting') seatW = smoothstep(0.75, 1, st.ride?.mountT ?? 0);
+    else seatW = off ? 1 - smoothstep(0, 0.26, off.k) : 1;
+    // A fresh pose (first frame, load) stands at once; a mount puts the boots down in 0.2 s.
+    if (!spine || st.mode !== 'riding') holdW = 0;
+    else if (off) holdW = Math.min(holdW, 1 - smoothstep(0, 0.2, off.k));
+    else holdW = poseInit ? Math.min(1, holdW + dt / 0.2) : 1;
+    if (seatW <= 0) return;
+    const w = st.worm;
+    padPoint(spine, 0, 0, seatP);
+    seatY.copy(w.saddleUp).normalize();
+    seatZ.copy(w.saddleFwd).negate();
+    seatX.crossVectors(seatY, seatZ).normalize();
+    seatZ.crossVectors(seatX, seatY).normalize();
+    seatQ.setFromRotationMatrix(basis.makeBasis(seatX, seatY, seatZ));
+    // Off the pad he follows his own way down (ride.js keeps it on the drawn hide).
+    if (!off) root.position.lerp(seatP, seatW);
+    qa.multiplyQuaternions(root.quaternion, rig.quaternion).slerp(seatQ, seatW);
+    // The root keeps the yaw (cape, shadows and prints read it), the rig the rest.
+    v1.set(0, 0, -1).applyQuaternion(qa);
+    root.rotation.set(0, Math.atan2(-v1.x, -v1.z), 0);
+    rig.quaternion.copy(root.quaternion).invert().multiply(qa);
   }
 
   function updateFrames() {
@@ -5528,9 +5708,11 @@ export function createRiderMesh(ctx) {
       }
       // v2-callride: while mounting, the saddle plane only once the Caller is near it (from the sand far below it threw the cloak 24 m up)
       if (st.worm?.present && !preview && (mode === 'riding' || (mode === 'mounting' && root.position.distanceToSquared(st.worm.saddle) < 9))) {
-        out.x = st.worm.saddle.x;
-        out.y = st.worm.saddle.y;
-        out.z = st.worm.saddle.z;
+        // v3-rider: the pad he stands on, which heaves; the rest saddle where there is no spine.
+        const on = seatW > 0.5 ? root.position : st.worm.saddle;
+        out.x = on.x;
+        out.y = on.y;
+        out.z = on.z;
         out.nx = st.worm.saddleUp.x;
         out.ny = st.worm.saddleUp.y;
         out.nz = st.worm.saddleUp.z;
@@ -5759,7 +5941,7 @@ export function createRiderMesh(ctx) {
     /** Gait state for tools and tests (read-only). */
     /** Crouch flag for a jump, written by player.js. */
     jump,
-    gait: { feet: feetM, params: gaitP, get exertion() { return exertion; }, get lean() { return leanSt.x; }, footRig },
+    gait: { feet: feetM, params: gaitP, unevenWalk, get exertion() { return exertion; }, get lean() { return leanSt.x; }, footRig },
     /** The player's target velocity (world xz, m/s); player.js fills it each frame on foot. */
     wish,
     /**

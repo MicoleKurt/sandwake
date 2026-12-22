@@ -68,7 +68,7 @@ describe('a desktop keeps exactly the old values', () => {
   it('the Auto numbers are the ones from before', () => {
     expect(AUTO).toEqual({
       targetLowMs: 25, targetMs: 1000 / 55, downBand: 1.15, upBand: 0.85, window: 3, minSamples: 24, holdScale: 1.5, holdPreset: 4,
-      holdDisturb: 1.5, firstLook: 2, upHold: 6, backoff: 45, backoffMax: 600, hitchMs: 250, vsyncSlack: 1.1, probeMs: Infinity,
+      holdDisturb: 1.5, firstLook: 2, gpuIdle: 0.6, cpuHold: 9, upHold: 6, backoff: 45, backoffMax: 600, hitchMs: 250, vsyncSlack: 1.1, probeMs: Infinity,
     });
   });
   it('workers have no limit of their own', () => {

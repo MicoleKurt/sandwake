@@ -89,15 +89,42 @@ export const lowerDrop = (k) => SHUT.LOWER.DROP * sstep(SHUT.LOWER.SINK[0], SHUT
 /** Triangle wave, -1..1, period 1. */
 const tri = (x) => 4 * Math.abs(x - Math.floor(x) - 0.5) - 1;
 
+/** Running length of each polyline `along` has seen (they never change). @type {WeakMap<object, number[]>} */
+const LENGTHS = new WeakMap();
 /** Point a share `t` of the way along a polyline, by length. */
 function along(P, t) {
-  const L = [0];
-  for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  let L = LENGTHS.get(P);
+  if (!L) {
+    L = [0];
+    for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    LENGTHS.set(P, L);
+  }
   const d = clamp01(t) * L[L.length - 1];
   let i = 1;
   while (i < P.length - 1 && L[i] < d) i++;
   const f = (d - L[i - 1]) / (L[i] - L[i - 1] || 1);
   return [lerp(P[i - 1][0], P[i][0], f), lerp(P[i - 1][1], P[i][1], f)];
+}
+
+/**
+ * `fn(i, x)`, a pure function, remembering its last eight answers: building the head asks for the
+ * same few places over and over (finite differences, bisections), a second of work at load.
+ * @param {(i: number, x: number) => number} fn
+ */
+export function recall(fn) {
+  const is = new Int32Array(8).fill(-1);
+  const xs = new Float64Array(8);
+  const vs = new Float64Array(8);
+  let next = 0;
+  return (/** @type {number} */ i, /** @type {number} */ x) => {
+    for (let k = 0; k < 8; k++) if (xs[k] === x && is[k] === i) return vs[k];
+    const v = fn(i, x);
+    is[next] = i;
+    xs[next] = x;
+    vs[next] = v;
+    next = (next + 1) & 7;
+    return v;
+  };
 }
 
 /**
@@ -109,7 +136,7 @@ function along(P, t) {
  */
 export function createShutShape(L, jaws, o, tear, K = SHUT) {
   const R = o.rootR[0];
-  const wide = (phi) => {
+  const wideOf = recall((_, phi) => {
     // Shoulder width by direction, from jaw to jaw without a step.
     let s = 0;
     let n = 0;
@@ -120,7 +147,8 @@ export function createShutShape(L, jaws, o, tear, K = SHUT) {
       n += w;
     }
     return s / n;
-  };
+  });
+  const wide = (phi) => wideOf(0, phi);
   const corner = (phi) => [Math.sin(phi) * R * wide(phi) * L.SX, Math.cos(phi) * R * wide(phi) * L.SY];
   const snag = (li, a) => 1 + (li % 2 ? K.SNAG_SIDE * clamp01((tear(li, a) + 4) / 4.5) : K.SNAG * Math.max(0, tri(a * 1.55 + li * 0.29 + 0.1))) * (1 - Math.pow(Math.abs(a), 6));
   /** Seam of cleft i from the shoulder to its meeting point. */
@@ -224,17 +252,25 @@ export function createShutShape(L, jaws, o, tear, K = SHUT) {
 
 /**
  * Blend a parted point toward its shut place (GLSL twin: wkShutTo in wormMaterial.js).
- * `rootS`: arc position of the root ring.
+ * `rootS`: arc position of the root ring. The result goes into `out` (which may be `q` itself).
  */
-export function shutTo(q, s, k, lobe = -1, rootS = 4) {
+export function shutTo(q, s, k, lobe = -1, rootS = 4, out = [0, 0, 0]) {
   if (lobe === 2) {
     const m = formK(k, 2);
     const K = SHUT.LOWER;
     const w = clamp01((rootS - 3.2 - s[2]) / K.HOLD);
     const over = Math.max(0, s[1] - lerp(K.CAP[0], K.CAP[1], sstep(K.GROW[0], K.GROW[1], k))) * (1 - K.JAG);
-    return [q[0] + (s[0] - q[0]) * m, q[1] + (s[1] - w * over - q[1]) * m - w * lowerDrop(k), q[2] + (s[2] - q[2]) * m];
+    out[0] = q[0] + (s[0] - q[0]) * m;
+    out[1] = q[1] + (s[1] - w * over - q[1]) * m - w * lowerDrop(k);
+    out[2] = q[2] + (s[2] - q[2]) * m;
+    return out;
   }
-  const e = [s[0] - q[0], s[1] - q[1], s[2] - q[2]];
-  const b = SHUT.ARC * k * (1 - k) * Math.hypot(e[0], e[1], e[2]);
-  return [q[0] + e[0] * k, q[1] + e[1] * k, q[2] + e[2] * k - b];
+  const ex = s[0] - q[0];
+  const ey = s[1] - q[1];
+  const ez = s[2] - q[2];
+  const b = SHUT.ARC * k * (1 - k) * Math.hypot(ex, ey, ez);
+  out[0] = q[0] + ex * k;
+  out[1] = q[1] + ey * k;
+  out[2] = q[2] + ez * k - b;
+  return out;
 }

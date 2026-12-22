@@ -14,6 +14,7 @@ export const TOUCH_PROMPTS = Object.freeze([
   { key: '', from: 'Move the mouse — look around', text: 'Drag on the right — look around', control: null, swipe: true },
   { key: 'W A S D', from: 'Move', text: 'Left stick — move', control: 'stick' },
   { key: 'Shift', from: 'Run', text: 'Push the stick all the way — run', control: 'stick' },
+  { key: 'C', from: 'Walk with uneven steps', text: 'Push the stick lightly — walk with uneven steps', control: 'stick' },
   { key: 'F', from: 'Hold — stomp to call', text: 'Hold Stomp — call the Waker', control: 'horn' },
   { key: 'F', from: 'Stomping', text: 'Stomping', control: 'horn' },
   { key: 'E', from: 'Throw the hooks', text: 'Tap Hook — throw the hooks', control: 'use' },

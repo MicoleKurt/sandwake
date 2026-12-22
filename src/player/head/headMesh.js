@@ -8,6 +8,7 @@
  * Pure module (typed arrays in, typed arrays out; no three.js), so it runs in the bake worker
  * and in Vitest. Every length is in millimetres in the head frame H (see headSdf.js).
  */
+import { browLineY, browHalf, BROW_X } from './headBrow.js';
 import { headSdf } from './headSdf.js';
 import { headSurface, SHELL } from './headSurface.js';
 import { alphaAt } from './headCage.js';
@@ -226,6 +227,15 @@ export function fieldAO(x, y, f, nx, ny, nf) {
 // --- Lid motion weights (spec 3: blink and squint in the vertex shader) -------------------------
 const laW = [0, 0, 0];
 /**
+ * 0 on the brow and just under it, 1 from 2.5 mm below: the lid does not draw the brow down with it
+ * (its painted hairs ran to the lid in brown streaks in a blink).
+ */
+function underBrow(x, y) {
+  const ax = Math.min(BROW_X[1], Math.max(BROW_X[0], Math.abs(x)));
+  const s = x >= 0 ? 1 : -1;
+  return smooth(Math.min(1, Math.max(0, (browLineY(ax, s) - browHalf(ax, s) - y - 0.7) / 1.8)));
+}
+/**
  * Per-vertex lid motion: lid[2i] is the signed weight (+ upper lid, - lower lid, 0 fixed) and
  * lid[2i + 1] the fissure height (upper minus lower margin, radians) at the vertex's alpha.
  * side: +1 / -1 forces upper / lower (margin and rim), 0 decides by position.
@@ -242,8 +252,13 @@ function lidWeight(S, id, s, side) {
   else if (laW[0] > EYE.alphaM - 0.15 && laW[0] < EYE.alphaL + 0.15 && laW[2] < 24) {
     // Fade toward and past the corners.
     const ca = Math.min(laW[0] - (EYE.alphaM - 0.15), EYE.alphaL + 0.15 - laW[0]);
-    const cf = smooth(Math.min(1, ca / 0.3));
-    if (laW[1] >= up) w = (1 - smooth(Math.min(1, (laW[1] - up) / 0.4))) * cf;
+    // And away from the eye: the side of the nose, farther out on the same meridian, stays where it is.
+    let cf = smooth(Math.min(1, ca / 0.3)) * (1 - smooth(Math.min(1, Math.max(0, (laW[2] - 17.5) / 4.5))));
+    // Above the margin the fold eases into both corners (the opening's height jumps up beside them, and
+    // the skin over it sheared along a hard upright line).
+    const t = (a - EYE.alphaM) / (EYE.alphaL - EYE.alphaM);
+    cf *= 1 + (smooth(Math.min(1, Math.min(t, 1 - t) / 0.3)) - 1) * smooth(Math.min(1, Math.max(0, laW[1] - up) / 0.12));
+    if (laW[1] >= up) w = (1 - smooth(Math.min(1, (laW[1] - up) / 0.36))) * cf * underBrow(S.p[id * 3], S.p[id * 3 + 1]); // (what it stretches is drawn as plain lid skin: patchLidSkin)
     else if (laW[1] <= lo) w = -(1 - smooth(Math.min(1, (lo - laW[1]) / 0.24))) * cf;
   }
   S.lid[id * 2] = w;

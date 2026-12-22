@@ -1,0 +1,23 @@
+[
+ {"name":"v2l-warmup","x":-1350,"z":-1350,"time":0.5,"yaw":0.6,"pitch":0.15,"settle":8},
+ {"name":"v2l-game-noon","x":-1350,"z":-1350,"time":0.5,"yaw":0.6,"pitch":0.15,"settle":2},
+ {"name":"v2l-game-golden","x":-1350,"z":-1350,"time":0.725,"yaw":0.6,"pitch":0.15,"settle":2},
+ {"name":"v2l-game-night","x":-1350,"z":-1350,"time":0,"yaw":0.6,"pitch":0.15,"settle":2},
+ {"name":"v2l-game-dawn","x":-1350,"z":-1350,"time":0.262,"yaw":3.6,"pitch":0.15,"settle":2},
+ {"name":"v2l-game-morning","x":-1350,"z":-1350,"time":0.33,"yaw":3.6,"pitch":0.15,"settle":2},
+ {"name":"v2l-game-dusk","x":-1350,"z":-1350,"time":0.765,"yaw":3.6,"pitch":0.15,"settle":2},
+ {"name":"v2l-far-noon","x":-1350,"z":-1350,"time":0.5,"yaw":2.6,"pitch":0.1,"settle":2,"js":"ctx.debug.rocks.view({ x: -1350, z: -1350, eye: 45, yaw: 2.6, pitch: -0.12, fov: 60 });"},
+ {"name":"v2l-far-golden","x":-1350,"z":-1350,"time":0.725,"yaw":2.6,"pitch":0.1,"settle":2,"js":"ctx.debug.rocks.view({ x: -1350, z: -1350, eye: 45, yaw: 2.6, pitch: -0.12, fov: 60 });"},
+ {"name":"v2l-far-night","x":-1350,"z":-1350,"time":0,"yaw":2.6,"pitch":0.1,"settle":2,"js":"ctx.debug.rocks.view({ x: -1350, z: -1350, eye: 45, yaw: 2.6, pitch: -0.12, fov: 60 });"},
+ {"name":"v2l-far-morning","x":-1350,"z":-1350,"time":0.36,"yaw":2.6,"pitch":0.1,"settle":2,"js":"ctx.debug.rocks.view({ x: -1350, z: -1350, eye: 45, yaw: 2.6, pitch: -0.12, fov: 60 });"},
+ {"name":"v2l-near-noon","x":-1350,"z":-1350,"time":0.5,"yaw":2.6,"pitch":0.1,"settle":2,"js":"ctx.debug.rocks.view({ x: -1350, z: -1350, eye: 1.7, yaw: 2.6, pitch: -0.18, fov: 60 });"},
+ {"name":"v2l-sky-noon","x":-1350,"z":-1350,"time":0.5,"yaw":3.14,"pitch":0.1,"settle":2,"js":"ctx.debug.rocks.view({ x: -1350, z: -1350, eye: 3, yaw: 3.14, pitch: 0.35, fov: 75 });"},
+ {"name":"v2l-sky-golden","x":-1350,"z":-1350,"time":0.72,"yaw":0.6,"pitch":0.1,"settle":2,"js":"ctx.debug.rocks.view({ x: -1350, z: -1350, eye: 3, yaw: 0.6, pitch: 0.35, fov: 75 });"},
+ {"name":"v2l-mesas-noon","x":3354,"z":-1326,"time":0.5,"yaw":5,"pitch":0.1,"settle":2},
+ {"name":"v2l-mesas-golden","x":3354,"z":-1326,"time":0.725,"yaw":5,"pitch":0.1,"settle":2},
+ {"name":"v2l-rock-golden","x":-1560,"z":-3930,"time":0.68,"yaw":0.45,"pitch":0.15,"settle":2},
+ {"name":"v2l-low-game-noon","x":-1350,"z":-1350,"time":0.5,"yaw":0.6,"pitch":0.15,"settle":2,"js":"ctx.settings.set('quality', 'low');"},
+ {"name":"v2l-low-game-golden","x":-1350,"z":-1350,"time":0.725,"yaw":0.6,"pitch":0.15,"settle":2,"js":"ctx.settings.set('quality', 'low');"},
+ {"name":"v2l-medium-game-noon","x":-1350,"z":-1350,"time":0.5,"yaw":0.6,"pitch":0.15,"settle":2,"js":"ctx.settings.set('quality', 'medium');"},
+ {"name":"v2l-medium-game-golden","x":-1350,"z":-1350,"time":0.725,"yaw":0.6,"pitch":0.15,"settle":2,"js":"ctx.settings.set('quality', 'medium');"}
+]

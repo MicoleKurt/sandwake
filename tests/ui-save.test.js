@@ -119,6 +119,11 @@ describe('serialize / migrate / validate', () => {
     expect(data.beacons).toEqual({ lit: ['a'], known: ['a', 'b'] });
     expect(data.tutorial).toEqual({ step: 6, done: false });
   });
+  it('remembers that the walk hint was given', () => {
+    const systems = { tutorial: { getState: () => ({ step: 12, done: true, soft: true }) } };
+    const back = validate(migrate(JSON.stringify(serialize(fakeCtx({ systems }), { now: 5 }))), SEED, 6000, IDS);
+    expect(back.tutorial).toEqual({ step: 12, done: true, soft: true });
+  });
   it('stores the saddle position while riding', () => {
     const ctx = fakeCtx();
     ctx.state.mode = 'riding';

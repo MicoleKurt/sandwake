@@ -21,6 +21,7 @@ import {
   createDismountPath, planDismountPath, dismountPathAt, dismountEase,
 } from '../rideRig/dismountSide.js';
 import { dismountTurn } from '../rideRig/dismountPose.js';
+import { hideGap } from '../rideRig/footing.js';
 
 export const HORN_TIME = 1.8;
 /**
@@ -387,6 +388,9 @@ export function createRideSystem(ctx) {
   let carry = 0;
   let scrape = 0;
   let sliding = false;
+  /** Metres his boots are moved off the planned way onto the drawn hide, and the hide's normal. */
+  let hideLift = 0;
+  const hideN = new THREE.Vector3(0, 1, 0);
   let forcedSide = 0;
   let heldSide = 0;
   const ground = {
@@ -617,6 +621,20 @@ export function createRideSystem(ctx) {
     p.onGround = false;
   }
 
+  /**
+   * Put his boots on the hide as it is drawn: it swells up to half a metre round the rest section
+   * the way is planned on. On the hide they follow it both ways; off it only out of it.
+   * @param {number} on 0 on the back to 1 where he leaves the hide, then to 2 on the sand
+   */
+  function onHide(on) {
+    const spine = worm()?.spine;
+    if (!spine) return;
+    const out = -hideGap(spine, D.root, hideN);
+    if (on <= 1) hideLift = out;
+    const left = Math.max(0, 2 - on);
+    D.root.addScaledVector(hideN, on <= 1 ? out : Math.max(out, hideLift * left * left));
+  }
+
   function dismountAnim() {
     const t = machine.state.t;
     const p = ctx.state.player;
@@ -628,6 +646,7 @@ export function createRideSystem(ctx) {
       saddleSeat(p.position);
       D.root.copy(w.saddle);
       D.up.copy(w.saddleUp);
+      onHide(0);
       p.yaw = yawStart;
       return;
     }
@@ -640,6 +659,8 @@ export function createRideSystem(ctx) {
       secU.copy(w.saddleUp);
       secR.crossVectors(secF, secU).normalize();
       secO.copy(w.saddle).addScaledVector(secU, -SECTION.b);
+      // The frame he lets go in is part of the way already: from where the saddle was at RELEASE.
+      secO.addScaledVector(secF, -speed0 * (t - RELEASE));
       tmp2.subVectors(D.landing, secO);
       planDismountPath(way, D.side * tmp2.dot(secR), tmp2.dot(secU));
       carry = tmp2.dot(secF);
@@ -659,12 +680,15 @@ export function createRideSystem(ctx) {
     // Sand banked against the flank.
     const g = world.heightAt(D.root.x, D.root.z);
     if (D.root.y < g) D.root.y = g;
+    // The seat point leaves the rest saddle for the drawn hide without a step (the camera reads it).
+    p.position.copy(D.root);
+    onHide(wp.on);
+    p.position.lerp(D.root, THREE.MathUtils.smoothstep(s, 0, 0.3)).addScaledVector(D.up, 0.9 * (1 - s));
     if (wp.on <= 1 && scrape > 0 && wp.on * 7 > 7 - scrape) {
       scrape--;
       ctx.systems.particles?.emit?.('dust', D.root, null, SCRAPE);
     }
     // The seat point sinks to his boots on the way (the camera and the rig read it).
-    p.position.copy(D.root).addScaledVector(D.up, 0.9 * (1 - s));
     const base = yawFromHeading(Math.atan2(flatF.x, flatF.z));
     const target = base - D.side * dismountTurn(D.k, LAND_TURN);
     const turn = Math.atan2(Math.sin(target - yawStart), Math.cos(target - yawStart));

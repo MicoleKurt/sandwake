@@ -5,12 +5,12 @@ import { createParams, gaitParams, footPose } from '../src/player/body/gait.js';
 describe('Caller gait', () => {
   it('step length follows the v2-motion table and clamps', () => {
     expect(stepLength(4.25)).toBeCloseTo(1.44, 5);
-    expect(stepLength(7.65)).toBeCloseTo(2.07, 5);
-    expect(stepLength(5)).toBeCloseTo(1.62, 5);
-    expect(stepLength(9)).toBeCloseTo(2.13, 5);
+    expect(stepLength(7.65)).toBeCloseTo(2.09, 5);
+    expect(stepLength(5)).toBeCloseTo(1.63, 5);
+    expect(stepLength(9)).toBeCloseTo(2.15, 5);
     expect(stepLength(1.4)).toBeCloseTo(0.74, 5);
     expect(stepLength(0)).toBeCloseTo(0.3, 5);
-    expect(stepLength(30)).toBeCloseTo(2.13, 5);
+    expect(stepLength(30)).toBeCloseTo(2.15, 5);
   });
 
   it('phase advances exactly 2*pi per two step lengths travelled', () => {

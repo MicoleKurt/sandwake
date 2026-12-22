@@ -67,6 +67,9 @@ const R2_SCALE = 4.108;
 /** Ripple coordinate gain per metre of height: crests turn by about this x the cross slope. */
 export const RIPPLE_WARP = 0.35;
 const R2_GAIN = 0.4;
+/** Sand waves (4 m) that carry the middle distance where the 46 cm ripples are too small to draw. */
+const R3_SCALE = 36.3;
+const R3_GAIN = 0.34;
 /** Dune-skin slope gain (baked slopes peak near 0.13, so ~0.15 at the steepest). */
 const SKIN_GAIN = 1.15;
 
@@ -527,6 +530,21 @@ swLost += ${f(R2_GAIN)} * ( 1.0 - swF2 );
 swSl += swSkin * ${f(SKIN_GAIN)} * ( 1.0 - 0.7 * swSlip ) * ( 1.0 - swSalt );
 #endif
 swSl *= swRip;
+#if SW_Q >= 1
+// v3: beyond the ripples the sand was smooth as cloth from a height. Sand waves about 4 m long
+// fade in exactly where the 46 cm layer fades out and leave again before they are too small to
+// draw; patches of them only, never on slip faces. One read, middle distance only.
+float swWave = 0.0;
+{
+	float swF3 = ( 1.0 - swF2 ) * ( 1.0 - smoothstep( 0.2, 0.7, swFp / ${f(RIPPLE_LAMBDA * R3_SCALE)} ) ) * swRip * ( 0.4 + 0.6 * smoothstep( -0.3, 0.4, swN170 + 0.5 * swN40 ) );
+	if ( swF3 > 0.01 ) {
+		const float swT3 = ${f(RIPPLE_TILE_M * R3_SCALE)};
+		vec4 swR3 = textureGrad( uRipple, swRot( swWc, -0.21 ) / swT3 + 0.13, swRot( swRdx, -0.21 ) / swT3, swRot( swRdy, -0.21 ) / swT3 );
+		swSl += swRot( ( swR3.xy - 0.5 ) * ${f(2 * RIPPLE_SLOPE_MAX)}, 0.21 ) * ${f(R3_GAIN)} * swF3;
+		swWave = ( swR3.b - 0.5 ) * swF3;
+	}
+}
+#endif
 vec2 swSlope = swMs + swSl.x * swW + swSl.y * swWp + swGrSl * ( 1.0 + 0.5 * swSlip + swFootK ) * ( 1.0 - swRock );
 
 // Ripple self-shadow: march the ripple height toward the sun (normal maps cannot cast).
@@ -631,6 +649,14 @@ float swPebShadow = 0.0;
 swSlope += swPebSlope;
 #endif
 
+// v2-light step 7: ripples too small to resolve still answer the view. At a low angle the eye
+// meets the ripple faces turned toward it, so far flanks lean toward the viewer along the wind:
+// far sand differs up-wind and down-wind and changes as you ride. It is a mean: no shimmer.
+{
+	float swRipVar = 0.025 * min( swLost / 1.4, 1.0 ) * swRip;
+	swSlope -= clamp( swRipVar * dot( swV.xz, swW ) / max( dot( swV, swN0 ), 0.06 ), -0.19, 0.19 ) * swW;
+}
+
 vec3 swNSand = normalize( vec3( -swSlope.x, 1.0, -swSlope.y ) );
 
 // Sand albedo by region (bible 2.6).
@@ -656,10 +682,10 @@ vec3 swSand = mix( swB, swA, swTone );
 	float swHz = ( swLook.z - 0.5 ) * 2.0;
 	// Review 2: crest +12% (was +9%) so crest : floor reaches 1.12 at noon.
 	swSand *= mix( vec3( 1.0 ), vec3( 1.12, 1.135, 1.07 ), max( swHz, 0.0 ) );
-	swSand *= mix( vec3( 1.0 ), vec3( 0.93, 0.9021, 0.8742 ), max( -swHz, 0.0 ) );
-	// Interdune floor: -12%, coarse lag.
-	// Review 2: -12% (was -8%), so crest and floor zones read from the air at noon.
-	swSand *= mix( vec3( 1.0 ), vec3( 0.88, 0.865, 0.85 ), swLook.y );
+	swSand *= mix( vec3( 1.0 ), vec3( 0.95, 0.94, 0.925 ), max( -swHz, 0.0 ) );
+	// Interdune floor: coarse lag, -8% and hardly redder (v2-light step 7: light, not paint, now
+	// separates crest and floor; the old -12% tint made the floors orange-brown).
+	swSand *= mix( vec3( 1.0 ), vec3( 0.92, 0.915, 0.91 ), swLook.y );
 	// Aspect to the wind: stoss faces +3%, lee faces that are not slip faces -3%.
 	float swAsp = clamp( dot( swN0.xz, swW ) * 5.0, -1.0, 1.0 );
 	swSand *= 1.0 - 0.03 * swAsp * ( 1.0 - swSlip );
@@ -710,6 +736,9 @@ swSand *= 1.0 + 0.06 * swStreakA * swStrFade * ( 0.35 + 0.65 * swPatch ) * ( 1.0
 // S4: grain-size mottle from the coarse grain read (0.3-3 m patches), stronger on slip faces
 // where no ripples carry the surface.
 swSand *= 1.0 + swMot * ( 0.06 + 0.14 * swSlip ) * ( 1.0 - swRock );
+#if SW_Q >= 1
+swSand *= 1.0 + 0.14 * swWave;
+#endif
 // (v2-terrain S1: the crest rim and concave foot darkening are gone: they outlined every
 // small dune with a painted band.)
 // T3: lag gravel. Near the camera hashed 6 cm stones (15% varnished red-brown); farther the
@@ -1024,7 +1053,10 @@ if ( uSwCloudK.y > 0.01 && swLit ) {
 	swCloudSh = 1.0 - 0.6 * uSwCloudK.y * smoothstep( swThr - 0.03, swThr + 0.09, swCw * ( 0.35 + 0.9 * swCc ) );
 }
 #endif
-float swSunFactor = swCloudSh * swTs * mix( 1.0, swTrough, swSunUp ) * ( 1.0 - 0.85 * swPebShadow ) * mix( 1.0, swRockSun, swRock * ( 1.0 - swAccum ) );
+// v3: a flank turned away from the sun gets none, however its ripples lean: their tops lit up as
+// orange scales with a hard edge where the trough march stops (swNdl0 -0.05).
+float swFacing = smoothstep( -0.05, 0.07, swNdl0 );
+float swSunFactor = swFacing * swCloudSh * swTs * mix( 1.0, swTrough, swSunUp ) * ( 1.0 - 0.85 * swPebShadow ) * mix( 1.0, swRockSun, swRock * ( 1.0 - swAccum ) );
 // Debug views (uSwDebug, see docs/notes/sand.md): 1 wet, 2 rock, 3 slip, 4 far shadow,
 // 5 crest, 6 concave, 7 steep blend.
 if ( uSwDebug > 0.5 ) {
@@ -1084,6 +1116,9 @@ const FRAG_LIGHTS = /* glsl */ `
 // shadows open to the sky stay blue. At most +4% on a fully lit pixel.
 {
 	float swBn = 0.5 * ( 1.0 - clamp( swN0.y, 0.0, 1.0 ) ) + 0.35 * swLook.y;
+	// v3: under a low sun the shade on open flanks went ash grey (blue sky on tan sand). The lit
+	// sand around it and the glowing horizon give it warm light too: a little lighter and browner.
+	swBn += 0.5 * swSunUp * smoothstep( 0.45, 0.14, uSunDirW.y );
 	float swBs = 0.4 + 0.6 * ( 1.0 - swTs * swSunUp );
 	vec3 swEb = uBounceCol * swBn * swBs * ( 1.0 - swRock * ( 1.0 - swAccum ) ) * ( 1.0 - swSalt );
 	reflectedLight.indirectDiffuse += swEb * BRDF_Lambert( diffuseColor.rgb ) * mix( 1.0, 0.1, swTs * swSunUp * clamp( swNdl0 * 3.0, 0.0, 1.0 ) );
@@ -1216,7 +1251,7 @@ export function createSandMaterial(tex, opts = {}) {
       onBeforeCompile(shader, tileUniforms);
       m.userData.shader = shader;
     };
-    m.customProgramCacheKey = () => `sandwake-terrain-6-q${tier}`;
+    m.customProgramCacheKey = () => `sandwake-terrain-8-q${tier}`;
     materials.add(m);
     return m;
   }
@@ -1258,7 +1293,7 @@ export function createSandMaterial(tex, opts = {}) {
       onBeforeCompile(shader, tileUniforms);
       m.userData.shader = shader;
     };
-    m.customProgramCacheKey = () => `sandwake-terrain-prop-6-q${tier}`;
+    m.customProgramCacheKey = () => `sandwake-terrain-prop-8-q${tier}`;
     materials.add(m);
     return m;
   }

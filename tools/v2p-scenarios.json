@@ -18,5 +18,11 @@
   { "name": "p-down-jog", "x": -1400, "z": -1300, "slope": "down", "events": [[0, "d", "KeyW"]], "end": 4 },
   { "name": "p-down-run", "x": -1400, "z": -1300, "slope": "down", "events": [[0, "d", "KeyW"], [0, "d", "ShiftLeft"]], "end": 4 },
   { "name": "p-ramp", "x": 420, "z": 180, "flat": true, "surface": "rock", "stickRamp": [[0, 0], [5, 1], [10, 0]], "events": [[0, "d", "KeyW"]], "end": 10.5 },
-  { "name": "p-land", "x": 420, "z": 180, "flat": true, "events": [[1, "js", "const p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;"]], "end": 4 }
+  { "name": "p-land", "x": 420, "z": 180, "flat": true, "events": [[1, "js", "const p=ctx.state.player;p.velocity.y=5.4;p.onGround=false;"]], "end": 4 },
+  { "name": "p-run-30", "x": 420, "z": 180, "flat": true, "hz": 30, "keepStamina": true, "events": [[0, "d", "KeyW"], [0, "d", "ShiftLeft"]], "end": 7 },
+  { "name": "p-jog-rock-30", "x": 420, "z": 180, "flat": true, "surface": "rock", "hz": 30, "events": [[0, "d", "KeyW"]], "end": 7 },
+  { "name": "p-run-rock-30", "x": 420, "z": 180, "flat": true, "surface": "rock", "hz": 30, "keepStamina": true, "events": [[0, "d", "KeyW"], [0, "d", "ShiftLeft"]], "end": 7 },
+  { "name": "p-s-curve-30", "x": 420, "z": 180, "flat": true, "hz": 30, "events": [[0, "d", "KeyW"], [0, "d", "ShiftLeft"], [2, "d", "KeyD"], [3, "u", "KeyD"], [3, "d", "KeyA"], [4, "u", "KeyA"], [4, "d", "KeyD"], [5, "u", "KeyD"]], "end": 6 },
+  { "name": "p-s-curve-rock", "x": 420, "z": 180, "flat": true, "surface": "rock", "events": [[0, "d", "KeyW"], [0, "d", "ShiftLeft"], [2, "d", "KeyD"], [3, "u", "KeyD"], [3, "d", "KeyA"], [4, "u", "KeyA"], [4, "d", "KeyD"], [5, "u", "KeyD"]], "end": 6 },
+  { "name": "p-s-curve-rock-30", "x": 420, "z": 180, "flat": true, "surface": "rock", "hz": 30, "events": [[0, "d", "KeyW"], [0, "d", "ShiftLeft"], [2, "d", "KeyD"], [3, "u", "KeyD"], [3, "d", "KeyA"], [4, "u", "KeyA"], [4, "d", "KeyD"], [5, "u", "KeyD"]], "end": 6 }
 ]

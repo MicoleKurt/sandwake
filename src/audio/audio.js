@@ -409,7 +409,7 @@ export function createAudioSystem(ctx) {
   // Teeth meeting: the knock of the collision, at its quietest.
   on('worm:bite', () => synths.play('collide', { intensity: 0 }));
   on('worm:collide', (p) => synths.play('collide', { intensity: p.intensity ?? 1 }));
-  on('player:step', (p) => synths.play('step', { surface: p.surface ?? st.player.surface, sprint: !!p.sprint }));
+  on('player:step', (p) => synths.play('step', { surface: p.surface ?? st.player.surface, sprint: !!p.sprint, weight: p.weight, drag: p.drag }));
   on('player:jump', () => synths.play('jump'));
   on('player:land', (p) => synths.play('land', { surface: st.player.surface, speed: p.speed ?? 0 }));
   on('ride:mount:start', () => synths.play('tether'));

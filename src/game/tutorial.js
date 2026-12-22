@@ -7,6 +7,10 @@
  * `ui:prompt:clear` and `ui:toast`. One prompt at a time, each visible at least 2.5 s,
  * hidden after 20 s and re-shown after 45 s without progress. Completion events skip
  * ahead past every earlier step; a completed step never returns.
+ *
+ * Beside the steps there is one hint, given once: the first time he moves over open sand it
+ * says how to walk (the uneven walk shows at that pace only). A game saved with every step
+ * done gets it too.
  * @module game/tutorial
  */
 import { MOUNT_RANGE } from '../worm/wormSim.js';
@@ -16,6 +20,9 @@ export const MIN_SHOW = 2.5;
 export const MAX_SHOW = 20;
 export const RESHOW_AFTER = 45;
 export const LAST_STEP = 12;
+/** The walk hint: seconds moving on sand before it comes, and how long it stays. */
+export const WALK_AFTER = 1.2;
+export const WALK_SHOW = 9;
 
 /** Step names, used for prompt ids (`tut:<name>`). Index = step number. */
 export const STEP_NAMES = [
@@ -39,6 +46,7 @@ const P = {
   look: { k: 'look', key: '', text: 'Move the mouse — look around' },
   walk: { k: 'walk', key: 'W A S D', text: 'Move' },
   sprint: { k: 'sprint', key: 'Shift', text: 'Run' },
+  soft: { k: 'soft', key: 'C', text: 'Walk with uneven steps' },
   sand: { k: 'sand', key: '', text: 'Walk out onto open sand' },
   horn: { k: 'horn', key: 'F', text: 'Hold — stomp to call' },
   tether: { k: 'tether', key: '', text: 'Get close to the ridge behind its head' },
@@ -68,10 +76,11 @@ const NUMBER_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven
 /**
  * @typedef {{ step: number, done: boolean, active: boolean, t: number, acc: number,
  *   flag: boolean, shown: string|null, shownId: string|null, shownFor: number,
- *   muted: string|null, mutedFor: number }} TutorialState
+ *   muted: string|null, mutedFor: number, sandT: number, softT: number, soft: boolean }} TutorialState
+ *   `soft`: the walk hint is through; `sandT`, `softT`: seconds moving on sand, seconds it showed
  * @typedef {{ mode: string, look: number, moved: number, surface: string, rockDistance: number,
  *   speed: number, vigor: number, steer: boolean, throttle: boolean, nearBeacon: boolean,
- *   saddleDist: number }} TutorialSample  per-frame sample; `look` in degrees, `moved` in metres
+ *   saddleDist: number, walk?: boolean }} TutorialSample  per-frame sample; `look` in degrees, `moved` in metres
  * @typedef {{ type: 'prompt', id: string, key: string, text: string } | { type: 'clear', id: string }
  *   | { type: 'toast', text: string }} TutorialEffect
  * @typedef {{ type: 'event', name: string, payload?: any } | { type: 'tick', dt: number,
@@ -80,7 +89,7 @@ const NUMBER_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven
 
 /**
  * Fresh tutorial state (or one restored from a save).
- * @param {{ step?: number, done?: boolean }} [saved]
+ * @param {{ step?: number, done?: boolean, soft?: boolean }} [saved]
  * @returns {TutorialState}
  */
 export function initialTutorial(saved = {}) {
@@ -96,6 +105,9 @@ export function initialTutorial(saved = {}) {
     shownFor: 0,
     muted: null,
     mutedFor: 0,
+    sandT: 0,
+    softT: 0,
+    soft: !!saved.soft,
   };
 }
 
@@ -107,6 +119,16 @@ function goTo(s, n) {
   s.flag = false;
   s.muted = null;
   s.mutedFor = 0;
+}
+
+/**
+ * Whether the walk hint wants the screen: he has moved over open sand, and nothing more urgent
+ * is going on (no Waker about, no beacon to wake).
+ * @param {TutorialState} s @param {TutorialSample} x
+ */
+function wantsSoft(s, x) {
+  if (s.soft || s.sandT < WALK_AFTER || x.mode !== 'foot' || x.surface !== 'sand') return false;
+  return (s.done || s.step === 4 || s.step === LAST_STEP) && x.saddleDist >= 999 && !x.nearBeacon;
 }
 
 /**
@@ -212,7 +234,10 @@ const reused = { state: /** @type {any} */ (null), effects: /** @type {readonly 
 export function tutorialReduce(state, input, into) {
   pending = null;
   const s = into ? Object.assign(into, state) : { ...state };
-  if (s.done) return finish(s, into);
+  // Every step done: only the walk hint may still be owed.
+  if (s.done && s.soft && !s.shown) return finish(s, into);
+  const wasDone = s.done;
+  if (wasDone && input.type === 'event' && input.name !== 'game:start') return finish(s, into);
 
   if (input.type === 'event') {
     const { name, payload } = input;
@@ -247,21 +272,28 @@ export function tutorialReduce(state, input, into) {
       }
     }
   } else if (input.type === 'tick' && s.active) {
+    const x = input.sample;
     s.t += input.dt;
-    progress(s, input.sample, input.dt);
+    if (!s.done) progress(s, x, input.dt);
+    if (!s.soft) {
+      if (x.mode === 'foot' && x.surface === 'sand' && x.speed > 0.9) s.sandT += input.dt;
+      if (s.shown === P.soft.k) s.softT += input.dt;
+      if ((x.walk && x.mode === 'foot') || s.softT >= WALK_SHOW) s.soft = true;
+    }
   }
 
   // Display runs on ticks (and once on finishing): one prompt, min 2.5 s on screen,
   // hidden after 20 s, re-shown after 45 s without progress.
   const ticking = input.type === 'tick' && s.active;
-  if (!ticking && !s.done) return finish(s, into);
+  if (!ticking && (!s.done || wasDone)) return finish(s, into);
   const dt = ticking ? /** @type {any} */ (input).dt : 0;
   if (s.shown) s.shownFor += dt;
   if (s.muted) s.mutedFor += dt;
-  const want = s.done ? null : wantedPrompt(s, /** @type {any} */ (input).sample);
+  const x = ticking ? /** @type {any} */ (input).sample : null;
+  const want = !x ? null : wantsSoft(s, x) ? P.soft : s.done ? null : wantedPrompt(s, x);
   const wantKey = want ? want.k : null;
 
-  if (s.shown && wantKey !== s.shown && (s.shownFor >= MIN_SHOW || s.done)) {
+  if (s.shown && wantKey !== s.shown && (s.shownFor >= MIN_SHOW || !ticking)) {
     fx({ type: 'clear', id: /** @type {string} */ (s.shownId) });
     s.shown = null;
     s.shownId = null;
@@ -277,7 +309,7 @@ export function tutorialReduce(state, input, into) {
     if (!muted) {
       s.muted = null;
       s.shown = wantKey;
-      s.shownId = `tut:${STEP_NAMES[s.step]}`;
+      s.shownId = want === P.soft ? 'tut:walk' : `tut:${STEP_NAMES[s.step]}`;
       s.shownFor = 0;
       fx({ type: 'prompt', id: s.shownId, key: want.key, text: want.text });
     }
@@ -325,6 +357,7 @@ export function createTutorialSystem(ctx) {
     throttle: false,
     nearBeacon: false,
     saddleDist: 999,
+    walk: false,
   };
 
   /** @param {TutorialEffect[]} effects */
@@ -378,16 +411,16 @@ export function createTutorialSystem(ctx) {
   }
 
   return {
-    /** @returns {{ step: number, done: boolean }} persisted part of the state */
-    getState: () => ({ step: tut.step, done: tut.done }),
-    /** @param {{ step: number, done: boolean }} saved */
+    /** @returns {{ step: number, done: boolean, soft: boolean }} persisted part of the state */
+    getState: () => ({ step: tut.step, done: tut.done, soft: tut.soft }),
+    /** @param {{ step: number, done: boolean, soft?: boolean }} saved */
     setState(saved) {
       tut = initialTutorial(saved);
     },
     /** @param {number} dt */
     update(dt) {
       const m = state.mode;
-      if (tut.done || photo || (m !== 'foot' && m !== 'riding' && m !== 'mounting')) return;
+      if ((tut.done && tut.soft && !tut.shown) || photo || (m !== 'foot' && m !== 'riding' && m !== 'mounting')) return;
       const p = state.player;
       const w = state.worm;
       const riding = m === 'riding' || m === 'mounting';
@@ -410,8 +443,9 @@ export function createTutorialSystem(ctx) {
       sample.vigor = w.vigor;
       sample.steer = input.down('KeyA') || input.down('KeyD');
       sample.throttle = input.down('KeyW') || input.down('KeyS');
-      sample.nearBeacon = tut.step === 10 || tut.step === 12 ? nearKnownBeacon(px, pz) : false;
+      sample.nearBeacon = !tut.soft || tut.step === 10 || tut.step === 12 ? nearKnownBeacon(px, pz) : false;
       sample.saddleDist = w.present ? Math.hypot(w.saddle.x - p.position.x, w.saddle.z - p.position.z) : 999;
+      sample.walk = !!input.walk;
       tick.dt = dt;
       feed(tick);
     },

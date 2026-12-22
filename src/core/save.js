@@ -24,7 +24,7 @@ export const FORCED_REASONS = new Set(['beacon', 'pagehide']);
  *   player: { x: number, z: number, yaw: number }, time: number,
  *   beacons: { lit: string[], known: string[], complete?: true },
  *   fog?: { w: number, h: number, enc: 'rle'|'raw', data: string },
- *   tutorial: { step: number, done: boolean } }} SaveV1
+ *   tutorial: { step: number, done: boolean, soft?: boolean } }} SaveV1  `soft`: the walk hint was given
  */
 
 // ---------------------------------------------------------------------------------------
@@ -209,7 +209,7 @@ export function serialize(ctx, extra = {}) {
       lit: beacons.filter((b) => b.lit).map((b) => b.id),
       known: beacons.filter((b) => b.known || b.lit).map((b) => b.id),
     },
-    tutorial: { step: tut?.step ?? 1, done: !!tut?.done },
+    tutorial: { step: tut?.step ?? 1, done: !!tut?.done, ...(tut?.soft ? { soft: true } : {}) },
   };
   // The finale counts as played only once `game:complete` has fired (objectives decides);
   // a save taken in the seconds between the seventh wake and the finale leaves it out, so
@@ -288,6 +288,7 @@ export function validate(data, seed, chartHalf, beaconIds) {
     tutorial: {
       step: Number.isInteger(tut.step) ? Math.min(12, Math.max(1, tut.step)) : 1,
       done: !!tut.done,
+      ...(tut.soft === true ? { soft: true } : {}),
     },
   };
   if (data.fog && decodeFog(data.fog)) out.fog = data.fog;

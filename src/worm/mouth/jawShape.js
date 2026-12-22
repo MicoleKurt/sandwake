@@ -17,7 +17,7 @@
  * @module worm/mouth/jawShape
  */
 
-import { createShutShape } from './jawShut.js';
+import { createShutShape, recall } from './jawShut.js';
 
 const PI = Math.PI;
 const DEG = PI / 180;
@@ -103,7 +103,7 @@ export function createJawShape(L, o) {
   };
 
   /** Where the rim is torn, metres short of (or past) the plain length, across the jaw. */
-  function rimTear(li, a) {
+  const rimTear = recall((li, a) => {
     const T = RIM[li];
     let i = 0;
     while (i < T.length - 2 && T[i + 1][0] < a) i++;
@@ -111,7 +111,7 @@ export function createJawShape(L, o) {
     const [a1, d1] = T[i + 1];
     const k = d0 + (d1 - d0) * clamp01((a - a0) / (a1 - a0)) + 0.5 * (Math.abs(((a * 9.3 + li * 0.37 + 40) % 2) - 1) - 0.5) * (1 - a * a);
     return k;
-  }
+  });
   /** Length of jaw li along a: square-ended, short at the edges, torn. */
   function length(li, a) {
     return jaws[li].len + rimTear(li, a);

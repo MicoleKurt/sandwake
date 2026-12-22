@@ -23,6 +23,8 @@ import { createReinMesh } from './reinMesh.js';
 import { buildHookGeometry, buildPennonGeometry, buildCoilGeometry, eyePoint } from './hookGeometry.js';
 import { HOOK_THETA, biteS, spineFrame, createSpineFrame, surfacePoint, hideHeight } from './hookPlacement.js';
 import { applyReinPose } from './reinPose.js';
+import { padPoint, saddleHeave } from './footing.js'; // v3-rider
+import { createSway, stepSway, resetSway, applySway, reinLoad } from './rideSway.js'; // v3-rider
 import { BELT, PELVIS_Y, readScale } from './hookCarry.js';
 
 /** Mount timing (spec B.4): the right hook is set at 0.25 s, the left at 0.31 s. */
@@ -310,8 +312,9 @@ export function createRideRigSystem(ctx) {
   /** Saddle frame basis from the worm state into O, X, Y, Z (world). */
   function saddleFrame() {
     const w = /** @type {any} */ (ctx.state.worm);
-    O.copy(w.saddle);
     Y.copy(w.saddleUp).normalize();
+    // On the hide as drawn: it swells under the saddle (v3-rider).
+    O.copy(w.saddle).addScaledVector(Y, saddleHeave(ctx.systems.worm.spine));
     Z.copy(w.saddleFwd).negate();
     X.crossVectors(Y, Z).normalize();
     Z.crossVectors(X, Y).normalize();
@@ -550,6 +553,15 @@ export function createRideRigSystem(ctx) {
     };
   }
 
+  // v3-rider: the body's sway over the pad.
+  const sway = createSway();
+  const swP = new THREE.Vector3();
+  const swX = new THREE.Vector3();
+  const swY = new THREE.Vector3();
+  const swZ = new THREE.Vector3();
+  let lookYaw = 0;
+  let swayPhase = 'foot';
+
   const poseIn = { speed01: 0, steer: 0, surge: 0, breach: 0, land: 0, bounce: 0 };
 
   return {
@@ -563,8 +575,9 @@ export function createRideRigSystem(ctx) {
     /**
      * The riding stance (called by the rider's ride layer, replacing the kneel).
      * @param {Float32Array} layer @param {Record<string, number>} CH @param {number} bounce
+     * @param {number} [dt] frame time: moves the sway on (0 holds it)
      */
-    pose(layer, CH, bounce = 0) {
+    pose(layer, CH, bounce = 0, dt = 0) {
       bounceIn = bounce;
       const w = /** @type {any} */ (ctx.state.worm);
       poseIn.speed01 = wormSpeed01(w?.speed ?? 0);
@@ -573,8 +586,29 @@ export function createRideRigSystem(ctx) {
       poseIn.breach = breachAir;
       poseIn.land = landT > 0 ? 1 : 0;
       poseIn.bounce = bounceIn;
+      const live = wormPresent() && ctx.state.mode === 'riding';
+      if (live) poseIn.bounce = 0; // the sway has its own knees
       applyReinPose(layer, CH, poseIn);
+      if (!live) {
+        swayPhase = 'foot';
+        return;
+      }
+      layer[CH.pelRoll] = 0; // the kneel's hip roll tipped him out of the bend
+      if (swayPhase === 'foot') resetSway(sway);
+      swayPhase = 'riding';
+      swY.copy(w.saddleUp).normalize();
+      swZ.copy(w.saddleFwd).negate();
+      swX.crossVectors(swY, swZ).normalize();
+      swZ.crossVectors(swX, swY).normalize();
+      padPoint(ctx.systems.worm.spine, 0, 0, swP);
+      stepSway(sway, dt, swP, swX, swY, swZ, poseIn.speed01, steer, -(w.speed || 0) * (w.yawRate || 0));
+      v1.subVectors(w.position, swP);
+      const want = THREE.MathUtils.clamp(Math.atan2(-v1.dot(swX), Math.max(1, -v1.dot(swZ))) + 0.25 * steer, -0.8, 0.8);
+      lookYaw += (want - lookYaw) * (1 - Math.exp(-dt / 0.3));
+      applySway(layer, CH, sway, lookYaw, breachAir);
     },
+    /** The body's sway (read by tests and tools). */
+    sway,
     /** Lean anticipation for ride.js: the low-passed steer. */
     get steer() {
       return steer;
@@ -721,7 +755,7 @@ export function createRideRigSystem(ctx) {
           curveLine(S, 0);
           seedRope(S);
         }
-        const target = S.slackOverride >= 0 ? S.slackOverride : lineSlack(wormSpeed01(w.speed ?? 0), steer, surging, breachAir > 0.5 ? 'breach' : 'ride', S.side) * 1;
+        const target = S.slackOverride >= 0 ? S.slackOverride : lineSlack(wormSpeed01(w.speed ?? 0), steer, surging, breachAir > 0.5 ? 'breach' : 'ride', S.side, reinLoad(sway));
         const tgt = landT > 0 ? 0.004 : tierOf() === 'low' ? Math.min(0.04, target) : target;
         const tighten = tgt < S.slack;
         if (tighten && S.slack - tgt > 0.03 && creakCool <= 0 && tierOf() !== 'low') {

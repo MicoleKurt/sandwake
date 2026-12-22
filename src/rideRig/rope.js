@@ -16,6 +16,8 @@ export const ROPE_STEP = 1 / 120;
 export const ROPE_MAX_STEPS = 4;
 /** Rein radius plus clearance above the hide, metres. */
 export const ROPE_CLEAR = 0.022 + 0.03;
+/** Bending stiffness: share of the way to the neighbours' middle a particle is drawn per step. */
+const BEND = 0.12;
 /** Shortest and longest rein, metres. */
 export const ROPE_MIN = 2.5;
 export const ROPE_MAX = 9;
@@ -189,6 +191,12 @@ export function stepRope(r, dt, A, B, L, env) {
       r.z[i] += vz + az * h * h;
     }
     pinEnds(r, A, B);
+    // Braided line does not fold: each particle is drawn a little toward its neighbours' middle.
+    for (let i = 1; i < n - 1; i++) {
+      r.x[i] += BEND * (0.5 * (r.x[i - 1] + r.x[i + 1]) - r.x[i]);
+      r.y[i] += BEND * (0.5 * (r.y[i - 1] + r.y[i + 1]) - r.y[i]);
+      r.z[i] += BEND * (0.5 * (r.z[i - 1] + r.z[i + 1]) - r.z[i]);
+    }
     const sweeps = env.sweeps ?? 3;
     for (let k = 0; k < sweeps; k++) sweep(r, (k & 1) === 0);
     collide(r, env);
@@ -283,10 +291,11 @@ export const STAND_SLACK = 0.02;
  * @param {boolean} surging
  * @param {string} phase 'ride' | 'breach' (in the air)
  * @param {number} side +1 right rein, -1 left rein
+ * @param {number} [load] 0..1 how much of his weight hangs on the reins (in the air)
  * @returns {number}
  */
-export function lineSlack(speed01, steer, surging, phase, side) {
-  if (phase === 'breach') return 0.18;
+export function lineSlack(speed01, steer, surging, phase, side, load = 0) {
+  if (phase === 'breach') return 0.18 + (0.004 - 0.18) * Math.min(1, Math.max(0, load));
   if (surging) return 0.004;
   const c = Math.min(1, Math.max(0, speed01 / 0.42));
   // Cruise 0.006, not the spec's 0.02: 2 percent on a 5.5 m rein is a 0.5 m catenary, which

@@ -1063,11 +1063,14 @@ export function buildLipGeometry(preset) {
  * straight ahead leaves through the hide an odd number of times (never back through the open root).
  * @returns {(li: number, C: number[][], D: number[][], rb: number) => boolean}
  */
+/** The jaws the teeth were fitted to, by preset: the mesh takes its own from here, not built twice. */
+const laidLips = new Map();
 function footing() {
   // Triangles of each jaw and pose by the 2 m squares, seen from ahead, that they lie in.
   const cell = (x, y) => (Math.floor(x / 2) + 64) * 128 + Math.floor(y / 2) + 64;
   const sets = ['high', 'medium', 'low'].map((p) => {
     const g = buildLipGeometry(/** @type {any} */ (p));
+    laidLips.set(p, g);
     const I = g.index.array;
     const J = g.userData.jaws;
     return ['position', 'aMid', 'aOpen'].map((k) => {
@@ -1669,7 +1672,9 @@ export function buildRigGeometry(preset, R = DEFAULT_RINGS) {
 // ---------------------------------------------------------------------------------------
 
 /**
- * Create the Waker mesh group. Not added to the scene until `writeSpine` has run once.
+ * Create the Waker mesh group. It joins the scene hidden, at once: the loading screen compiles and
+ * draws what is hidden in the scene (core/preload-warm.js). While it was added on the first call,
+ * its eight programs compiled inside that frame, a freeze of over three seconds.
  * @param {import('../main.js').Ctx} ctx
  * @param {import('./wormMaterial.js').WakerMaterials} mats  from createWormMaterial
  * @returns {WakerMesh}
@@ -1687,6 +1692,9 @@ export function createWormMesh(ctx, mats) {
   // Lip rim points (spine space) for the lip-sand effects: key poses and this frame's blend.
   const rimKeys = lipRimKeys();
   const lipRim = new Float32Array(rimKeys.length / 4);
+  /** Scratch points of the bite, so it leaves no garbage. */
+  const rimQ = [0, 0, 0];
+  const rimS = [0, 0, 0];
 
   const make = (geo, m, name, castShadow = false) => {
     const mesh = new THREE.Mesh(geo, m.material);
@@ -1727,12 +1735,13 @@ export function createWormMesh(ctx, mats) {
     chunkMeshes.push(m);
   }
   const geos = {
-    lips: buildLipGeometry(preset),
+    lips: laidLips.get(preset) ?? buildLipGeometry(preset),
     teeth: buildToothGeometry(preset, teethL, teethA),
     teethFar: buildToothGeometry('far', teethL, teethA),
     throat: buildThroatGeometry(preset),
     rig: buildRigGeometry(preset, R),
   };
+  laidLips.clear();
   const lips = make(geos.lips, mats.lip, 'lips', true);
   const teeth = make(geos.teeth, mats.tooth, 'teeth');
   teeth.visible = false;
@@ -1759,10 +1768,13 @@ export function createWormMesh(ctx, mats) {
   }
   buildProxy(preset);
 
+  ctx.scene?.add(group);
+  // From the start, so that the proxy's shadow program is warmed as well.
+  ctx.systems?.world?.sky?.sun?.shadow?.camera.layers.enable(SHADOW_LAYER);
+
   const u = mats.uniforms;
   const data = mats.spineData;
   const ROW = SPINE_NODES * 4;
-  let added = false;
 
   // Identity glow drivers: the horn call and the roar light the grooves for a while.
   let callT = 0;
@@ -1858,10 +1870,6 @@ export function createWormMesh(ctx, mats) {
       }
       mats.spineTexture.needsUpdate = true;
       group.position.set(hx, hy, hz);
-      if (!added) {
-        ctx.scene.add(group);
-        added = true;
-      }
     },
     /** @param {boolean} v */
     setVisible(v) {
@@ -1927,10 +1935,14 @@ export function createWormMesh(ctx, mats) {
         const k = sh.getComponent(Math.floor((i * 4) / nR));
         if (k === 0) continue;
         const o = 3 * nR + i;
-        const q = shutTo([lipRim[i], lipRim[i + 1], lipRim[i + 2]], [rimKeys[o], rimKeys[o + 1], rimKeys[o + 2]], k, Math.floor((i * 4) / nR));
-        lipRim[i] = q[0];
-        lipRim[i + 1] = q[1];
-        lipRim[i + 2] = q[2];
+        for (let m = 0; m < 3; m++) {
+          rimQ[m] = lipRim[i + m];
+          rimS[m] = rimKeys[o + m];
+        }
+        shutTo(rimQ, rimS, k, Math.floor((i * 4) / nR), 4, rimQ);
+        lipRim[i] = rimQ[0];
+        lipRim[i + 1] = rimQ[1];
+        lipRim[i + 2] = rimQ[2];
       }
     },
     /** Lip rim points in spine space (4 lobes x RIM_A points x 3), updated every frame. */

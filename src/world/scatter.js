@@ -26,7 +26,8 @@ import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometr
 import { createNoise } from '../core/noise.js';
 import { mulberry32, hash2 } from '../core/rng.js';
 import { BEACON_SITES, FIRST_CAMP, CHART_HALF, REGION_INDEX, sampleTerrain, heightAt as hfHeightAt } from './heightfield.js';
-import { createRockMaterial, useRockShadows, hardnessAt, paletteForRegion, strataY, jointAt, PALETTE } from './rockMaterial.js';
+import { createRockMaterial, useRockShadows, setRockTier, hardnessAt, paletteForRegion, strataY, jointAt, PALETTE } from './rockMaterial.js';
+import { buildStone } from './rockLook/stoneShape.js';
 import { FORM_LOD, setFormationTier, formationFieldLook, formationTopExtra, cleanFormationNet, formationVertexLook, splitCreasesSliced } from './rockLook/formationShape.js';
 import { paveTuckNoise, setPaveRing } from './rockLook/pavementLook.js';
 import { setPaveVertex, paveMeshY, setStandExclude, standExclude, clearStandCache, setLatticeField, latticeH, STAND_MAX_SLOPE } from './rockLook/standHeight.js';
@@ -71,12 +72,12 @@ export const REC = Object.freeze({ TYPE: 0, VARIANT: 1, X: 2, Y: 3, Z: 4, YAW: 5
 export const ROCK_TYPE = Object.freeze({ BOULDER: 0, SLAB: 1, SCREE: 2, BLOCK: 3, CRYSTAL: 4 });
 const TYPE_NAMES = ['boulder', 'slab', 'scree', 'block', 'crystal'];
 const VARIANTS = [4, 3, 3, 3, 3];
-/** Icosphere subdivisions per type and LOD (642 / 162 / 42 vertices for boulders). */
+/** Shape level (rockLook/stoneShape.js: 0 roughened, 1 bevelled, 2 bare hull) per type and LOD. */
 const LOD_DETAIL = [
-  [7, 3, 1],
-  [4, 1],
-  [1, 0],
-  [5, 2, 0],
+  [0, 1, 2],
+  [0, 2],
+  [1, 2],
+  [0, 1, 2],
   [0],
 ];
 
@@ -174,88 +175,35 @@ function nearExclusion(x, z, campR, beaconR) {
  * @property {number} halfWidth mean horizontal half extent in unit scale
  */
 
+/** Stone kinds of rockLook/stoneShape.js by ROCK_TYPE. */
+const STONE_KIND = ['boulder', 'slab', 'scree', 'block'];
+
 /**
- * Shape a rock from an icosphere: chisel planes (flat facets, sharp arrises), ridged
- * lumps, an undercut just above the sand line and a flat buried bed. The same planes and
- * noise are used at every subdivision, so LODs share their silhouette.
+ * A loose rock (v2-rocks R4): a cut and bevelled polyhedron, the same planes at every level.
  * @param {number} type ROCK_TYPE
  * @param {number} variant
- * @param {number} detail icosphere subdivisions
+ * @param {number} level 0 near (roughened) .. 2 far (bare hull)
  * @returns {RockArchetype}
  */
-export function buildRockArchetype(type, variant, detail) {
+export function buildRockArchetype(type, variant, level) {
   const rand = mulberry32(hash32(CONV.SEED, type, variant, 7));
   if (type === ROCK_TYPE.CRYSTAL) return buildCrystalCluster(rand);
-  const block = type === ROCK_TYPE.BLOCK;
-  const K = block ? 12 + Math.floor(rand() * 5) : 7 + Math.floor(rand() * 6);
-  const planes = [];
-  for (let k = 0; k < K; k++) {
-    let nx = rand() * 2 - 1;
-    let ny = rand() * 2 - 1;
-    let nz = rand() * 2 - 1;
-    if (block && k < 6) {
-      // Joint-bounded blocks: near-axis faces.
-      nx = k % 3 === 0 ? (k < 3 ? 1 : -1) : nx * 0.15;
-      ny = k % 3 === 1 ? (k < 3 ? 1 : -1) : ny * 0.15;
-      nz = k % 3 === 2 ? (k < 3 ? 1 : -1) : nz * 0.15;
-    }
-    const l = Math.hypot(nx, ny, nz) || 1;
-    planes.push([nx / l, ny / l, nz / l, block ? 0.62 + 0.18 * rand() : 0.55 + 0.35 * rand()]);
+  const seed = (hash32(CONV.SEED, type, variant, 8) & 0xffff) >>> 0;
+  const st = buildStone({ kind: /** @type {any} */ (STONE_KIND[type]), rand, level, noise: (x, y, z) => fbm3(x, y, z, seed, 2) });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(st.position, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(st.normal, 3));
+  geo.setIndex(new THREE.BufferAttribute(st.index, 1));
+  const n = st.wear.length;
+  const ao = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    ao[i * 4] = Math.max(0, -st.normal[i * 3 + 1]) * 0.25;
+    ao[i * 4 + 1] = st.wear[i] * 0.8;
+    ao[i * 4 + 3] = type === ROCK_TYPE.SLAB ? 0.9 : 1;
   }
-  const lump = block ? 0.04 : 0.1;
-  const seedV = [rand() * 50, rand() * 50, rand() * 50];
-  const sy = type === ROCK_TYPE.SLAB ? 0.22 + 0.13 * rand() : type === ROCK_TYPE.SCREE ? 0.5 + 0.3 * rand() : block ? 0.6 + 0.4 * rand() : 0.55 + 0.35 * rand();
-  const sx = type === ROCK_TYPE.SLAB ? 1 + 0.4 * rand() : 0.8 + 0.5 * rand();
-  const sz = type === ROCK_TYPE.SLAB ? 1 + 0.4 * rand() : 0.8 + 0.5 * rand();
-
-  let geo = new THREE.IcosahedronGeometry(1, detail);
-  geo.deleteAttribute('uv');
-  geo.deleteAttribute('normal');
-  geo = mergeVertices(geo, 1e-5);
-  const pos = geo.attributes.position;
-  let minY = Infinity;
-  let maxY = -Infinity;
-  let maxXZ = 0;
-  let sumXZ = 0;
-  for (let i = 0; i < pos.count; i++) {
-    let x = pos.getX(i);
-    let y = pos.getY(i);
-    let z = pos.getZ(i);
-    for (const [nx, ny, nz, d] of planes) {
-      const s = x * nx + y * ny + z * nz - d;
-      if (s > 0) {
-        x -= nx * s;
-        y -= ny * s;
-        z -= nz * s;
-      }
-    }
-    const r = 1 - Math.abs(fbm3(x * 2.3 + seedV[0], y * 2.3 + seedV[1], z * 2.3 + seedV[2], 0x51a, 3));
-    const m = 0.95 + 2 * lump * (r * r - 0.5);
-    x *= m;
-    y *= m;
-    z *= m;
-    if (y < -0.05 && y > -0.3) {
-      x *= 0.92;
-      z *= 0.92;
-    }
-    y = Math.max(y, -0.35);
-    x *= sx;
-    y *= sy;
-    z *= sz;
-    pos.setXYZ(i, x, y, z);
-    minY = Math.min(minY, y);
-    maxY = Math.max(maxY, y);
-    const rxz = Math.hypot(x, z);
-    maxXZ = Math.max(maxXZ, rxz);
-    sumXZ += rxz;
-  }
-  // Normalise: largest horizontal extent 1, bed at y = 0.
-  const k = 1 / (2 * maxXZ);
-  for (let i = 0; i < pos.count; i++) pos.setXYZ(i, pos.getX(i) * k, (pos.getY(i) - minY) * k, pos.getZ(i) * k);
-  geo.computeVertexNormals();
-  bakeCurvatureAO(geo, type === ROCK_TYPE.SLAB ? 0.9 : 1);
+  geo.setAttribute('aRockAO', new THREE.BufferAttribute(ao, 4));
   geo.computeBoundingSphere();
-  return { geometry: geo, height: (maxY - minY) * k, halfWidth: (sumXZ / pos.count) * k * 1.15 };
+  return { geometry: geo, height: st.height, halfWidth: st.halfWidth };
 }
 
 /**
@@ -1480,6 +1428,7 @@ function apronBump(shape, phi, t) {
   // Fan k's apex lies in slot k of n equal slots and no fan reaches past its neighbours'
   // slots, so only the five slots around phi can touch it.
   const nF = fans.length / 3;
+  const ro = angLerp(shape.rOut, phi);
   let ph = phi % TAU;
   if (ph < 0) ph += TAU;
   const k0 = Math.floor((ph / TAU) * nF);
@@ -1488,13 +1437,19 @@ function apronBump(shape, phi, t) {
     const i = (((k0 + q) % nF) + nF) % nF * 3;
     let d = phi - fans[i];
     d -= TAU * Math.round(d / TAU);
-    const hw = fans[i + 1] * (0.25 + 0.75 * t);
+    const hw = fans[i + 1] * (0.4 + 0.6 * t);
     const a = Math.abs(d);
     if (a >= hw) continue;
     const c = 1 - a / hw;
-    // Rounded crest, straight flanks (a cone in section).
-    const sec = c * (2 - c);
-    fan = Math.max(fan, fans[i + 2] * sec * Math.pow(1 - t, 0.6) * smoothstep(0, 0.12, t));
+    // Rounded crest, flanks that run out to nothing (v2-rocks R2: a cone's straight flank ended
+    // in a fold, and near the wall, where a fan is narrow, in a cliff of sand).
+    const sec = c * c * (3 - 2 * c);
+    const high = Math.min(fans[i + 2] * Math.pow(1 - t, 0.6) * smoothstep(0, 0.12, t), 0.42 * hw * ro);
+    const v = high * sec;
+    // Smooth maximum: two fans meet in a swale, not in a crease.
+    const kk = Math.min(1.2, 2 * Math.min(fan, v));
+    const hh = kk > 1e-6 ? Math.max(kk - Math.abs(fan - v), 0) / kk : 0;
+    fan = Math.max(fan, v) + hh * hh * kk * 0.25;
     cover = Math.max(cover, sec);
   }
   // Gullies (0.5 to 2.6 m) where no fan lies, cut along the fall line.
@@ -2765,7 +2720,7 @@ export function createScatterSystem(ctx) {
   const farShadow = /** @type {any} */ (ctx.world).farShadow;
   const fs = (m) => (farShadow ? farShadow.install(m) : m);
   const rockMaterial = fs(createRockMaterial(ctx));
-  const formMaterial = createRockMaterial(ctx);
+  const formMaterial = createRockMaterial(ctx, { formation: true });
   const crystalMaterial = fs(createRockMaterial(ctx, { mode: 'crystal' }));
   const saltMaterial = fs(createRockMaterial(ctx, { mode: 'salt' }));
   const root = new THREE.Group();
@@ -3457,6 +3412,7 @@ export function createScatterSystem(ctx) {
   const offQuality = events.on('quality:change', () => {
     B = BUDGET[presetName()] ?? BUDGET.medium;
     setFormationTier(presetName());
+    setRockTier(formMaterial, ctx.quality);
     formContact.refresh();
     chunkCx = NaN;
     tileTx = NaN;

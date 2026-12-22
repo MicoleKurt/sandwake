@@ -49,9 +49,9 @@ describe('v2-motion: tables', () => {
       [0.7, 0.685, 0.98, 0],
       [1.4, 0.885, 0.63, 0],
       [2.6, 0.695, 0.27, 0.098],
-      [4.25, 0.765, 0.18, 0.16],
-      [7.65, 0.78, 0.102, 0.169],
-      [9.0, 0.78, 0.087, 0.15],
+      [4.25, 0.75, 0.176, 0.163],
+      [7.65, 0.86, 0.112, 0.161],
+      [9.0, 0.855, 0.095, 0.144],
     ];
     for (const [v, lc, contact, flight] of rows) {
       gaitParams(v, P);
@@ -293,7 +293,8 @@ describe('v2-motion: foot state machine', () => {
 
   it('strikes alternate and are spaced by the step length within 4 percent', () => {
     for (const v of [1.4, 4.25, 7.65]) {
-      const r = drive(straight(v), 6, 60);
+      // At 240 Hz: a strike is seen on a whole frame, and at 60 Hz a frame of a run is 6 percent of a step.
+      const r = drive(straight(v), 6, 240);
       const late = r.strikes.filter((s) => s.t > 2.5);
       expect(late.length).toBeGreaterThan(4);
       gaitParams(v, P);
@@ -414,7 +415,8 @@ describe('v2-motion: terrain factors', () => {
     expect(T.base).toBeCloseTo(-0.028, 5);
     gaitParams(3, P);
     terrainParams(P, 0, true, false, T);
-    expect(T.kStep).toBeCloseTo(0.94, 5);
+    // A runner's stride on sand is short already at the slower pace he has there.
+    expect(T.kStep).toBeCloseTo(1, 5);
     expect(T.arms).toBeCloseTo(1, 5);
     // A walker keeps his step on sand; the knee comes up more in both.
     gaitParams(1.57, P);

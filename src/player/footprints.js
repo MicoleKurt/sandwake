@@ -202,7 +202,7 @@ function smooth(a, b, x) {
 const VERT = /* glsl */ `
 attribute vec4 iA;   // x, y, z, yaw
 attribute vec4 iB;   // birth clock, side (+1 right, -1 left), strength, length scale
-attribute vec3 iN;   // ground normal x, z; sprint 0/1
+attribute vec3 iN;   // ground normal x, z; sprint 1, plain 0, or minus the drag of a brushed step
 uniform float uClock;
 uniform vec2 uSize;
 uniform vec2 uDistFade;
@@ -226,7 +226,8 @@ void main() {
 	fade *= 1.0 - smoothstep( uDistFade.x, uDistFade.y, distance( cameraPosition, iA.xyz ) );
 	vAmount = fade * iB.z;
 	// The quad reaches back past the heel (slope slip, sprint scuff); the mask keeps its size.
-	float back = 0.5 - position.z;
+	// (A brushed step's quad is longer: the drag mark runs on behind the print.)
+	float back = ( 0.5 - position.z ) * iB.w;
 	vec3 p = iA.xyz + t * ( position.x * uSize.x ) + fw * ( uSize.y * ( 0.5 - back ) ) + n * ${CONV.lift.toFixed(3)};
 	vWorld = p;
 	vAge = age;
@@ -281,7 +282,17 @@ void main() {
 	// No edge, ever: everything fades to nothing well inside the quad.
 	vec2 e = min( uv, 1.0 - uv );
 	float win = smoothstep( 0.0, 0.12, e.x ) * smoothstep( 0.0, 0.12, e.y );
-	if ( win <= 0.0 ) discard;
+	// Drag mark of a brushed step: a shallow, wandering groove from the heel back.
+	float drag = clamp( - vSprint, 0.0, 1.0 );
+	float groove = 1.0;
+	if ( drag > 0.0 ) {
+		float along = smoothstep( 0.7, 0.9, uv.y ) * ( 1.0 - smoothstep( 1.25, 1.85, uv.y ) );
+		float gx = ( vLocal.x + 0.012 * ( fNoise( vec2( uv.y * 5.0, vWorld.x ) ) - 0.5 ) ) / 0.028;
+		float dip = exp( - gx * gx );
+		float tilt = gx * dip * dot( uSunDir, vT ) * vSide;
+		groove = 1.0 - drag * along * uSunK * ( 0.14 * dip + 0.5 * tilt ) * ( 0.7 + 0.6 * fNoise( vWorld.xz * 60.0 ) );
+	}
+	if ( win <= 0.0 && drag <= 0.0 ) discard;
 	vec4 m = texture2D( uMask, cAtlas( uv ) );
 	// Prints slump as they age.
 	float shallow = clamp( 1.0 - vAge / 60.0, 0.0, 1.0 );
@@ -310,7 +321,7 @@ void main() {
 	float k = mix( 1.0, uAmb + ( 1.0 - uAmb ) * direct, uSunK );
 	// Compacted, slightly damp floor reads darker; the rim's fresh grains a touch brighter.
 	k *= 1.0 - 0.3 * m.b;
-	k = mix( 1.0, clamp( k, 0.3, 1.7 ), vAmount * win );
+	k = mix( 1.0, clamp( k, 0.3, 1.7 ), vAmount * win ) * mix( 1.0, clamp( groove, 0.6, 1.3 ), vAmount );
 	gl_FragColor = vec4( vec3( k ), 1.0 );
 }
 `;
@@ -380,8 +391,10 @@ export function createFootprintSystem(ctx) {
    * @param {number} x @param {number} z @param {number} yaw facing (0 = -z)
    * @param {number} side +1 right foot, -1 left foot
    * @param {boolean} sprint
+   * @param {number} [weight] how hard the foot came down, 0..1
+   * @param {number} [drag] a brushed step's drag mark behind the print, 0..1
    */
-  function stamp(x, z, yaw, side, sprint) {
+  function stamp(x, z, yaw, side, sprint, weight = 1, drag = 0) {
     // The court of a tower is rock with blown sand on it: where the sand lies it takes a print.
     const strength = printStrength(ctx.systems?.beacons?.sandCovers?.(x, z) ? 'sand' : world.surfaceAt(x, z));
     if (strength <= 0) return false;
@@ -397,12 +410,13 @@ export function createFootprintSystem(ctx) {
     lastPlantT = realT;
     iB.array[s * 4] = clock + stanceT * ageRate;
     iB.array[s * 4 + 1] = side;
-    iB.array[s * 4 + 2] = strength * (sprint ? 1.3 : 1);
-    // The quad keeps its size (no stretching over a clamped row); slope kept for later use.
-    iB.array[s * 4 + 3] = 1 + 0 * slope;
+    iB.array[s * 4 + 2] = strength * (sprint ? 1.3 : 0.7 + 0.3 * weight);
+    // The quad keeps its size (no stretching over a clamped row) but for a drag mark on fairly level sand.
+    const mark = !sprint && drag > 0.3 && slope < 0.35 ? drag : 0;
+    iB.array[s * 4 + 3] = mark > 0 ? 1.9 : 1;
     iN.array[s * 3] = n.x;
     iN.array[s * 3 + 1] = n.z;
-    iN.array[s * 3 + 2] = sprint ? 1 : 0;
+    iN.array[s * 3 + 2] = sprint ? 1 : -mark;
     iA.needsUpdate = true;
     iB.needsUpdate = true;
     iN.needsUpdate = true;
@@ -463,7 +477,7 @@ export function createFootprintSystem(ctx) {
           const first = log ? Math.max(lastPlant + 1, plants.count - log.length + 1) : plants.count;
           for (let c = first; c <= plants.count; c++) {
             const e = log ? log[c % log.length] : plants;
-            stamp(e.x, e.z, e.yaw, e.side, e.sprint);
+            stamp(e.x, e.z, e.yaw, e.side, e.sprint, e.weight, e.drag);
           }
         }
         lastPlant = plants.count;

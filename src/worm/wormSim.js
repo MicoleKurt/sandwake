@@ -268,6 +268,13 @@ const TAU_E = 1.2;
 /** Terrain smoothing length of the body line, metres (1.5 trunk radii). */
 const SMOOTH_L = 1.5 * WORM.R_TRUNK;
 const K_SM = 1 - Math.exp(-WORM.PATH_STEP / SMOOTH_L);
+/**
+ * The body's roll follows the slope and the bank over this many metres. Laid raw, a fold in the
+ * sand (or the first metres after a spawn) was a step in the path's roll: as it ran down the body
+ * the back twitched sideways by up to 14 cm in one frame under the rider's boots.
+ */
+const ROLL_L = 7;
+const K_ROLL = 1 - Math.exp(-WORM.PATH_STEP / ROLL_L);
 /** Peristalsis wavelength along the body, metres. */
 const PERI_L = WORM.LENGTH / 4;
 /** Slither: lateral wave amplitude and wavelength, metres. */
@@ -638,6 +645,7 @@ export function createWormSim(env, rng) {
 
   function pushSample(x, z, roll, e, lift) {
     const prevYsm = count > 0 ? path[slot(0) + PYSM] : 0;
+    const prevRoll = count > 0 ? path[slot(0) + PROLL] : roll;
     newest = (newest + 1) % CAP;
     if (count < CAP) count++;
     const o = newest * PSTRIDE;
@@ -646,7 +654,7 @@ export function createWormSim(env, rng) {
     path[o + PZ] = z;
     path[o + PSAND] = sand;
     path[o + PYSM] = count === 1 ? sand : prevYsm + (sand - prevYsm) * K_SM;
-    path[o + PROLL] = roll;
+    path[o + PROLL] = prevRoll + (roll - prevRoll) * K_ROLL;
     path[o + PE] = e;
     path[o + PLIFT] = lift;
   }
@@ -1557,9 +1565,9 @@ export function createWormSim(env, rng) {
     for (let k = back; k >= 1; k--) {
       const px = x - fx * k * STEP;
       const pz = z - fz * k * STEP;
-      pushSample(px, pz, 0, state.emergence, 0);
+      pushSample(px, pz, slopeRoll(px, pz, heading), state.emergence, 0);
     }
-    pushSample(x, z, 0, state.emergence, 0);
+    pushSample(x, z, slopeRoll(x, z, heading), state.emergence, 0);
     frac = 0;
     setPhase(opts.phase ?? 'approach', opts);
     evalNodes();

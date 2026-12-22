@@ -70,10 +70,10 @@ describe('groom guides', () => {
     const tips = gs.map((g) => g.atip);
     expect(Math.min(...tips)).toBeGreaterThanOrEqual(6);
     expect(Math.max(...tips)).toBeLessThanOrEqual(14.5);
-    // Wavelength at the tip about three to five centimetres (loose curls, not ringlets).
+    // Wavelength at the tip about four to seven centimetres (round 11: looser, big soft curls).
     for (const g of gs) {
       expect(g.lamTip).toBeGreaterThanOrEqual(28);
-      expect(g.lamTip).toBeLessThanOrEqual(54);
+      expect(g.lamTip).toBeLessThanOrEqual(74);
     }
     // Neighbours do not run parallel: phases of close locks differ.
     let diff = 0;
@@ -138,7 +138,8 @@ describe('groom guides', () => {
     const top = main().filter((g) => g.region.front > 0.5 && g.root[2] > 30);
     let away = 0;
     for (const g of top) {
-      const side = g.root[0] > partX(g.root[2]) ? 1 : -1;
+      // (Round 11: some locks start a few millimetres across the part, so it has no bare line.)
+      const side = g.curtain?.side ?? (g.root[0] > partX(g.root[2]) ? 1 : -1);
       if ((tip(g)[0] - g.root[0]) * side > 0) away++;
     }
     expect(away / top.length).toBeGreaterThan(0.8);
@@ -176,7 +177,8 @@ describe('groom geometry', () => {
       n++;
     }
     expect(n).toBeGreaterThan(300);
-    expect(turn / n).toBeLessThan(0.5);
+    // (Round 12: less than before, 0.5: the locks share the head's own direction, so that no card shows its cut.)
+    expect(turn / n).toBeLessThan(0.8);
   });
 
   it('locks bend as curves: no sharp turn between drawn segments (round 9)', () => {
@@ -275,7 +277,7 @@ describe('groom geometry', () => {
       return [w, low];
     };
     // Round 7: round at the ears and in again at the jaw, never a bell flaring over the collar.
-    expect(extent(H[0], -95, -80)[0]).toBeLessThan(extent(H[0], -15, 5)[0] + 4);
+    expect(extent(H[0], -95, -80)[0]).toBeLessThan(extent(H[0], -15, 5)[0] + 8); // (round 11: the ends turn out a little)
     const [w0, low0] = extent(H[0], -45, -35);
     const [w2, low2] = extent(H[2], -45, -35);
     expect(w2).toBeGreaterThan(0.85 * w0);
@@ -365,6 +367,41 @@ describe('groom motion', () => {
     motion.debug = null;
     expect(lag.length()).toBe(0);
     expect(wind.length()).toBe(0);
+  });
+  it('at the Waker\'s cruise the hair still trails, swings with the sway, and its ends follow late (round 10)', () => {
+    const U = patchHairMaterial(new THREE.MeshStandardMaterial(), { high: true, low: false });
+    const bone = new THREE.Bone();
+    const motion = createHairMotion(U, bone, new THREE.Matrix4());
+    const ctx = { world: { wind: { dir: { x: 1, y: 0 }, strength: 0 }, storm: 0 }, state: { mode: 'riding' } };
+    const at = { lag: [], trail: [] };
+    for (let i = 0; i < 600; i++) {
+      const t = i / 60;
+      // 32 m/s ahead, 0.4 m from side to side every 2.5 s.
+      bone.position.set(0.4 * Math.sin((2 * Math.PI * t) / 2.5), 0, -32 * t);
+      bone.updateMatrixWorld(true);
+      motion.update(1 / 60, ctx, 0);
+      if (i >= 300) {
+        at.lag.push(U.uHairLag.value.x);
+        at.trail.push(U.uHairTrail.value.x);
+        expect(U.uHairLag.value.z).toBeGreaterThan(0.02); // blown back, never still
+        expect(U.uHairLag.value.length()).toBeLessThanOrEqual(0.0701);
+        expect(U.uHairTrail.value.length()).toBeLessThanOrEqual(0.0701);
+      }
+    }
+    const swing = (a) => Math.max(...a) - Math.min(...a);
+    expect(swing(at.lag)).toBeGreaterThan(0.012);
+    expect(swing(at.trail)).toBeGreaterThan(0.012);
+    // The ends are late: within one period their peak comes after the lengths' peak.
+    const peak = (a, from) => a.slice(from, from + 150).indexOf(Math.max(...a.slice(from, from + 150))) + from;
+    const p0 = peak(at.lag, 0);
+    const p1 = peak(at.trail, p0);
+    expect(p1 - p0).toBeGreaterThan(3);
+    expect(p1 - p0).toBeLessThan(40);
+    // A teleport does not throw it.
+    bone.position.x += 500;
+    bone.updateMatrixWorld(true);
+    motion.update(1 / 60, ctx, 0);
+    expect(U.uHairLag.value.length()).toBeLessThanOrEqual(0.0701);
   });
 });
 

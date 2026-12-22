@@ -278,13 +278,13 @@ export async function boot(container, report = NO_REPORT) {
   setLandmarkExclusions([...dressingLandmarks, .../** @type {any} */ (ctx.world).bloomFields]);
   await unit('terrain', 6, 6);
 
-  // Rock textures (four GPU bakes, cached per renderer). Their programs took ~40 s to compile
+  // Rock textures (five GPU bakes, cached per renderer). Their programs took ~40 s to compile
   // on a cold start, all inside the first draw: the draws are recorded instead of run, their
   // programs compile in parallel while the rest of boot goes on, and the preloader replays the
   // draws one per frame before anything samples the textures (core/preload-bakes.js).
   report.enter('textures');
   await report.tick();
-  const rockBakes = recordBakes(ctx.renderer, () => getRockResources(ctx.renderer));
+  const rockBakes = recordBakes(ctx.renderer, () => getRockResources(ctx.renderer, ctx.quality));
   rockBakes.start();
   await unit('textures', 1, 1);
 
@@ -353,8 +353,10 @@ export async function boot(container, report = NO_REPORT) {
   let elapsed = 0;
   let heldFor = 0;
 
-  engine.renderer.setAnimationLoop(() => {
-    const now = performance.now() / 1000;
+  engine.renderer.setAnimationLoop((/** @type {number} */ time) => {
+    // The time of the picture this frame is for, not the moment its code happens to start: that
+    // wanders by milliseconds from frame to frame, and everything that moves shook by as much.
+    const now = (time > 0 ? time : performance.now()) / 1000;
     const rawDt = Math.max(0, now - last);
     last = now;
     const dt = Math.min(rawDt, MAX_DT);

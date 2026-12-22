@@ -8,7 +8,7 @@ import { HC, EYE } from '../../src/player/head/headSdf.js';
 import { buildHead } from '../../src/player/head/headMesh.js';
 import { bakeSkin } from '../../src/player/head/headTexture.js';
 import { patchSkin } from '../../src/player/head/headSkin.js';
-import { buildEyeGeometry, createEyeMaterial, buildLashGeometry, buildBrowGeometry, createLashMaterial, eyeCentreRig, marginPolys, patchLidVertex } from '../../src/player/head/headEye.js';
+import { buildEyeGeometry, createEyeMaterial, buildLashGeometry, buildBrowGeometry, createLashMaterial, eyeCentreRig, marginPolys, patchLidVertex, patchLidSkin } from '../../src/player/head/headEye.js';
 
 const q = new URLSearchParams(location.search);
 const mode = q.get('mode') ?? 'full'; // full | clay
@@ -123,11 +123,12 @@ if (mode === 'full') {
   skin.onBeforeCompile = (sh, r) => {
     prev(sh, r);
     patchLidVertex(sh, lidU);
+    patchLidSkin(sh);
   };
 }
 const t2 = performance.now();
 const head = new THREE.Mesh(g, skin);
-head.castShadow = head.receiveShadow = true;
+head.castShadow = head.receiveShadow = q.get('sh') !== '0';
 scene.add(head);
 const eyeU = {
   uGazeQ: { value: [new THREE.Vector4(0, 0, 0, 1), new THREE.Vector4(0, 0, 0, 1)] },

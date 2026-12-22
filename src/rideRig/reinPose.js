@@ -11,10 +11,11 @@
 
 /** [slow, cruise, surge] per channel. */
 const COLS = {
-  fLx: [-0.25, -0.25, -0.27],
-  fRx: [0.25, 0.25, 0.27],
-  fLz: [-0.16, -0.18, -0.2],
-  fRz: [0.2, 0.22, 0.26],
+  // The boots do not shift with speed: they stand on two spots of the pad (v3-rider).
+  fLx: [-0.29, -0.29, -0.29],
+  fRx: [0.29, 0.29, 0.29],
+  fLz: [-0.2, -0.2, -0.2],
+  fRz: [0.24, 0.24, 0.24],
   pelY: [-0.08, -0.16, -0.24],
   pelZ: [0.06, 0.14, 0.26],
   pelPitch: [0.04, 0.12, 0.22],

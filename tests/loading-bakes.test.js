@@ -247,8 +247,9 @@ describe('one call site for the slope taps', () => {
     const r = bakeRenderer();
     const q = recordBakes(r, () => getRockResources(r));
     const mats = new Set(q.draws.map((d) => d.mats[0][1]));
-    for (const m of mats) expect(calls(m, 'rockH') + calls(m, 'microH')).toBe(1);
-    expect(q.rewritten).toBe(mats.size);
+    for (const m of mats) expect(calls(m, 'rockH') + calls(m, 'microH') + calls(m, 'wallAt') + calls(m, 'debris')).toBe(1);
+    // (the wall and debris bakes are written with the loop already)
+    expect(q.rewritten).toBe(mats.size - 2);
   });
 
   it('leaves any other shader alone, and a rewritten one is not rewritten again', () => {

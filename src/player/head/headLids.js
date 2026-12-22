@@ -6,7 +6,7 @@
 
 /** Eyes. The globe is 26 mm wide, so the white reaches both corners of the opening. */
 export const EYE = {
-  cx: 31,
+  cx: 30.4,
   cy: 0,
   cf: 72,
   r: 13.0,
@@ -18,8 +18,8 @@ export const EYE = {
   alphaM: -1.31,
   alphaL: 1.23,
   // (Round 9: opened, so that what is DRAWN between the wet edges is about four fifths of the iris.)
-  upper: 0.472,
-  lower: 0.412,
+  upper: 0.437,
+  lower: 0.413,
   /** How far the rounded edge and the wet line reach into the opening from each margin (mm). */
   rim: 0.95,
   /** Corner reach past the lid sphere (mm): inner (toward the nose) and outer. */
@@ -77,7 +77,7 @@ export function marginBeta(s, a, up) {
   const bc = -0.155 + 0.215 * t;
   // His left upper lid sits 0.35 mm lower (no face is a mirror image).
   // (Round 8: both open sooner at the inner corner, so the pink of it shows instead of a slit.)
-  if (up) return bc + (EYE.upper - (s < 0 ? 0.022 : 0)) * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.6);
+  if (up) return bc + (EYE.upper - (s < 0 ? 0.022 : 0)) * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.76)), 0.56);
   return bc - EYE.lower * Math.pow(Math.sin(Math.PI * Math.pow(t, 1.06)), 0.7);
 }
 

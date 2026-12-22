@@ -142,6 +142,41 @@ describe('tutorial reducer', () => {
     expect(later.effects.some((e) => e.type === 'clear' && e.id === 'tut:look')).toBe(true);
   });
 
+  describe('the walk hint', () => {
+    const jog = { surface: 'sand', rockDistance: 90, speed: 3.5 };
+    const shows = (r) => r.effects.filter((e) => e.type === 'prompt').map((e) => e.id);
+
+    it('comes once, the first time he moves over open sand, then gives way to the call', () => {
+      const r = run(initialTutorial({ step: 3 }), [ev('game:start'), ...ticks(300, jog)]);
+      expect(shows(r)).toEqual(['tut:horn', 'tut:walk', 'tut:horn']);
+      expect(r.effects.find((e) => e.id === 'tut:walk')).toMatchObject({ key: 'C' });
+      expect(r.state.soft).toBe(true);
+    });
+
+    it('goes as soon as he walks, and never comes if he already does', () => {
+      const a = run(initialTutorial({ step: 4 }), [ev('game:start'), ...ticks(45, jog)]);
+      expect(a.state.shown).toBe('soft');
+      const b = run(a.state, ticks(30, { ...jog, speed: 1.5, walk: true }));
+      expect(b.state.shown).toBe('horn');
+      const c = run(initialTutorial({ step: 4 }), [ev('game:start'), ...ticks(300, { ...jog, walk: true })]);
+      expect(shows(c)).not.toContain('tut:walk');
+    });
+
+    it('still comes in a game saved with every step done, clears, and is not repeated', () => {
+      const r = run(initialTutorial({ step: 12, done: true }), [ev('game:start'), ...ticks(30, jog), ev('horn:start'), ...ticks(300, jog)]);
+      expect(r.effects.map((e) => [e.type, e.id])).toEqual([['prompt', 'tut:walk'], ['clear', 'tut:walk']]);
+      const again = run(initialTutorial({ step: 12, done: true, soft: r.state.soft }), [ev('game:start'), ...ticks(300, jog)]);
+      expect(again.effects).toEqual([]);
+    });
+
+    it('keeps quiet on rock, standing, riding or with the Waker about', () => {
+      for (const over of [{ surface: 'rock' }, { speed: 0 }, { mode: 'riding' }, { saddleDist: 200 }]) {
+        const r = run(initialTutorial({ step: 12, done: true }), [ev('game:start'), ...ticks(200, { ...jog, ...over })]);
+        expect(shows(r)).toEqual([]);
+      }
+    });
+  });
+
   it('survives a JSON round-trip', () => {
     const a = run(initialTutorial(), [ev('game:start'), ...ticks(20), ...ticks(5, { look: 20 })]).state;
     const b = JSON.parse(JSON.stringify(a));

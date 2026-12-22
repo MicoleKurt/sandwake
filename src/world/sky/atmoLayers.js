@@ -20,7 +20,7 @@ export const HAZE_STOPS = [
   [2, 3.0e-4], // dawn
   [8, 3.0e-4], // golden
   [27, 1.6e-4], // morning
-  [68, 1.2e-4], // noon
+  [55, 1.2e-4], // noon
 ];
 
 /**
@@ -44,14 +44,16 @@ export function hazeBeta(elev, storm) {
 }
 
 /**
- * Air in-scatter colour (bluer than the dust's horizon colour): zenith * 0.55 + horizon * 0.45.
+ * Air in-scatter colour (bluer than the dust's horizon colour): mostly the sky's middle blue, so far
+ * land steps to blue instead of cream (v2-light step 4).
  * @param {number[]} zenith linear rgb
+ * @param {number[]} mid linear rgb
  * @param {number[]} horizon linear rgb
  * @param {{x: number, y: number, z: number, w: number}} out
  */
-export function airColor(zenith, horizon, out) {
-  out.x = zenith[0] * 0.55 + horizon[0] * 0.45;
-  out.y = zenith[1] * 0.55 + horizon[1] * 0.45;
-  out.z = zenith[2] * 0.55 + horizon[2] * 0.45;
+export function airColor(zenith, mid, horizon, out) {
+  out.x = zenith[0] * 0.35 + mid[0] * 0.55 + horizon[0] * 0.1;
+  out.y = zenith[1] * 0.35 + mid[1] * 0.55 + horizon[1] * 0.1;
+  out.z = zenith[2] * 0.35 + mid[2] * 0.55 + horizon[2] * 0.1;
   return out;
 }

@@ -14,19 +14,19 @@ import {
 const deg = (y) => (Math.asin(y) * 180) / Math.PI;
 
 describe('sun path', () => {
-  it('rises in the east, peaks at 68 deg due south at noon, sets in the west', () => {
+  it('rises in the east, peaks at 55 deg due south at noon, sets in the west', () => {
     const d = { x: 0, y: 0, z: 0 };
     sunDirection(0.25, d);
     expect(d.x).toBeCloseTo(1, 5);
     expect(d.y).toBeCloseTo(0, 5);
     sunDirection(0.5, d);
-    expect(deg(d.y)).toBeCloseTo(68, 0);
+    expect(deg(d.y)).toBeCloseTo(55, 0);
     expect(d.z).toBeGreaterThan(0); // south = +z
     expect(Math.abs(d.x)).toBeLessThan(1e-9);
     sunDirection(0.75, d);
     expect(d.x).toBeCloseTo(-1, 5);
     sunDirection(0.0, d);
-    expect(d.y).toBeLessThan(-0.9);
+    expect(d.y).toBeLessThan(-0.8);
   });
 
   it('returns unit vectors', () => {
@@ -53,21 +53,20 @@ describe('colour helpers', () => {
 describe('light table', () => {
   const L = createLightState();
 
-  it('uses the Table 1A exposure stops exactly, with no global trim', () => {
-    // Bible Table 1A. A trim would under-expose every material authored to the table.
-    // v2-terrain review 1: morning +5% and noon +20% (inside the bible's +-20% tuning band): the
-    // lit erg read 17% under #C2A075 at noon. Every other stop is Table 1A exactly.
-    const TABLE_1A = { night: 3.6, dusk: 3.2, dawn: 2.8, golden: 2.2, morning: 1.68, noon: 1.44 };
+  it('uses the v2-light exposure stops exactly, with no global trim', () => {
+    // docs/notes/v2-light.md step 2, retuned in section 9 (replaces bible Table 1A: these go with the film curve). A
+    // trim would shift every material authored to the table.
+    const TABLE = { night: 2.9, dusk: 2.9, dawn: 2.3, golden: 2.0, morning: 1.55, noon: 1.26 };
     expect(EXPOSURE_TRIM).toBe(1);
-    expect(STOPS.map((s) => s.name).sort()).toEqual(Object.keys(TABLE_1A).sort());
+    expect(STOPS.map((s) => s.name).sort()).toEqual(Object.keys(TABLE).sort());
     for (const s of STOPS) {
-      expect(s.exposure).toBe(TABLE_1A[s.name]);
+      expect(s.exposure).toBe(TABLE[s.name]);
       evaluateLight(s.elev, 0, 0, L);
-      expect(L.exposure).toBeCloseTo(TABLE_1A[s.name], 9);
+      expect(L.exposure).toBeCloseTo(TABLE[s.name], 9);
     }
   });
 
-  it('hits every stop exactly (Table 1A key E, sky E, exposure)', () => {
+  it('hits every stop exactly (key E, sky E, exposure)', () => {
     for (const s of STOPS) {
       evaluateLight(s.elev, 0, 0, L);
       expect(L.skyE).toBeCloseTo(s.skyE, 6);
@@ -90,7 +89,7 @@ describe('light table', () => {
     expect(L.keyE).toBeLessThan(1e-3);
     expect(L.keyIsSun).toBe(false);
     evaluateLight(-30, 0, 0, L);
-    expect(L.keyE).toBeCloseTo(0.3, 6); // ring-light
+    expect(L.keyE).toBeCloseTo(0.42, 6); // ring-light
   });
 
   it('is continuous in elevation (no pops in a slow day cycle)', () => {
@@ -109,20 +108,22 @@ describe('light table', () => {
   });
 
   it('keeps a hard sun: key to sky ratio is high by day and the shadows have strength', () => {
-    evaluateLight(68, 0, 0, L);
-    expect(L.keyE / L.skyE).toBeGreaterThanOrEqual(3.5);
+    // On luminance: the sky fill is deep blue, so its brightest channel overstates it.
+    const ratio = () => (luminance(L.keyCol) * L.keyE) / (luminance(L.skyCol) * L.skyE);
+    evaluateLight(55, 0, 0, L);
+    expect(ratio()).toBeGreaterThanOrEqual(3.5);
     expect(L.shadowStrength).toBe(1);
     evaluateLight(27, 0, 0, L);
-    expect(L.keyE / L.skyE).toBeGreaterThanOrEqual(3.5);
+    expect(ratio()).toBeGreaterThanOrEqual(3.5);
   });
 
-  it('fades sun shadows out below the horizon and uses 0.6 for the ring-light', () => {
+  it('fades sun shadows out below the horizon and uses 0.8 for the ring-light', () => {
     evaluateLight(1, 0, 0, L);
     expect(L.shadowStrength).toBeCloseTo(1, 6);
     evaluateLight(-2, 0, 0, L);
     expect(L.shadowStrength).toBeCloseTo(0, 6);
     evaluateLight(-20, 0, 0, L);
-    expect(L.shadowStrength).toBeCloseTo(0.6, 6);
+    expect(L.shadowStrength).toBeCloseTo(0.8, 6);
   });
 
   it('golden hour is amber: the key is much redder than blue, the sky blue', () => {
@@ -130,7 +131,7 @@ describe('light table', () => {
     expect(L.keyCol[0] / L.keyCol[2]).toBeGreaterThan(3);
     expect(L.skyCol[2]).toBeGreaterThan(L.skyCol[0]);
     // zenith is a saturated blue at every daylight stop
-    for (const e of [2, 8, 27, 68]) {
+    for (const e of [2, 8, 27, 55]) {
       evaluateLight(e, 0, 0, L);
       expect(L.zenith[2]).toBeGreaterThan(L.zenith[0] * 2.5);
     }
@@ -146,7 +147,7 @@ describe('light table', () => {
   });
 
   it('bounce is warm sand light scaled by what lands on the ground', () => {
-    evaluateLight(68, 0, 0, L);
+    evaluateLight(55, 0, 0, L);
     expect(L.bounce[0]).toBeGreaterThan(L.bounce[2]);
     const noon = luminance(L.bounce);
     evaluateLight(8, 0, 0, L);
@@ -162,7 +163,7 @@ describe('light table', () => {
   });
 
   it('clear air: visibility at noon is several kilometres, haze only at distance', () => {
-    evaluateLight(68, 0, 0, L);
+    evaluateLight(55, 0, 0, L);
     const T1km = Math.exp(-L.betaDust * 1000);
     expect(T1km).toBeGreaterThan(0.85);
     expect(3 / L.betaDust).toBeGreaterThan(20000);

@@ -21,8 +21,9 @@ export function hexToLinear(hex) {
   return [srgbToLinear(((hex >> 16) & 255) / 255), srgbToLinear(((hex >> 8) & 255) / 255), srgbToLinear((hex & 255) / 255)];
 }
 
-const SIN_TILT = 0.927; // max elevation asin(0.927) = 68 deg at noon
-const COS_TILT = 0.375;
+// v2-light: 55 deg at noon (was 68). Noon shadows are 0.7 m per metre and dune faces separate.
+const SIN_TILT = 0.819;
+const COS_TILT = 0.574;
 
 /**
  * Sun direction for day fraction t (0.25 sunrise, 0.5 noon). East = +x, south = +z, up = +y.
@@ -48,15 +49,15 @@ export function sunDirection(t, out) {
  * irradiance at normal incidence; the night row's key is the planet's ring-light.
  */
 export const STOPS = [
-  { name: 'night', elev: -12, key: 0xa9c0ff, keyE: 0.3, sky: 0x8fa8f0, skyE: 0.3, exposure: 3.6, zenith: 0x101c3a, horizon: 0x25355c, horizonSun: 0x2e416c, radMul: 0.38, betaDust: 1.0e-4, hDust: 250, belt: 0 },
-  { name: 'dusk', elev: -5, key: 0xff7a45, keyE: 0.2, sky: 0x98a2ea, skyE: 0.36, exposure: 3.2, zenith: 0x232e5c, horizon: 0x4f5279, horizonSun: 0xd9683f, radMul: 0.24, betaDust: 2.0e-4, hDust: 180, belt: 1 },
-  { name: 'dawn', elev: 2, key: 0xff9a5c, keyE: 0.9, sky: 0xb4b2f0, skyE: 0.36, exposure: 2.8, zenith: 0x36528c, horizon: 0x8d8aa6, horizonSun: 0xf0936a, radMul: 0.31, betaDust: 1.6e-4, hDust: 120, belt: 1 },
-  { name: 'golden', elev: 8, key: 0xffb974, keyE: 1.7, sky: 0xb9c4f2, skyE: 0.45, exposure: 2.2, zenith: 0x3c67a8, horizon: 0xa79a98, horizonSun: 0xf2b36b, radMul: 0.41, betaDust: 1.7e-4, hDust: 220, belt: 0.3 },
-  { name: 'morning', elev: 27, key: 0xffe3c2, keyE: 2.9, sky: 0xafcbff, skyE: 0.72, exposure: 1.68, zenith: 0x2f63a8, horizon: 0xaeaca6, horizonSun: 0xd9c7a6, radMul: 0.62, betaDust: 0.85e-4, hDust: 200, belt: 0 },
-  { name: 'noon', elev: 68, key: 0xfff0dc, keyE: 3.5, sky: 0xb4d0ff, skyE: 0.86, exposure: 1.44, zenith: 0x3a6cb0, horizon: 0xb0aa9e, horizonSun: 0xc0b8a6, radMul: 0.84, betaDust: 1.0e-4, hDust: 300, belt: 0 },
+  { name: 'night', elev: -12, key: 0xa9c0ff, keyE: 0.42, sky: 0x7f9cf0, skyE: 0.26, exposure: 2.9, zenith: 0x101c3a, mid: 0x1c2b50, horizon: 0x25355c, horizonSun: 0x2e416c, radMul: 0.38, betaDust: 1.0e-4, hDust: 250, betaAir: 2.5e-5, belt: 0 },
+  { name: 'dusk', elev: -5, key: 0xff7a45, keyE: 0.2, sky: 0x8492ea, skyE: 0.42, exposure: 2.9, zenith: 0x232e5c, mid: 0x3c4474, horizon: 0x4f5279, horizonSun: 0xd9683f, radMul: 0.24, betaDust: 2.0e-4, hDust: 180, betaAir: 3.0e-5, belt: 1 },
+  { name: 'dawn', elev: 2, key: 0xffa676, keyE: 1.05, sky: 0x93a8f8, skyE: 0.52, exposure: 2.3, zenith: 0x36528c, mid: 0x7f8fbd, horizon: 0xa8979f, horizonSun: 0xf0936a, radMul: 0.36, betaDust: 1.6e-4, hDust: 120, betaAir: 4.5e-5, belt: 1 },
+  { name: 'golden', elev: 8, key: 0xffb46c, keyE: 2.2, sky: 0x9cb4fa, skyE: 0.74, exposure: 2.0, zenith: 0x3c67a8, mid: 0x8c9fc6, horizon: 0xc0a698, horizonSun: 0xf2b36b, radMul: 0.47, betaDust: 1.7e-4, hDust: 220, betaAir: 3.5e-5, belt: 0.3 },
+  { name: 'morning', elev: 27, key: 0xffe2bd, keyE: 3.0, sky: 0x94b8ff, skyE: 1.05, exposure: 1.55, zenith: 0x2f63a8, mid: 0x7fa8dc, horizon: 0xc2c8cf, horizonSun: 0xded0b4, radMul: 0.62, betaDust: 0.6e-4, hDust: 200, betaAir: 4.4e-5, belt: 0 },
+  { name: 'noon', elev: 55, key: 0xfff1de, keyE: 3.5, sky: 0x9cc0ff, skyE: 1.5, exposure: 1.26, zenith: 0x3a6cb0, mid: 0x86aede, horizon: 0xc3cdd6, horizonSun: 0xcfcfc8, radMul: 0.84, betaDust: 0.7e-4, hDust: 300, betaAir: 3.6e-5, belt: 0 },
 ];
 
-const COLOR_KEYS = ['key', 'sky', 'zenith', 'horizon', 'horizonSun'];
+const COLOR_KEYS = ['key', 'sky', 'zenith', 'mid', 'horizon', 'horizonSun'];
 const LIN = STOPS.map((s) => {
   const o = {};
   for (const k of COLOR_KEYS) o[k] = hexToLinear(s[k]);
@@ -70,8 +71,8 @@ const STORM_AMB = hexToLinear(0xe0b88a);
 export const SAND_ALBEDO = hexToLinear(0xc2a075);
 
 /**
- * Camera exposure trim on top of Table 1A (bible: tune within +-20%). 1.0: the exposure stops
- * are the bible's exactly. The terrain package (wp/sand) uses the bible sand albedo
+ * Camera exposure trim on top of the table. 1.0: the exposure stops are v2-light's exactly
+ * (they belong to the curve in fx/film.js). The terrain package (wp/sand) uses the bible sand albedo
  * (#C2A075 / #B08456), and rock, Caller and Waker materials are authored to the same table, so
  * no global trim is needed. Never trim to hide one over-bright material: fix its albedo.
  */
@@ -104,11 +105,13 @@ function lerp3(out, a, b, f) {
  * @property {number[]} bounce      ground bounce irradiance (hemisphere down), linear RGB
  * @property {number} exposure
  * @property {number[]} zenith      sky radiance at the zenith
+ * @property {number[]} mid         sky radiance halfway along the gradient (keeps it blue, not grey)
  * @property {number[]} horizon     horizon radiance away from the sun (= fog in-scatter)
  * @property {number[]} horizonSun  horizon radiance on the sun side
  * @property {number[]} beltCol     antisolar pink belt radiance
  * @property {number} belt          0..1
  * @property {number} betaDust      dust extinction 1/m at the fog base
+ * @property {number} betaAir       thin-air extinction 1/m at sea level (green)
  * @property {number} hDust         dust scale height, m
  * @property {number} night         0..1 (stars, planet glow)
  */
@@ -126,11 +129,13 @@ export function createLightState() {
     bounce: [0, 0, 0],
     exposure: 1,
     zenith: [0, 0, 0],
+    mid: [0, 0, 0],
     horizon: [0, 0, 0],
     horizonSun: [0, 0, 0],
     beltCol: [0, 0, 0],
     belt: 0,
     betaDust: 1e-4,
+    betaAir: 2.5e-5,
     hDust: 200,
     night: 0,
   };
@@ -163,16 +168,19 @@ export function evaluateLight(elevDeg, pm, storm, out) {
   out.exposure = num('exposure') * EXPOSURE_TRIM;
   const rad = num('radMul');
   lerp3(out.zenith, la.zenith, lb.zenith, f);
+  lerp3(out.mid, la.mid, lb.mid, f);
   lerp3(out.horizon, la.horizon, lb.horizon, f);
   lerp3(out.horizonSun, la.horizonSun, lb.horizonSun, f);
   for (let c = 0; c < 3; c++) {
     out.zenith[c] *= rad;
+    out.mid[c] *= rad;
     out.horizon[c] *= rad;
     out.horizonSun[c] *= rad;
     out.beltCol[c] = BELT_COLOR[c] * rad;
   }
   out.belt = num('belt');
   out.betaDust = num('betaDust');
+  out.betaAir = num('betaAir');
   out.hDust = num('hDust');
 
   // Key light: the sun down to -9 deg (through zero there), then the ring-light.
@@ -188,7 +196,7 @@ export function evaluateLight(elevDeg, pm, storm, out) {
       out.keyE = STOPS[1].keyE * smoothstep(KEY_SWAP_ELEV, STOPS[1].elev, elevDeg);
     }
     // Afternoon: the morning row with a warmer key (dust is handled below).
-    const pmW = pm * smoothstep(8, 27, elevDeg) * (1 - smoothstep(35, 60, elevDeg));
+    const pmW = pm * smoothstep(8, 27, elevDeg) * (1 - smoothstep(30, 50, elevDeg));
     if (pmW > 0) lerp3(out.keyCol, out.keyCol, AFTERNOON_KEY, pmW);
     out.shadowStrength = smoothstep(-2, 1, elevDeg);
   } else {
@@ -197,7 +205,7 @@ export function evaluateLight(elevDeg, pm, storm, out) {
     out.keyCol[1] = LIN[0].key[1];
     out.keyCol[2] = LIN[0].key[2];
     out.keyE = STOPS[0].keyE * smoothstep(KEY_SWAP_ELEV, STOPS[0].elev, elevDeg);
-    out.shadowStrength = 0.6;
+    out.shadowStrength = 0.8;
   }
   out.keyElevClamp = 3;
   out.betaDust *= 1 + 0.15 * pm * (1 - smoothstep(20, 40, elevDeg));
@@ -212,6 +220,7 @@ export function evaluateLight(elevDeg, pm, storm, out) {
     for (let c = 0; c < 3; c++) {
       const st = STORM_SKY[c] * m;
       out.zenith[c] += (st - out.zenith[c]) * s;
+      out.mid[c] += (st - out.mid[c]) * s;
       out.horizon[c] += (st - out.horizon[c]) * s;
       out.horizonSun[c] += (st * 1.15 - out.horizonSun[c]) * s;
       out.skyCol[c] += (STORM_AMB[c] - out.skyCol[c]) * s;

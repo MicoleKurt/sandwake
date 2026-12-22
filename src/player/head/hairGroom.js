@@ -1,6 +1,6 @@
 /**
  * The Caller's groom, round 3 (docs/notes/v2-face.md, "Round 3", 4.1 and 4.2): thick, dark,
- * medium-long hair, swept up and back off the forehead with a loose part on his left, big soft
+ * medium-long hair, falling from a loose part on his left to both sides (round 11: curtains), big soft
  * waves on top breaking into loose curls and flicks at the sides and ends, to the jaw at the
  * sides and the nape at the back, with a few loose locks over the forehead (round 7).
  *
@@ -55,13 +55,13 @@ function cross(a, b, out) {
 // Round 5 hair fix: an M-shaped front line (a slight point in the middle, the corners above the
 // outer brows receding 5 mm, the temple points coming down again), not one even arc.
 const HAIRLINE = [
-  [0, 60],
-  [0.14, 61.5],
-  [0.3, 65],
-  [0.44, 66],
-  [0.56, 61],
-  [0.67, 55],
-  [0.8, 48],
+  [0, 55],
+  [0.14, 56.5],
+  [0.3, 60],
+  [0.44, 61],
+  [0.56, 57],
+  [0.67, 52.5],
+  [0.8, 46.5],
   [0.92, 38],
   [1.0, 22],
   [1.03, 8],
@@ -109,7 +109,7 @@ export function hairRootMask(x, y, f) {
 }
 /** The root line with its unevenness (round 5: two octaves, about +-4 mm in all). */
 export function lineNoisy(th) {
-  return rootLineY(th) + 2.4 * (vnoise(th * 14 + 5, 0.3) - 0.5) * 2 + 1.4 * (vnoise(th * 41 + 2, 1.7) - 0.5) * 2;
+  return rootLineY(th) + 3 * (vnoise(th * 14 + 5, 0.3) - 0.5) * 2 + 1.7 * (vnoise(th * 41 + 2, 1.7) - 0.5) * 2;
 }
 
 /**
@@ -283,7 +283,7 @@ export function volumeAt(p) {
   // (Round 9: the skull's own top lies on the larger side, so the hair is higher on the smaller one:
   // both sides meet at the part in one arc with a shallow dip.)
   const pq = p[0] - partX(p[2]);
-  const pd = pq > 0 ? 0.5 + 0.38 * sstep(0, 74, pq) : 0.56 + 0.52 * sstep(0, 58, -pq);
+  const pd = pq > 0 ? 0.5 + 0.42 * sstep(-4, 54, pq) : 0.52 + 0.56 * sstep(-4, 46, -pq); // (round 11: a shallow dip)
   // (Front and top share the space where they overlap; summed they stood 45 mm over the forehead.)
   const sum = Math.max(1, R.front + R.top);
   return ((22 * R.front + 23 * R.top) / sum) * pd + (20 + 10 * sstep(0.9, 1.45, R.th)) * R.side + 28 * R.back;
@@ -301,8 +301,10 @@ export function hairHeight(p) {
   const R = regions(p);
   const tw = Math.min(1, R.front + R.top);
   const ld = p[1] - rootLineY(Math.atan2(p[0], p[2]));
-  const rise = lerp(1, 0.24 + 0.76 * sstep(-4, 44, ld), R.front);
-  return volumeAt(p) * rise + 1.6 * tw * sstep(14, 50, Math.abs(p[0] - partX(p[2]))) * Math.cos(topPhase(p[2]) + 0.012 * p[0]);
+  const rise = lerp(1, 0.3 + 0.7 * sstep(-6, 38, ld), R.front);
+  // (Round 11: lower round the whorl; the locks that leave it backwards stood up as a tuft from the front.)
+  const wl = 1 - 0.22 * tw * sstep(44, 10, Math.hypot(p[0] - WHORL[0] - 4, p[2] - WHORL[2] + 12));
+  return volumeAt(p) * rise * wl + 1.6 * tw * sstep(14, 50, Math.abs(p[0] - partX(p[2]))) * Math.cos(topPhase(p[2]) + 0.012 * p[0]);
 }
 
 /**
@@ -347,7 +349,7 @@ export function hullR(a, y, u) {
  * from the game camera, where single curls are smaller than a pixel.
  */
 export function massWave(a, y) {
-  return (3 + 3 * sstep(0, -70, y)) * sstep(46, 8, y) * sstep(0.8, 1.3, Math.abs(a)) * Math.cos((2 * Math.PI * y) / 54 + 2.4 * Math.sin(2.3 * a + 0.7) + 1.1 * Math.sin(5.1 * a));
+  return (4 + 3.5 * sstep(0, -70, y)) * sstep(66, 24, y) * sstep(0.8, 1.3, Math.abs(a)) * Math.cos((2 * Math.PI * y) / 66 + 2.4 * Math.sin(2.3 * a + 0.7) + 1.1 * Math.sin(5.1 * a));
 }
 
 /** How far (mm) a point lies under the hair's outer surface: over the skull, and where it hangs. */
@@ -459,6 +461,123 @@ export function sampleRoots(count = GROOM.guides, seed = GROOM.seed) {
   return roots;
 }
 
+/** Move p to `inset` mm under the hair's outer surface (up: 0 on the scalp, 1 there), flicked out by `flick`. */
+function hang(p, inset, up, flick) {
+  for (let it = 0; it < 8; it++) {
+    const w = sstep(46, 14, p[1]);
+    const h = headSdf(p[0], p[1], p[2]);
+    let m = depthUnder(p) - inset;
+    if (up < 1) m = Math.min(m, lerp(3.4, h + m, up) - h);
+    m = Math.max(-14, Math.min(14, m + flick)) * 0.7;
+    if (w < 1) {
+      headGrad(p[0], p[1], p[2], tmpG);
+      for (let j = 0; j < 3; j++) p[j] += tmpG[j] * m * (1 - w);
+    }
+    if (w > 0) {
+      const rl = Math.hypot(p[0], p[2] + 8) || 1;
+      p[0] += (p[0] / rl) * m * w;
+      p[2] += ((p[2] + 8) / rl) * m * w;
+    }
+  }
+}
+
+/**
+ * The curtains (round 11): most of what is seen from the front. Narrow locks start on and just across the
+ * part, one close behind the other, rise off it into the volume, roll over the top to their own side and
+ * fall beside the forehead, over the temples and the ears, in three depths and several lengths, their
+ * ends turned out. Neighbours share the big wave, a little later from the front to the back.
+ */
+export const CURTAINS = { perSide: 46 };
+function curtainPaths(rnd) {
+  const out = [];
+  for (const side of [1, -1]) {
+    // (Two more on his right, where the last curtains and the whorl's locks part.)
+    for (let i = 0; i < CURTAINS.perSide + (side > 0 ? 2 : 0); i++) {
+      // Closer together at the front; u 0 there, 1 at the whorl.
+      const last = i - CURTAINS.perSide + 1; // 1, 2: the extra ones
+      const u = Math.min(1, Math.pow((i + 0.2 + 0.6 * rnd()) / CURTAINS.perSide, 1.12));
+      const f = lerp(77, WHORL[2] - 1, u);
+      // Rooted within a few millimetres of the part, some across it: the part is a soft, uneven line.
+      const x = partX(f) + side * (lerp(-lerp(7, 16, sstep(0.4, 0.8, u)), 3, rnd()) + 1.5 * Math.sin(f * 0.21));
+      const t = shootInward(x, 0, f, 0, 1, 0, 200);
+      if (t < 0 || hairRootMask(x, t, f) < 0.4) continue;
+      const lay = i % 3; // 0 outermost
+      // (Every sixth is a thin loose one on top that runs across its neighbours.)
+      const fine = i % 6 === 3;
+      const inset = fine ? 0.2 : [0.8, 3.2, 6][lay] + 2.4 * rnd();
+      const front = sstep(0.3, 0, u);
+      // The lengths: face-framing locks to the cheekbone and the jaw, longer toward the nape.
+      const short = front > 0.2 && i % 4 === 1;
+      const tip = short ? lerp(-14, -44, rnd()) : lerp(lerp(-58, -84, rnd()), lerp(-72, -108, rnd()), u);
+      const jit = (rnd() - 0.5) * (fine ? 0.5 : 0.24) * (1 - 0.7 * u) + (last > 0 ? 0.1 * last : 0);
+      // (On his right the way back to the whorl's own locks is longer.)
+      const az = (a0, a1) => side * (lerp(a0, a1, u) + (side > 0 ? 0.2 * u ** 3 : 0) + jit);
+      const path = [];
+      for (const [a, y] of [
+        [az(0.5, 2.2), lerp(83, 97, u)],
+        [az(0.78, 2.26), lerp(66, 78, u)],
+        [az(0.98, 2.3), lerp(42, 50, u)],
+        [az(1.1, 2.32), 14],
+        [az(1.17, 2.34), -14],
+        [az(1.27, 2.36), -40],
+        [az(1.36, 2.38), -66],
+        [az(1.42, 2.4), -92],
+        [az(1.46, 2.42), -114],
+      ]) {
+        const yy = Math.max(y, tip);
+        let rr = 80;
+        for (let it = 0; it < 24; it++) rr += Math.max(-12, Math.min(12, depthUnder([Math.sin(a) * rr, yy, -8 + Math.cos(a) * rr]) - inset)) * 0.6;
+        path.push([Math.sin(a) * rr, yy, -8 + Math.cos(a) * rr]);
+        if (y <= tip) break;
+      }
+      out.push({
+        r: [x, t, f],
+        fwd: false,
+        line: false,
+        path,
+        curtain: {
+          inset,
+          side,
+          u,
+          fine,
+          w: (fine ? 0.34 : lerp(0.5, 1.05, rnd() ** 1.4)) * (short ? 0.8 : 1),
+          flick: lerp(4, 10, rnd()) * (lay === 2 ? 0.5 : 1),
+          amp: lerp(8.5, 12, rnd()),
+          lam: lerp(62, 80, rnd()),
+          phase: side * 0.3 + f * 0.024 + (rnd() - 0.5) * 0.7,
+          tier: fine ? 0 : lay === 0 || (u > 0.72 && lay === 1) ? 2 : lay === 1 || u > 0.85 ? 1 : 0,
+        },
+      });
+    }
+  }
+  // Under them, locks that grow from just inside the front hairline and join the sweep: the hair starts at
+  // the forehead, there is no dark hollow between the hairline and the curtains.
+  for (const [side, a0] of [[1, -0.14], [1, 0.02], [1, 0.18], [1, 0.34], [1, 0.5], [-1, 0.36], [-1, 0.5], [-1, 0.64]]) {
+    const th = side * a0;
+    const y = rootLineY(th) + 9 + 5 * rnd();
+    let r = null;
+    for (let el = -0.2; el < 1.4 && !r; el += 0.01) {
+      const d = [Math.cos(el) * Math.sin(th), Math.sin(el), Math.cos(el) * Math.cos(th)];
+      const t = shootInward(0, 20, -8, d[0], d[1], d[2], 220);
+      if (t > 0 && 20 + d[1] * t >= y) r = [d[0] * t, 20 + d[1] * t, -8 + d[2] * t];
+    }
+    if (!r) continue;
+    const inset = 2.5 + 2 * rnd();
+    const tip = lerp(-20, -62, rnd());
+    const path = [];
+    for (const [a, yy] of [[lerp(a0, 0.86, 0.5), 74], [0.88, 60], [1.02, 40], [1.12, 14], [1.18, -14], [1.27, -40], [1.36, -66]]) {
+      const A = side * (a + 0.05 * (rnd() - 0.5));
+      const h = Math.max(yy, tip);
+      let rr = 80;
+      for (let it = 0; it < 24; it++) rr += Math.max(-12, Math.min(12, depthUnder([Math.sin(A) * rr, h, -8 + Math.cos(A) * rr]) - inset)) * 0.6;
+      path.push([Math.sin(A) * rr, h, -8 + Math.cos(A) * rr]);
+      if (yy <= tip) break;
+    }
+    out.push({ r, fwd: false, line: false, path, curtain: { inset, side, u: 0, under: true, w: 0.6, flick: 5, amp: 7.5, lam: 70, phase: side * 0.3 + r[2] * 0.024, tier: 1 } });
+  }
+  return out;
+}
+
 /**
  * Build the guides: centreline (steps + 1 points), tangents, outward normals, curled path.
  * @returns {Array<{ root: number[], pts: Float32Array, nrm: Float32Array, len: number, vol: number, phase: number, hand: number, region: object, fwd: boolean }>}
@@ -470,10 +589,11 @@ export function buildGuides(opts = {}) {
   const roots = sampleRoots(count, opts.seed ?? GROOM.seed);
   // A few loose locks break forward out of the sweep (round 7): one from the part over the
   // forehead, a finer one beside it, and one at each temple that frames the face.
+  // (Round 11: led along paths, so that the main one falls as one soft S over the brow on his right.)
   const fwdRoots = [
-    { x: 8, y: 76, len: 78, side: 0.95, w: 0.8 },
-    { x: 1, y: 72, len: 52, side: 0.7, w: 0.42 },
-    { x: -33, y: 69, len: 64, side: -1, w: 0.5 },
+    { x: -9, y: 83, side: 1, w: 1.2, path: [[6, 83, 8], [18, 74, 10], [28, 60, 11], [33, 46, 9], [32, 35, 7], [35, 27, 6]] },
+    { x: 2, y: 80, side: 1, w: 0.7, path: [[14, 80, 8], [27, 69, 10], [37, 54, 9], [41, 41, 6], [40, 31, 5], [46, 23, 5]] },
+    { x: -26, y: 77, side: -1, w: 0.5, path: [[-36, 75, 8], [-49, 64, 8], [-57, 51, 6], [-59, 38, 4], [-58, 28, 5]] },
   ].map((o) => {
     const O = [o.x, o.y - 40, 20];
     const dir = norm([0, 0.8, 1]);
@@ -534,18 +654,6 @@ export function buildGuides(opts = {}) {
     }
     }
   }
-  // Both edges of the part: short strands lying away from it, so the part reads as a line.
-  const partRoots = [];
-  // (Not near the whorl: there they stood up as a tuft.)
-  for (let f = 80; f >= WHORL[2] + 34; f -= 7) {
-    for (const side of [1, -1]) {
-      const x = partX(f) + side * 3.5;
-      const t = shootInward(x, 0, f, 0, 1, 0, 200);
-      if (t < 0) continue;
-      const p = [x, t, f];
-      if (hairRootMask(p[0], p[1], p[2]) > 0.5) partRoots.push(p);
-    }
-  }
   // Round the back of the whorl and the end of the part (round 9): the flow leaves that place on every
   // side, so without its own locks the solid inner mass lay open there. Drawn at every level.
   const whorlRoots = [];
@@ -571,8 +679,8 @@ export function buildGuides(opts = {}) {
   const earRoots = [];
   for (const side of [1, -1]) {
     for (const [y, f, path] of [
-      [24, 30, [[73, 4, 27], [75, -16, 21], [77, -36, 13], [79, -56, 5], [84, -76, -3]]],
-      [12, 30, [[69, -4, 27], [70, -20, 22], [70, -38, 15], [73, -56, 6], [79, -72, -2]]],
+      [26, 24, [[73, 4, 23], [75, -16, 19], [77, -36, 13], [79, -56, 5], [84, -76, -3]]],
+      [14, 21, [[70, -4, 21], [71, -20, 18], [70, -38, 15], [73, -56, 6], [79, -72, -2]]],
       [34, 27, [[79, 14, 23], [86, -8, 15], [89, -30, 8], [89, -52, 2], [93, -84, -8]]],
     ]) {
       const t = shootInward(0, y, f, side, 0, 0, 200);
@@ -599,16 +707,26 @@ export function buildGuides(opts = {}) {
     }
     if (t > 0) overRoots.push({ r: [x, t, f], path });
   }
+  const curtains = curtainPaths(rng((opts.seed ?? GROOM.seed) + 71));
   const all = roots
+    // (Round 11: the front and the top belong to the curtains; the field-grown locks keep the back and the sides.)
+    .filter((r) => !(r[2] > (Math.abs(r[0] - WHORL[0]) < 22 ? -36 : -20) && r[1] > 26))
     .map((r) => ({ r, fwd: false, line: false }))
-    .concat(whorlRoots.map((r) => ({ r, fwd: false, line: false, keep: true })))
+    .concat(whorlRoots.filter((r) => r[2] < -26).map((r) => ({ r, fwd: false, line: false, keep: true })))
     .concat(innerRoots.map((r) => ({ r, fwd: false, line: false, inner: true })))
     .concat(earRoots.map((o) => ({ r: o.r, fwd: false, line: false, path: o.path })))
     .concat(overRoots.slice(0, 5).map((o) => ({ r: o.r, fwd: false, line: false, path: o.path, over: true, keep: true })))
-    .concat(fwdRoots.map((o) => ({ r: o.r, fwd: o, line: false })))
+    .concat(fwdRoots.map((o) => ({ r: o.r, fwd: o, line: false, path: o.path.map(([x, y, h]) => {
+      // (Each point h mm off the skin.)
+      const f = shootInward(x, y, 0, 0, 0, 1, 200);
+      const q = [x, y, f];
+      headGrad(x, y, f, n);
+      for (let j = 0; j < 3; j++) q[j] += n[j] * h;
+      return q;
+    }) })))
     .concat(lineRoots.map((r) => ({ r, fwd: false, line: true, part: false })))
-    .concat(partRoots.map((r) => ({ r, fwd: false, line: true, part: true })));
-  const grow = ({ r: root, fwd, line, part, inner, path, keep, open, over }) => {
+    .concat(curtains);
+  const grow = ({ r: root, fwd, line, part, inner, path, keep, open, over, curtain }) => {
     const R = regions(root);
     const topW = Math.min(1, R.front + R.top);
     const src = inner || path || open ? 1 : sourceAt(root, R.front);
@@ -628,7 +746,7 @@ export function buildGuides(opts = {}) {
       // (Round 8: the top runs on over the crown and down the side in one piece, to a tip among the
       // ends; cut at 150 to 205 mm its tips lay on the crown like shingles.)
       len = lerp(330, 230, 1 - topW);
-      tipY = lerp(lerp(-66, -104, rnd()), lerp(-80, -120, rnd()), sstep(1.6, 2.4, R.th));
+      tipY = lerp(lerp(-60, -112, rnd()), lerp(-78, -132, rnd()), sstep(1.6, 2.4, R.th)) /* (round 10: the ends at more different heights) */;
       if (inner) tipY = lerp(-64, -94, rnd());
     }
     const p = [root[0], root[1], root[2]];
@@ -664,11 +782,12 @@ export function buildGuides(opts = {}) {
     if (path) {
       const c = [root, ...path];
       for (let i = 0; i < c.length - 1; i++) {
-        for (let q = 1; q <= 5; q++) {
+        const nq = curtain && i === 0 ? 14 : 5;
+        for (let q = 1; q <= nq; q++) {
           const [a, b, e, g] = [c[Math.max(0, i - 1)], c[i], c[i + 1], c[Math.min(c.length - 1, i + 2)]];
-          const t = q / 5;
+          const t = q / nq;
           for (let j = 0; j < 3; j++) fine.push(0.5 * (2 * b[j] + (e[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * e[j] - g[j]) * t * t + (3 * b[j] - a[j] - 3 * e[j] + g[j]) * t * t * t));
-          if (over) {
+          if (over || curtain || fwd) {
             headGrad(...fine.slice(-3), n);
             fine.push(n[0], n[1], n[2]);
             continue;
@@ -784,9 +903,15 @@ export function buildGuides(opts = {}) {
       }
     }
     if (path) {
+      let run = 0;
+      const was = [...root];
       for (let k = 1; k <= nF; k++) {
         for (let j = 0; j < 3; j++) p[j] = fine[k * 6 + j];
-        collide(p, 3.2, cn, true);
+        run += Math.hypot(p[0] - was[0], p[1] - was[1], p[2] - was[2]);
+        for (let j = 0; j < 3; j++) was[j] = p[j];
+        // (Round 13: over the crest all at nearly one depth. Each at its own, they made a row of steps against the sky.)
+        if (curtain) hang(p, lerp(curtain.inset, 1.8 * (1 - sstep(0.35, 0.7, curtain.u)) + 0.1 * curtain.inset, sstep(30, 88, p[1])), sstep(-12, 48, run), curtain.flick * sstep(0.76, 1, k / nF) ** 2);
+        collide(p, curtain || fwd ? 2 : 3.2, cn, !curtain);
         for (let j = 0; j < 3; j++) fine[k * 6 + j] = p[j];
       }
     }
@@ -812,17 +937,18 @@ export function buildGuides(opts = {}) {
       layer,
       region: R,
       fwd: !!fwd,
-      wide: fwd ? fwd.w : 1,
+      wide: fwd ? fwd.w : curtain ? curtain.w : path && !over ? 0.66 : 1,
       line,
       inner: !!inner,
       phase: rnd() * Math.PI * 2,
       hand: rnd() < 0.5 ? -1 : 1,
       // Big soft waves on top; loose open curls at the sides, the back and every end.
-      ear: !!path && !over,
+      ear: !!path && !over && !curtain,
+      curtain: curtain || null,
       keep: !!keep,
       src,
-      atip: line ? 1.5 : path && !over ? 6 : fwd ? 5 + 1.5 * rnd() : inner ? lerp(6, 7.5, rnd()) : lerp(lerp(6.6, 9, rnd()), lerp(6.6, 8.6, rnd()), topW),
-      lamTip: line ? 40 : fwd ? 40 : lerp(lerp(41, 54, rnd()), lerp(40, 54, rnd()), topW),
+      atip: line ? 1.5 : curtain ? curtain.amp : path && !over ? 6 : fwd ? 5 + 1.5 * rnd() : inner ? lerp(6, 7.5, rnd()) : lerp(lerp(7.2, 10.2, rnd()), lerp(6.6, 8.6, rnd()), topW), // (round 10: curlier where it hangs)
+      lamTip: line ? 40 : curtain ? curtain.lam : fwd ? 46 : lerp(lerp(56, 74, rnd()), lerp(56, 74, rnd()), topW),
       eTip: fwd ? 0.8 : 0.95,
       // Wave plane: along the surface on top (a clean silhouette), freer at the sides and back.
       psi: (rnd() - 0.5) * lerp(1.0, 0.14, topW),
@@ -835,10 +961,13 @@ export function buildGuides(opts = {}) {
   // A lock rooted in the sideburn is a wisp (round 9): at full width its blunt start stood on the cheek
   // beside the eye as a tuft.
   for (const G of guides) if (!G.line && !G.inner && !G.ear && !G.fwd && G.root[2] > 22 && G.root[1] < 14) G.wide = Math.min(G.wide, 0.34);
+  // (Round 12: the locks that grew out of the sideburn itself went: one was the black, jagged patch by his ear.)
+  // (Marked, not taken out: the far levels draw the first so many of the list.)
+  for (const G of guides) if (!G.line && !G.inner && !G.ear && !G.fwd && !G.curtain && !G.keep && G.root[2] > 8 && G.root[1] < 34) G.drop = true;
   // Close the gaps (round 9): over a grid of points on the hair's outer surface from the ears back, where no
   // lock that every level draws passes near enough, one more grows from the scalp just above.
   {
-    const near = guides.filter((G, i) => !G.line && !G.inner && !G.fwd && (G.keep || G.ear || i < GROOM.always));
+    const near = guides.filter((G, i) => !G.drop && !G.line && !G.inner && !G.fwd && (G.curtain ? G.curtain.tier === 2 : G.keep || G.ear || i < GROOM.always));
     const gap = (x, y, f, list = near) => {
       let best = 1e9;
       for (const G of list) {
@@ -863,7 +992,7 @@ export function buildGuides(opts = {}) {
           let best = null;
           let bd = 11;
           for (const G of guides) {
-            if (G.line || G.inner || G.fwd || near.includes(G)) continue;
+            if (G.drop || G.line || G.inner || G.fwd || G.curtain || near.includes(G)) continue;
             const d = gap(S * rr, y, -8 + C * rr, [G]);
             if (d < bd) {
               bd = d;
@@ -900,12 +1029,28 @@ export function buildGuides(opts = {}) {
       }
     }
   }
+  // Round 12: inner locks down the middle of the nape, into the collar (no bare neck, no dark split there),
+  // and one short lock behind the root of the forehead lock.
+  for (const da of [-0.5, -0.3, -0.1, 0.1, 0.3, 0.5]) {
+    const a = Math.PI + da;
+    const y0 = -8 - 14 * Math.abs(da);
+    const t = shootInward(0, y0, -8, Math.sin(a), 0, Math.cos(a), 220);
+    if (t < 0) continue;
+    const path = [];
+    for (const y of [-24, -44, -64, -84, -104, -118]) {
+      const A = a + 0.05 * Math.sin(y * 0.09 + da * 9);
+      let rr = 70;
+      for (let it = 0; it < 24; it++) rr += Math.max(-12, Math.min(12, depthUnder([Math.sin(A) * rr, y, -8 + Math.cos(A) * rr]) - 13)) * 0.6;
+      path.push([Math.sin(A) * rr, y, -8 + Math.cos(A) * rr]);
+    }
+    grow({ r: [Math.sin(a) * t, y0, -8 + Math.cos(a) * t], fwd: false, line: false, inner: true, path, over: true, keep: true });
+  }
   // Curl families (round 7): hair curls in bunches. Locks near one another join the family of the
   // closest leader and share its wave (phase, hand, plane, wavelength) with a little of their own,
   // so a few locks make one big wave or curl and the next bunch breaks another way.
   const leaders = [];
   for (const G of guides) {
-    if (G.line || G.fwd || G.inner || G.ear) continue;
+    if (G.line || G.fwd || G.inner || G.ear || G.curtain) continue;
     if (leaders.every((H) => Math.hypot(H.root[0] - G.root[0], H.root[1] - G.root[1], H.root[2] - G.root[2]) > 27)) leaders.push(G);
   }
   // (A leader on top turns to the common hand below: its family must not depend on who came first.)
@@ -913,6 +1058,11 @@ export function buildGuides(opts = {}) {
   for (const G of guides) {
     G.phase2 = G.phase;
     if (G.line || G.fwd) continue;
+    if (G.curtain) {
+      G.hand = 1;
+      G.phase2 = G.curtain.phase;
+      continue;
+    }
     let best = null;
     let bd = 1e9;
     for (const H of leaders) {
@@ -925,7 +1075,7 @@ export function buildGuides(opts = {}) {
     if (!best) continue;
     const topW = Math.min(1, G.region.top + G.region.front);
     G.family = leaders.indexOf(best);
-    G.phase2 = best.phase + (G.rnd - 0.5) * 0.9;
+    G.phase2 = best.phase + (G.rnd - 0.5) * 1.1;
     G.hand = hands.get(best);
     if (best !== G) {
       G.psi = 0.7 * best.psi + 0.3 * G.psi;
@@ -986,7 +1136,7 @@ export function curlAt(G, s, step, out, tOut, nOut, gain = 1) {
   // (On top the wave lies in the surface: broad S-bends, no humps standing off the crown.)
   // (Round 9: lower down it opens into a round coil early. A flat wave that tight has bends sharper than
   // the lock is wide, and its card folded at each of them: the zigzag.)
-  const e = lerp(G.region.top + G.region.front > 0.5 ? 0.1 : 0.3, G.eTip, sstep(48, 0, out[1]) * sstep(0.2, 0.6, s));
+  const e = lerp(G.curtain ? 0.35 : G.region.top + G.region.front > 0.5 ? 0.1 : 0.3, G.eTip, sstep(48, 0, out[1]) * sstep(0.2, 0.6, s));
   const c = Math.cos(G.psi);
   const sn = Math.sin(G.psi);
   const ca = Math.cos(phi) * amp;

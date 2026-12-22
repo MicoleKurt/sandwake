@@ -2,16 +2,16 @@
  * Screen-space ambient occlusion from the scene depth buffer alone (no extra scene pass).
  *
  * Half resolution: a 12-sample (High) / 16-sample (Ultra) Alchemy-style obscurance estimate
- * in a world-sized disc (2.5 m, samples spread by sqrt so the contact zone is well sampled),
- * normals rebuilt from depth. The disc is rotated by interleaved-gradient noise on a 4x4 tile
+ * in two world-sized discs sharing the samples (v2-light step 5): even samples within 1.2 m
+ * (boots, pebbles, camp props), odd ones within a tenth of the distance, 2.5-18 m (the Waker,
+ * boulders, plinths). Samples are spread by sqrt; normals are rebuilt from depth. The disc is rotated by interleaved-gradient noise on a 4x4 tile
  * and one 4x4 depth-aware box blur removes that tile exactly (no stipple, no screen-locked
  * grain). Samples beyond the radius fall off, so there are no halos around silhouettes, and
  * only geometry rising ~5 deg above the tangent plane occludes, so flat sand stays clean.
  * A multi-bounce lift (bright desert surroundings bounce light into creases) replaces a
  * squared AO, so contacts read 15-40% darker, never black.
  * The pass only writes its AO texture (`texture`); the tone pass (post.js) multiplies it in,
- * weighted towards shadowed / ambient-lit pixels (bible section 7: AO fades where
- * lum * exposure > 0.35 and beyond 150 m).
+ * as ambient occlusion: full in shade, only the sky's share of the light in the sun.
  * @module fx/ao
  */
 import * as THREE from 'three';
@@ -71,17 +71,19 @@ void main() {
 	vec3 dy = abs( pt.z - P.z ) < abs( P.z - pb.z ) ? pt - P : P - pb;
 	vec3 N = normalize( cross( dx, dy ) );
 
-	float rUv = clamp( uRadius * uProjScale / dist, 2.0 * uFullTexel.x, 0.15 );
+	vec2 rad = vec2( uRadius, clamp( 0.10 * dist, 2.5, 18.0 ) );
+	vec2 rUv = clamp( rad * uProjScale / dist, 2.0 * uFullTexel.x, 0.15 );
 	// Interleaved gradient noise on a 4x4 tile (the blur below averages exactly one tile).
 	vec2 tile = mod( floor( gl_FragCoord.xy ), 4.0 );
 	float ang = fract( 52.9829189 * fract( dot( tile, vec2( 0.06711056, 0.00583715 ) ) ) ) * 6.2831853;
-	float r2 = uRadius * uRadius;
 	float bias = 0.01 + 0.0015 * dist;
 	float occ = 0.0;
 	for ( int i = 0; i < AO_SAMPLES; i ++ ) {
 		float t = sqrt( ( float( i ) + 0.5 ) / float( AO_SAMPLES ) );
 		float a = ang + float( i ) * 2.39996;
-		vec2 off = vec2( cos( a ), sin( a ) ) * rUv * t;
+		bool wide = ( i & 1 ) == 1;
+		float R = wide ? rad.y : rad.x;
+		vec2 off = vec2( cos( a ), sin( a ) ) * ( wide ? rUv.y : rUv.x ) * t;
 		off.x *= uFullTexel.x / uFullTexel.y;
 		vec2 suv = vUv + off;
 		float sd = texture2D( tDepth, suv ).r;
@@ -90,13 +92,13 @@ void main() {
 		vec3 v = S - P;
 		float vv = dot( v, v );
 		float vn = dot( v, N );
-		float fall = max( 0.0, 1.0 - vv / r2 );
-		// Thickness: a sample more than ~1 m nearer the camera belongs to a foreground object, not
+		float fall = max( 0.0, 1.0 - vv / ( R * R ) );
+		// Thickness: a sample more than about half the disc nearer the camera belongs to a foreground object, not
 		// to geometry around this point (kills the halo on ground seen behind a figure).
-		fall *= 1.0 - smoothstep( 0.6, 1.2, S.z - P.z );
+		fall *= 1.0 - smoothstep( 0.25 * R, 0.5 * R, S.z - P.z );
 		// Ignore very shallow concavities (terrain triangle folds): only geometry rising more
 		// than ~5 deg above the tangent plane occludes.
-		occ += max( 0.0, vn - 0.08 * sqrt( vv ) - bias ) / ( vv + 0.02 ) * fall;
+		occ += max( 0.0, vn - 0.08 * sqrt( vv ) - bias ) / ( vv + 0.02 ) * fall * ( R / 2.5 );
 	}
 	float ao = clamp( 1.0 - uIntensity * 2.0 * occ / float( AO_SAMPLES ), 0.0, 1.0 );
 	// Multi-bounce lift: the bright sand around a crease bounces light back into it.
@@ -132,7 +134,7 @@ void main() {
 export class AOPass extends Pass {
   /**
    * @param {THREE.PerspectiveCamera} camera
-   * @param {{ samples?: number, radius?: number, intensity?: number, fadeFar?: number }} [opts]
+   * @param {{ samples?: number, radius?: number, intensity?: number, fadeFar?: number }} [opts] radius: the near disc, metres
    */
   constructor(camera, opts = {}) {
     super();
@@ -148,10 +150,10 @@ export class AOPass extends Pass {
         tDepth: { value: null },
         uProjInv: { value: new THREE.Matrix4() },
         uFullTexel: { value: new THREE.Vector2() },
-        uRadius: { value: opts.radius ?? 2.5 },
+        uRadius: { value: opts.radius ?? 1.2 },
         uProjScale: { value: 1 },
         uIntensity: { value: opts.intensity ?? 0.6 },
-        uFadeFar: { value: opts.fadeFar ?? 150 },
+        uFadeFar: { value: opts.fadeFar ?? 420 },
       },
       vertexShader: VERT,
       fragmentShader: AO_FRAG,

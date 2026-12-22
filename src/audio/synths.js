@@ -886,7 +886,7 @@ export function createSynths(ac, opts) {
   const jit = (r) => 1 + (kit.rand() * 2 - 1) * r;
 
   /** Footstep recipes (spec 2.2). */
-  function step(v, t0, surface, sprint, mult = 1, thud = 1) {
+  function step(v, t0, surface, sprint, mult = 1, thud = 1, drag = 0) {
     const mk = dbToGain(STEP_MAKEUP_DB[surface] ?? STEP_MAKEUP_DB.sand);
     const lv = (db) => dbToGain(db + (kit.rand() * 4 - 2) + (sprint ? 3 : 0)) * mult;
     const dk = (d) => d * jit(0.25) * (sprint ? 0.8 : 1);
@@ -912,6 +912,12 @@ export function createSynths(ac, opts) {
       const g = v.gain(0);
       v.noise('white', t0, t0 + 0.25).connect(v.filter('highpass', 4000 * jit(0.2))).connect(g).connect(v.out);
       envAD(g.gain, t0, lv(-34) * mk, 0.004, dk(0.18));
+      if (drag > 0.3) {
+        // The foot brushed over the sand: a soft hiss that swells and dies away.
+        const b = v.gain(0);
+        v.noise('pink', t0, t0 + 0.5).connect(v.filter('bandpass', 2600 * jit(0.2))).connect(b).connect(v.out);
+        envAD(b.gain, t0, lv(-30) * mk * drag, 0.07, dk(0.3));
+      }
     }
   }
 
@@ -1101,7 +1107,9 @@ export function createSynths(ac, opts) {
       stepPan = -stepPan;
       v.out.disconnect();
       v.out.connect(v.pan(stepPan)).connect(B.world);
-      step(v, t0, o.surface ?? 'sand', !!o.sprint);
+      // A careful step (weight under 1) is quieter, its thud most of all.
+      const w = Math.min(1, Math.max(0, o.weight ?? 1));
+      step(v, t0, o.surface ?? 'sand', !!o.sprint, 0.5 + 0.5 * w, 0.3 + 0.7 * w, o.drag ?? 0);
       return v.done();
     },
     jump(t0) {

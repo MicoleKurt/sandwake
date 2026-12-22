@@ -18,12 +18,12 @@
  *   ring-light at night) and HemisphereLight `hemi` (sky irradiance from above, warm sand
  *   bounce from below). Exposure is a fixed table, written to `renderer.toneMappingExposure`
  *   and applied once in the tone-map pass (fx/post.js).
- * - A 24-minute day (`ctx.world.time.t`, 0.25 = sunrise, 0.5 = noon, max elevation 68 deg).
+ * - A 24-minute day (`ctx.world.time.t`, 0.25 = sunrise, 0.5 = noon, max elevation 55 deg).
  * @module world/sky
  */
 import * as THREE from 'three';
 import { createLightState, evaluateLight, sunDirection, KEY_SWAP_ELEV } from './lightTable.js';
-import { createCascadedShadows, installCascadeChunks } from './shadows.js';
+import { createCascadedShadows, installCascadeChunks, ambientInfo } from './shadows.js';
 import { SKY_LAYERS_GLSL, createSkyLayers } from './sky/skyLayers.js';
 import { createFarRanges } from './sky/farRanges.js';
 import { hazeBeta, airColor, HAZE_H } from './sky/atmoLayers.js';
@@ -38,8 +38,8 @@ export const PLANET_DIR = new THREE.Vector3(-0.3, 0.21, -0.93).normalize();
 /** Night key direction: the planet's azimuth, 24 deg up (ring-light scattered high in the sky). */
 export const RING_LIGHT_DIR = new THREE.Vector3(PLANET_DIR.x, 0, PLANET_DIR.z).normalize().multiplyScalar(Math.cos((24 * Math.PI) / 180)).setY(Math.sin((24 * Math.PI) / 180));
 
-/** Thin air: extinction at sea level (green), scale height. Wavelength ratios are in the shader. */
-const BETA_AIR = 2.5e-5;
+/** Thin air: boot value of the extinction at sea level (green; the light table drives it), scale height. */
+const BETA_AIR = 4.2e-5;
 const H_AIR = 2500;
 
 // Shared fog uniform values. Plain objects (not Vector4) so three.js shares them by
@@ -121,7 +121,13 @@ const FOG_FRAGMENT = /* glsl */ `
 		// look-terrain T4: a 45 m ground haze layer (Medium+; w = 0 skips it) on top of the dust.
 		// Its base is the low ground around the camera: a camera below it (deep in a corridor)
 		// sees at most the base density, never the dust layer's 4x cap.
-		if ( swFogParams.w > 0.0 ) swTauD += swLayerDepth( swFogParams.w, swFogAir.w, max( swCamH, 0.0 ), vSwFogRay.y, swFd );
+		// v2-light: its density varies over a kilometre or so where the ray ends, so basins hold
+		// haze and passes are clear: far dunes separate into planes.
+		if ( swFogParams.w > 0.0 ) {
+			vec2 swHp = cameraPosition.xz + vSwFogRay.xz;
+			float swHw = 0.65 + 0.7 * smoothstep( -0.4, 0.6, sin( swHp.x / 900.0 + 1.3 * sin( swHp.y / 1300.0 ) ) * sin( swHp.y / 1100.0 + 0.7 ) );
+			swTauD += swHw * swLayerDepth( swFogParams.w, swFogAir.w, max( swCamH, 0.0 ), vSwFogRay.y, swFd );
+		}
 		float swTauA = swLayerDepth( swFogAir.x, swFogAir.y, swCamH, vSwFogRay.y, swFd );
 		vec3 swTd = exp( - swTauD * vec3( 1.0, 1.04, 1.10 ) );
 		vec3 swTa = exp( - swTauA * vec3( 0.45, 1.0, 2.2 ) );
@@ -149,6 +155,9 @@ const FOG_FRAGMENT = /* glsl */ `
 			// ranges layer 4, drawn behind it on every tier), not in the pale horizon: no strip.
 			vec3 swRank = mix( swFogEnd.rgb, swHor * 0.6, swFogAirCol.w );
 			vec3 swEndCol = mix( swIn, swRank, swFogEnd.w );
+			// v2-light: a mesa that stands above the horizon there ends in blue air like the far
+			// ranges, not as a grey sand-coloured card (seen on Low, whose view ends sooner).
+			swEndCol = mix( swEndCol, mix( swHor, swFogAirCol.rgb, 0.5 ), smoothstep( 0.0, 0.012, swRd.y ) * ( 1.0 - swFogAirCol.w ) * step( swFogParams.x, 1.0e-3 ) );
 			swRgb = mix( swRgb, swEndCol, smoothstep( swEnd0, 0.86, swFd / swFogAir.z * swEndN ) );
 		}
 		gl_FragColor.rgb = swRgb;
@@ -200,6 +209,8 @@ precision highp float;
 uniform vec3 uSunDir;
 uniform vec3 uSunRad;      // sun colour * irradiance (0 when below the horizon)
 uniform vec3 uZenith;
+uniform vec3 uMid;
+uniform vec4 uEnd;
 uniform vec3 uHorizon;
 uniform vec3 uHorizonSun;
 uniform vec3 uBeltCol;
@@ -255,7 +266,10 @@ void main() {
 	float sunEl = uSunDir.y;
 	vec3 zen = uZenith * ( 1.0 + 0.35 * mu * mu );
 	zen *= mix( vec3( 1.0 ), vec3( 0.90, 0.94, 1.0 ), smoothstep( -0.105, -0.04, sunEl ) * ( 1.0 - smoothstep( 0.03, 0.07, sunEl ) ) );
-	vec3 sky = mix( zen, hor, tv );
+	// v2-light step 4: three colours. A straight mix of deep blue and pale dust passes through
+	// grey; the middle colour keeps the sky blue down to the last degrees.
+	vec3 sky = mix( mix( zen, uMid, tv ), mix( uMid, hor, tv ), tv );
+	sky = mix( sky, uMid, 0.6 * tv * ( 1.0 - tv ) );
 	// Antisolar pink belt over the blue-grey earth shadow at dawn and dusk.
 	float belt = uBelt * clamp( - mu, 0.0, 1.0 ) * smoothstep( 0.02, 0.07, y ) * ( 1.0 - smoothstep( 0.09, 0.17, y ) );
 	sky = mix( sky, uBeltCol, belt * 0.55 );
@@ -284,7 +298,7 @@ void main() {
 	}
 
 	// look-terrain T2: thin high cloud (Medium+), in front of the stars and the planet.
-	vec4 cloud = skyClouds( rd, hor, uSunDir, uSunRad, uZenith, mup, uStorm );
+	vec4 cloud = skyClouds( rd, hor, uSunDir, uSunRad, uZenith, uMid, mup, uStorm );
 
 	// Celestial bodies sit behind the atmosphere: added, dimmed by the air mass.
 	float airMass = 1.0 / ( max( y, 0.0 ) + 0.15 * pow( max( y + 0.02, 0.0 ) + 0.06, 0.6 ) + 0.01 );
@@ -320,7 +334,11 @@ void main() {
 			occl = edge;
 		}
 		float ring = smoothstep( 1.45, 1.5, rr ) * ( 1.0 - smoothstep( 2.25, 2.33, rr ) );
-		ring *= 0.55 + 0.45 * sin( rr * 46.0 ) * sin( rr * 13.0 + 1.0 );
+		// v2-light: ringlets fade before they alias, and by day the planet is a pale moon in the
+		// blue, not a line drawing.
+		float rfw = fwidth( rr );
+		float day = smoothstep( 0.12, 0.3, uSunDir.y );
+		ring *= 0.55 + 0.45 * ( 1.0 - 0.5 * day ) * sin( rr * 46.0 ) * ( 1.0 - smoothstep( 0.02, 0.06, rfw ) ) * sin( rr * 13.0 + 1.0 );
 		ring *= 1.0 - 0.85 * smoothstep( 1.86, 1.88, rr ) * ( 1.0 - smoothstep( 1.93, 1.95, rr ) );
 		bool front = rq.y < 0.0;
 		if ( ring > 0.0 && ( front || pr > 1.0 ) ) {
@@ -371,7 +389,7 @@ void main() {
 		sky += uNight * ( vec3( 0.006, 0.008, 0.014 ) * exp( - yy / 0.06 ) + vec3( 0.010, 0.011, 0.014 ) * exp( - ( 1.0 - dot( rd, uPlanet ) ) / 0.022 ) );
 	}
 
-	sky += body * trans * ( 1.0 - cloud.w );
+	sky += body * trans * ( 1.0 - cloud.w ) * ( 1.0 - 0.3 * smoothstep( 0.12, 0.3, uSunDir.y ) );
 	sky = mix( sky, cloud.rgb, cloud.w );
 
 	// v2-terrain K2: sun disc 0.53 degrees with limb darkening; near the horizon flattened
@@ -407,7 +425,9 @@ void main() {
 	}
 
 	// Below the horizon: the fog colour the terrain fades into (plus the same glow).
-	vec3 below = hor + uSunRad * 0.10 * pow( mup, 24.0 ) * 0.5;
+	// v2-light: below the horizon the dome is the colour the land ends in, a little darker
+	// downward, so a missing tile is hazy ground.
+	vec3 below = mix( hor, mix( uEnd.rgb, hor * 0.6, uNight ), uEnd.w ) * ( 1.0 - 0.15 * clamp( - y / 0.17, 0.0, 1.0 ) ) + uSunRad * 0.05 * pow( mup, 24.0 );
 	vec3 col = mix( below, sky, smoothstep( -0.02, 0.0, y ) );
 	col = mix( col, hor, uStorm * 0.85 );
 	gl_FragColor = vec4( max( col, vec3( 0.0 ) ), 1.0 );
@@ -435,6 +455,8 @@ export function createSkySystem(ctx) {
     uSunDir: { value: new THREE.Vector3(1, 0.1, 0) },
     uSunRad: { value: new THREE.Vector3() },
     uZenith: { value: new THREE.Vector3() },
+    uMid: { value: new THREE.Vector3() },
+    uEnd: { value: fogEnd },
     uHorizon: { value: new THREE.Vector3() },
     uHorizonSun: { value: new THREE.Vector3() },
     uBeltCol: { value: new THREE.Vector3() },
@@ -586,6 +608,7 @@ export function createSkySystem(ctx) {
         const k = 1 - 0.85 * L.night * Math.min(1, storm * 1.5);
         for (let c = 0; c < 3; c++) {
           L.zenith[c] *= k;
+          L.mid[c] *= k;
           L.horizon[c] *= k;
           L.horizonSun[c] *= k;
           L.beltCol[c] *= k;
@@ -594,6 +617,7 @@ export function createSkySystem(ctx) {
 
       // --- Sky and fog colours.
       uniforms.uZenith.value.fromArray(L.zenith);
+      uniforms.uMid.value.fromArray(L.mid);
       uniforms.uHorizon.value.fromArray(L.horizon);
       uniforms.uHorizonSun.value.fromArray(L.horizonSun);
       uniforms.uBeltCol.value.fromArray(L.beltCol);
@@ -629,11 +653,13 @@ export function createSkySystem(ctx) {
       fogParams.x = L.betaDust;
       fogParams.y = 1 / L.hDust;
       fogParams.z = fogBase;
+      fogAir.x = L.betaAir;
+      A.uBetaAir.value = L.betaAir;
       fogAir.z = quality.viewDistance;
       // look-terrain T4: ground haze (Medium+) and the air's own in-scatter colour.
       fogParams.w = quality.name === 'low' ? 0 : hazeBeta(elev, storm) * (atmo.hazeScale ?? 1);
       fogAir.w = 1 / HAZE_H;
-      airColor(L.zenith, L.horizon, fogAirCol);
+      airColor(L.zenith, L.mid, L.horizon, fogAirCol);
       // Plain fallback for any material that bypasses the patched chunk.
       scene.fog.density = Math.sqrt(L.betaDust);
 
@@ -664,6 +690,11 @@ export function createSkySystem(ctx) {
       hemi.color.fromArray(L.skyCol).multiplyScalar(L.skyE);
       hemi.groundColor.fromArray(L.bounce);
       hemi.intensity = 1;
+      // v2-light step 3: the glowing side of the sky as a sideways ambient (world/shadows.js).
+      const hl = Math.hypot(lightDir.x, lightDir.z) || 1;
+      for (let c = 0; c < 3; c++) ambientInfo.horSun['xyz'[c]] = Math.max(0, L.horizonSun[c] - L.horizon[c]) * Math.PI * 0.35;
+      ambientInfo.keyH.x = lightDir.x / hl;
+      ambientInfo.keyH.z = lightDir.z / hl;
       // Integration (storm nights): the old sky lifted storm exposure by day only. The table
       // already lowers exposure in storms (x(1 - 0.15 storm)) and never raises it at night,
       // which keeps that behaviour; the storm ambient is darkened at night like the fog.

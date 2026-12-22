@@ -546,7 +546,13 @@ export function createWormSystem(ctx) {
         events.emit(wasSurging ? 'worm:surge:start' : 'worm:surge:end');
       }
       // A new Waker (summon, respawn): its trail starts fresh, never joined to the old one.
-      if (sim.state.present && !wasPresent) fx.reset();
+      if (sim.state.present && !wasPresent) {
+        fx.reset();
+        // Nor do its jaws throw sand for the way the old one's stood.
+        const s = sim.state;
+        prevJaw = s.jaw;
+        prevShut = (s.shut[0] + s.shut[1] + s.shut[2] + s.shut[3]) / 4;
+      }
       wasPresent = sim.state.present;
       if (!sim.state.present) {
         group.visible = false;

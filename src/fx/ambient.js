@@ -24,6 +24,7 @@ import { fogUniforms } from '../world/sky.js';
 import { mulberry32 } from '../core/rng.js';
 import { createNoise } from '../core/noise.js';
 import { sampleTerrain } from '../world/heightfield.js';
+import { REGION_INDEX } from '../world/regions.js';
 import { createGroundCover } from '../world/props/groundCover.js';
 
 // ---------------------------------------------------------------------------------------
@@ -304,6 +305,9 @@ const MAX_WISPS = 340;
 const MAX_STREAMERS = 80;
 const MAX_DEVILS = 3;
 const DEBRIS_PER_DEVIL = 8;
+// Airborne dust is the pale, fine part of the sand under it (red on the Emberfall Shelf).
+const DEVIL_SAND = '#C9AF8B';
+const DEVIL_RED = '#B08A70';
 const MAX_BIRDS = 9;
 const MAX_MOTES = 300;
 
@@ -524,7 +528,7 @@ varying vec3 vSide;
 varying vec3 vFacing;
 #include <fog_pars_fragment>
 float devilDensity( float x, float y ) {
-	float thick = sqrt( max( 1.0 - x * x, 0.0 ) ) * smoothstep( 1.0, 0.55, abs( x ) );
+	float thick = sqrt( max( 1.0 - x * x, 0.0 ) ) * smoothstep( 1.0, 0.25, abs( x ) );
 	float ang = asin( clamp( x, -1.0, 1.0 ) );
 	// Two helical band layers rotating at different rates: the near side of the column sweeps
 	// across the far side, which is what reads as rotation.
@@ -532,13 +536,13 @@ float devilDensity( float x, float y ) {
 	float sw2 = -ang * 0.7 + uTime * 1.5 - y * 4.0;
 	vec3 q = vec3( cos( sw1 ) * 1.3 + vSeed, y * vH / 7.0 - uTime * 1.4, sin( sw1 ) * 1.3 );
 	float n = dfbm( q );
-	float b1 = 0.5 + 0.5 * sin( sw1 * 3.0 + y * 25.0 + n * 4.0 );
-	float b2 = 0.5 + 0.5 * sin( sw2 * 2.0 - y * 15.0 + n * 3.0 );
+	float b1 = 0.5 + 0.5 * sin( sw1 * 2.0 + y * 13.0 + n * 6.0 );
+	float b2 = 0.5 + 0.5 * sin( sw2 * 2.0 - y * 9.0 + n * 5.0 );
 	// Dense, opaque base third; the top erodes into wisps rather than fading out.
 	float core = 0.55 + 0.9 * exp( -y * 5.0 );
 	float erode = 0.35 + 0.55 * smoothstep( 0.45, 1.0, y );
 	float prof = smoothstep( 0.0, 0.03, y ) * smoothstep( 1.0, 0.85, y );
-	return clamp( thick * prof * core * ( n * 2.4 - erode ) * ( 0.65 + 0.35 * b1 + 0.3 * b2 ), 0.0, 1.0 );
+	return clamp( thick * prof * core * ( n * 2.1 - erode * 0.85 ) * ( 0.8 + 0.16 * b1 + 0.14 * b2 ), 0.0, 1.0 );
 }
 void main() {
 	float x = vUv.x;
@@ -548,10 +552,10 @@ void main() {
 	vec3 n = normalize( vSide * x + vFacing * sqrt( max( 1.0 - x * x, 0.0 ) ) + vec3( 0.0, 0.15, 0.0 ) );
 	float sx = clamp( dot( uSunDir, vSide ), -1.0, 1.0 );
 	float tap = devilDensity( clamp( x + sx * 0.45, -1.0, 1.0 ), min( y + 0.05, 1.0 ) );
-	float sunVis = exp( -1.6 * tap * vIntensity );
+	float sunVis = exp( -0.9 * tap * vIntensity );
 	vec3 rd = normalize( vDustRay );
-	vec3 col = dustShade( uAlbedo, n, rd, d, sunVis );
-	gl_FragColor = vec4( col, min( d * 1.5, 0.92 ) );
+	vec3 col = dustCap( dustShade( uAlbedo, n, rd, d, sunVis ), uAlbedo );
+	gl_FragColor = vec4( col, 0.82 * ( 1.0 - exp( -1.7 * d ) ) );
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 	#include <fog_fragment>
@@ -1140,7 +1144,10 @@ export function createAmbientSystem(ctx) {
   const shadowGeo = quad();
   shadowGeo.setAttribute('aDevil', devilAttr);
   shadowGeo.setAttribute('aShape', devilShape);
-  const devilAlbedo = { value: new THREE.Color('#C49C6E') };
+  const devilAlbedo = { value: new THREE.Color(DEVIL_SAND) };
+  /** Colour of the sand the newest devil stands on; the shared colour eases to it. */
+  const devilTint = new THREE.Color(DEVIL_SAND);
+  const devilRed = new THREE.Color(DEVIL_RED);
   const colMat = makeDustMaterial({
     name: 'dust-devil',
     vertexShader: DEVIL_VERT,
@@ -1196,6 +1203,8 @@ export function createAmbientSystem(ctx) {
     d.x = x;
     d.z = z;
     d.y = world.heightAt(x, z);
+    devilTint.set(DEVIL_SAND).lerp(devilRed, world.regionAt?.(x, z)?.weights?.[REGION_INDEX.emberfall] ?? 0);
+    if (!devils.some((v) => v.live && v !== d)) devilAlbedo.value.copy(devilTint);
     d.seed = rand() * 40;
     d.h = 45 + 70 * rand();
     d.r = 3 + 3 * rand();
@@ -1500,6 +1509,7 @@ export function createAmbientSystem(ctx) {
       let live = 0;
       for (const d of devils) if (d.live) live++;
       if (live < Math.round(b.devils * heat) && rand() < dt * 0.3) spawnDevil();
+      if (live) devilAlbedo.value.lerp(devilTint, Math.min(1, dt * 0.3));
       let nd = 0;
       for (let i = 0; i < b.devils; i++) {
         const d = devils[i];

@@ -29,12 +29,12 @@ uniform float uDust;
 float skyAzNoise( float az ) {
 	return 0.5 * sin( 3.0 * az + 1.3 ) + 0.3 * sin( 7.0 * az + 4.1 ) + 0.2 * sin( 13.0 * az + 0.7 );
 }
-// Horizon dust band: a pale warm layer in the lowest ~6 degrees, thicker in some azimuths.
+// Horizon dust band: a pale warm layer in the lowest ~2 degrees, thicker in some azimuths.
 vec3 skyDustBand( vec3 sky, vec3 rd, vec3 hor ) {
 	float y = rd.y;
 	vec3 dustCol = hor * vec3( 1.10, 1.04, 0.94 ) * 1.08;
-	float band = exp( - max( y, 0.0 ) / 0.03 ) * uDust;
-	sky = mix( sky, dustCol, clamp( 0.35 * band, 0.0, 0.8 ) );
+	float band = exp( - max( y, 0.0 ) / 0.012 ) * uDust;
+	sky = mix( sky, dustCol, clamp( 0.35 * band * mix( 1.0, 0.6, smoothstep( 0.1, 0.4, uSunDir.y ) ), 0.0, 0.8 ) );
 	float az = atan( rd.z, rd.x );
 	float thin = smoothstep( 0.035, 0.02, y ) * 0.12 * ( 1.0 + 0.4 * skyAzNoise( az ) );
 	return mix( sky, dustCol, thin );
@@ -43,7 +43,7 @@ vec2 sunXZc( vec3 s ) {
 	return s.xz / max( length( s.xz ), 1e-3 );
 }
 // High cloud: returns rgb in .xyz and coverage (alpha, <= 0.75) in .w.
-vec4 skyClouds( vec3 rd, vec3 hor, vec3 sunDir, vec3 sunRad, vec3 zenith, float mup, float storm ) {
+vec4 skyClouds( vec3 rd, vec3 hor, vec3 sunDir, vec3 sunRad, vec3 zenith, vec3 mid, float mup, float storm ) {
 #if SKY_CLOUD > 0
 	if ( uCloudOn < 0.5 || rd.y < 0.02 ) return vec4( 0.0 );
 	vec2 p = rd.xz / ( rd.y + 0.10 );
@@ -81,7 +81,7 @@ vec4 skyClouds( vec3 rd, vec3 hor, vec3 sunDir, vec3 sunRad, vec3 zenith, float 
 	float dS = texture2D( uCloud, uv1 + sunXZ * 0.012 ).r;
 	lit = clamp( 0.5 + ( d - dS ) * 2.0, 0.0, 1.0 );
 #endif
-	vec3 col = sunRad * 0.045 * mix( 0.6, 1.0, lit ) + ( zenith * 0.6 + hor * 0.4 ) * 0.9 + sunRad * 0.25 * pow( mup, 8.0 );
+	vec3 col = sunRad * 0.16 * mix( 0.6, 1.0, lit ) + mid * 0.45 + sunRad * 0.25 * pow( mup, 8.0 );
 	// Forward scatter: thin cloud near the sun glows in the sun-side horizon colour, also just
 	// after sunset (dark streaks against a bright glow would feed the sun shafts as strokes).
 	// Low sun: the cloud base is lit from below in the key colour (amber, then pink); after
@@ -146,14 +146,17 @@ vec4 skyClouds( vec3 rd, vec3 hor, vec3 sunDir, vec3 sunRad, vec3 zenith, float 
 			float base = 1.0 - smoothstep( 0.0, 0.12, cwB - thr + 0.02 );
 			// v2-join: water cloud in shade is a pale grey-violet, never bluer or darker than the
 			// sky behind it (it was 0.95 of a mostly zenith blue: every cloud had a navy twin).
-			vec3 shade = mix( zenith, hor, 0.6 );
-			shade = mix( vec3( dot( shade, vec3( 0.2126, 0.7152, 0.0722 ) ) ), shade, 0.55 ) * 1.02 + sunRad * 0.008;
-			vec3 litC = sunRad * 0.06 + hor * 0.45;
+			// v2-light 8a: a white cloud in this sun is about 0.25 of the sun's irradiance (it was lit
+			// four times too weakly and came out darker than the sky behind it).
+			vec3 shade = mid * 0.75 + sunRad * 0.05;
+			shade = mix( vec3( dot( shade, vec3( 0.2126, 0.7152, 0.0722 ) ) ), shade, 0.6 );
+			vec3 litC = sunRad * 0.24 + mid * 0.25;
 			litC = mix( litC, vec3( dot( litC, vec3( 0.2126, 0.7152, 0.0722 ) ) ), 0.35 );
 			vec3 cuc = mix( shade, litC, side * ( 1.0 - 0.6 * base ) * smoothstep( -0.05, 0.12, sunDir.y ) );
 			cuc = mix( cuc, shade * 0.9, 0.5 * base );
 			// Low sun: warm lit sides; after sunset dark against the glow; at night dark.
 			cuc += sunRad * 0.035 * ( 1.0 - smoothstep( 0.06, 0.38, sunDir.y ) ) * side;
+			cuc += sunRad * 0.5 * pow( mup, 12.0 ) * ( 1.0 - smoothstep( thr, thr + 0.35, dc ) );
 			cuc *= mix( 1.0, 0.5, dusk * ( 1.0 - uNight ) );
 			cuc = mix( cuc, zenith * 0.7, uNight );
 			cu = vec4( cuc, aCu * 0.92 );

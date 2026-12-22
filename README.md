@@ -41,7 +41,7 @@ two hooks, take the reins and ride it across the Vael Erg to wake seven beacon s
 | W A S D | Move | W speed up, S slow, A/D steer |
 | Mouse | Look | Orbit camera |
 | Shift | Run | Surge |
-| C | Walk, on and off | |
+| C | Walk, on and off (uneven steps on open sand) | |
 | Space | Jump | Breach |
 | F (hold) | Stomp to call | Roar |
 | E | Throw hooks / wake beacon (hold) | Dismount when slow; hold A or D to choose the side |
@@ -50,7 +50,7 @@ two hooks, take the reins and ride it across the Vael Erg to wake seven beacon s
 | H | Photo mode (hide HUD, free orbit) | same |
 | Esc / P | Pause, settings | same |
 
-**On a phone or tablet**, hold it sideways. Your left thumb moves and steers, dragging on the right
+**On a phone or tablet**, hold it sideways. Your left thumb moves and steers (push lightly to walk), dragging on the right
 looks around, and round buttons do the rest: Stomp, Hook, Jump, Surge, Breach, Dismount. Tap the
 small map to open the chart.
 

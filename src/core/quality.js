@@ -227,6 +227,13 @@ export const AUTO = {
   holdDisturb: 1.5,
   /** First decision after this many seconds of clean samples (the "first seconds of play"). */
   firstLook: 2,
+  /**
+   * The GPU is not what is slow when its own time is under this share of the target: fewer pixels
+   * would blur the picture and win nothing. After `cpuHold` seconds of it the lower preset is
+   * wished for (which has less to do), if there is one.
+   */
+  gpuIdle: 0.6,
+  cpuHold: 9,
   /** Seconds of steady headroom needed before stepping up. */
   upHold: 6,
   /** A rung Auto had to leave is not retried for this long (doubles each time, capped). */
@@ -279,7 +286,9 @@ export function createAutoTuner(opts = {}) {
   let measuredFor = 0;
   let headroomFor = 0;
   let looked = false;
-  /** @type {{t: number, iv: number, cost: number}[]} */
+  /** Seconds slow with the GPU idle. */
+  let cpuBound = 0;
+  /** @type {{t: number, iv: number, cost: number, gpu: number}[]} */
   const samples = [];
   /** Earliest time each rung may be tried again, and its current backoff. */
   const blockedUntil = new Array(ladder.length).fill(0);
@@ -295,6 +304,7 @@ export function createAutoTuner(opts = {}) {
     samples.length = 0;
     measuredFor = 0;
     headroomFor = 0;
+    cpuBound = 0;
     info.rung = rung;
     info.state = why;
     return { rung, prev, why };
@@ -315,9 +325,10 @@ export function createAutoTuner(opts = {}) {
     /**
      * @param {number} intervalMs wall time since the previous frame
      * @param {number|null} [costMs] GPU/CPU cost of the frame when known (timer query)
+     * @param {number|null} [gpuMs] the GPU's part of it
      * @returns {null | { rung: number, prev: number, why: string }}
      */
-    sample(intervalMs, costMs = null) {
+    sample(intervalMs, costMs = null, gpuMs = null) {
       const dt = Math.min(intervalMs, cfg.hitchMs) / 1000;
       clock += dt;
       if (!(intervalMs > 0)) return null;
@@ -332,7 +343,7 @@ export function createAutoTuner(opts = {}) {
         info.state = 'hold';
         return null;
       }
-      samples.push({ t: clock, iv: intervalMs, cost: costMs ?? -1 });
+      samples.push({ t: clock, iv: intervalMs, cost: costMs ?? -1, gpu: gpuMs ?? -1 });
       while (samples.length && samples[0].t < clock - cfg.window) samples.shift();
       measuredFor += dt;
       if (samples.length < cfg.minSamples || measuredFor < (looked ? 1 : cfg.firstLook)) {
@@ -355,6 +366,16 @@ export function createAutoTuner(opts = {}) {
       // reason to lower the picture).
       const over = target(rung) * cfg.downBand;
       const slow = med > over && (!costs.length || cost > over * 0.8);
+      const gpus = slow ? samples.filter((s) => s.gpu >= 0).map((s) => s.gpu) : [];
+      const pixels = gpus.length < samples.length * 0.5 || median(gpus) > target(rung) * cfg.gpuIdle;
+      if (slow && !pixels) {
+        info.state = 'cpu';
+        headroomFor = 0;
+        cpuBound += dt;
+        if (cpuBound < cfg.cpuHold || rung === 0 || ladder[0].preset === ladder[rung].preset) return null;
+        return move(0, 'down');
+      }
+      cpuBound = 0;
       if (rung > 0 && slow) {
         const failed = rung;
         backoff[failed] = Math.min(cfg.backoffMax, blockedUntil[failed] > 0 ? backoff[failed] * 2 : cfg.backoff);
@@ -563,11 +584,13 @@ export function createQuality({ settings, events, profile = device }) {
       }
       // GPU cost when a fresh timer result exists; the CPU side of the loop bounds it below.
       let cost = null;
+      let gpu = null;
       if (frameTiming.gpuTimer && frameTiming.gpuSeq !== gpuSeq) {
         gpuSeq = frameTiming.gpuSeq;
-        cost = Math.max(frameTiming.gpuMs, frameTiming.cpuMs);
+        gpu = frameTiming.gpuMs;
+        cost = Math.max(gpu, frameTiming.cpuMs);
       }
-      const d = tuner.sample(dt * 1000, cost);
+      const d = tuner.sample(dt * 1000, cost, gpu);
       if (d) decide(d);
     },
     dispose() {

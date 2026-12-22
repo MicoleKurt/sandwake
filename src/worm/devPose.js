@@ -156,7 +156,7 @@ function smoothstep(a, b, x) {
  * and kept on `ctx.debug.devWaker`.
  * @param {import('../main.js').Ctx} ctx
  * @param {PoseOptions & {
- *   jaw?: number, speed?: number, glow?: number, surge?: number, dust?: number, wet?: number,
+ *   jaw?: number, shut?: number|number[], speed?: number, glow?: number, surge?: number, dust?: number, wet?: number,
  *   fx?: 'none'|'cruise'|'rear'|'breach'|'approach', prewarm?: number, lipSand?: number, jawRate?: number,
  *   eye?: number[], look?: number[], fov?: number, relEye?: number[], relLook?: number[], hidePlayer?: boolean,
  *   quality?: 'low'|'medium'|'high'|'ultra',
@@ -217,6 +217,8 @@ export function mountDevWaker(ctx, o) {
   const s01 = speed01(speed);
   U.uJaw.value = o.jaw ?? 0.15;
   U.uJawLow.value = o.jaw ?? 0.15;
+  // How far the jaws are shut: one number, or one per jaw (top, right, bottom, left).
+  U.uShut.value.fromArray(Array.isArray(o.shut) ? o.shut : [0, 1, 2, 3].map(() => o.shut ?? 0));
   U.uSpeed01.value = s01;
   U.uGlow.value = 0.35 + 0.45 * smoothstep(WORM.V_MIN, WORM.V_CRUISE, speed) + 1.4 * smoothstep(WORM.V_CRUISE, WORM.V_SURGE, speed);
   U.uSurge.value = o.surge ?? 0;

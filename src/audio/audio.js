@@ -406,6 +406,8 @@ export function createAudioSystem(ctx) {
     music.setSurge(false);
   });
   on('worm:breach:land', (p) => synths.play('breach', { ...wormGeom(), intensity: p.intensity ?? 1 }));
+  // Teeth meeting: the knock of the collision, at its quietest.
+  on('worm:bite', () => synths.play('collide', { intensity: 0 }));
   on('worm:collide', (p) => synths.play('collide', { intensity: p.intensity ?? 1 }));
   on('player:step', (p) => synths.play('step', { surface: p.surface ?? st.player.surface, sprint: !!p.sprint }));
   on('player:jump', () => synths.play('jump'));

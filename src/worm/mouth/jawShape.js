@@ -1,12 +1,12 @@
 /**
- * Shape of the Waker's head: four heavy, uneven jaws round a maw that never shuts
- * (docs/specs/waker-worm-design.md section 2, Head). There is no closed pose. At rest the jaws
+ * Shape of the Waker's head: four heavy, uneven jaws round a parted maw
+ * (docs/specs/waker-worm-design.md section 2, Head). At rest the jaws
  * reach forward, parted by deep clefts, with a wide dark gap between them; opening swings the
  * same jaws outward from the same hinge.
  *
  * WHY IT IS LIKE THIS, so nobody puts the old head back: a head that tapers to a rounded, closed
  * tip behind a collar groove reads as something obscene in outline, whatever the texture. So:
- * the head is as wide as the trunk, the jaws never meet, the rim is ragged and square, the clefts
+ * the head is as wide as the trunk, the jaws stay parted (they meet only in the blunt, toothed trap of jawShut.js), the rim is ragged and square, the clefts
  * cut the outline from every side, and teeth cross it. `tests/worm-head.test.js` holds these.
  *
  * Surface address: jaw `li` (0 top, 1 right, 2 bottom, 3 left), across `a` (-1..1, +-1 its two
@@ -16,6 +16,8 @@
  * Pure: no three.js, no game imports.
  * @module worm/mouth/jawShape
  */
+
+import { createShutShape } from './jawShut.js';
 
 const PI = Math.PI;
 const DEG = PI / 180;
@@ -148,12 +150,15 @@ export function createJawShape(L, o) {
     return j.c + a * (j.w - gapAt(li, key, y, a < 0 ? -1 : 1));
   }
 
+  const shut = createShutShape(L, jaws, o, rimTear);
+
   /**
    * Smooth crown of the hide at (a, v): no relief. `lift` pushes it out along the radius.
    * @returns {{p: number[], phi: number, al: number, y: number}}
    */
   function crown(li, a, v, key, lift = 0) {
     const y = metres(li, a, v);
+    if (key === 3) return { ...shut.crown(li, a, v, lift), y };
     const phi = azimuth(li, a, key, y);
     const al = at(li, key, y, 2);
     const j = jaws[li];
@@ -171,7 +176,7 @@ export function createJawShape(L, o) {
     const x = clamp01(y < j.top ? y / j.top : 1 - (y - j.top) / (j.len - j.top));
     return j.bulge * sstep(0, 1, x) * Math.pow(Math.max(0, 1 - a * a), 0.7);
   }
-  return { L, jaws, crown, metres, length, gapAt, edgeK, muscle, azimuth, webV: (li) => L.WEB / jaws[li].len };
+  return { L, jaws, shut, crown, metres, length, gapAt, edgeK, muscle, azimuth, webV: (li) => L.WEB / jaws[li].len };
 }
 
 /**

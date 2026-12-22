@@ -2,7 +2,8 @@
  * Mouth-open driver (docs/notes/v2-mouth.md, section 6): what the Waker's mouth wants to do
  * this frame (`mouthTarget`) and how it gets there (`stepMouth`, a critically damped spring
  * that never overshoots). The simulation calls both from its jaw block and writes the value
- * to `state.jaw` (0..1; at or below MOUTH_DEAD the jaws are at rest: parted, never shut).
+ * to `state.jaw` (0..1; at or below MOUTH_DEAD the jaws are at rest,
+ * parted). Biting them shut is a layer of its own over this value: jawBite.js.
  *
  * Pure: no imports from the game, no allocation per call. The state object carries the
  * spring and the few timers (near-Caller opening, the gape at rest).
@@ -36,6 +37,8 @@ export const MOUTH = Object.freeze({
   /** Breach (launch until 0.3 s before landing) and stun. */
   BREACH: 1,
   STUN: 0.3,
+  /** Reared more than this it never bites its jaws shut. */
+  BITE_REAR: 0.05,
   /** Spring rates, rad/s: opening about 0.65 s to 95%, closing about 1 s. */
   W_OPEN: 7,
   W_CLOSE: 4.5,
@@ -54,16 +57,19 @@ export const MOUTH = Object.freeze({
  * @property {number} emergence
  * @property {number} speed   m/s
  * @property {number} time    seconds (wobble phase)
+ * @property {boolean} [surging]
+ * @property {boolean} [raised]  part of the body behind the head stands clear of the sand (a breach's arch)
  */
 
 /** Fresh driver state (spring value and velocity, timers). */
 export function createMouthState() {
-  return { value: MOUTH.CRUISE, vel: 0, nearT: 0, nearCool: 0, wasNear: false, lastE: 0, restT: 0, restWait: 30, restN: 0 };
+  return { calm: false, value: MOUTH.CRUISE, vel: 0, nearT: 0, nearCool: 0, wasNear: false, lastE: 0, restT: 0, restWait: 30, restN: 0 };
 }
 
 /** Reset a driver state in place (spawn). @param {ReturnType<typeof createMouthState>} m */
 export function resetMouthState(m) {
   m.value = MOUTH.CRUISE;
+  m.calm = false;
   m.vel = 0;
   m.nearT = 0;
   m.nearCool = 0;
@@ -116,6 +122,7 @@ export function mouthTarget(m, i, dt) {
   } else {
     m.restT = 0;
   }
+  m.calm = false;
   if (i.breachOpen) return MOUTH.BREACH;
   if (i.phase === 'stunned') return MOUTH.STUN;
   if (i.ridden) {
@@ -126,6 +133,9 @@ export function mouthTarget(m, i, dt) {
   if (m.nearT > 0) return MOUTH.NEAR;
   if (rest) return MOUTH.REST;
   if (!i.ridden && i.phase === 'approach' && i.sub === 'pass' && i.dist < MOUTH.PASS_DIST && i.emergence > MOUTH.PASS_EMERGE) return MOUTH.PASS;
+  // Nothing wants it open: now it may bite its jaws shut (jawBite.js). Not on its way to the Caller.
+  // Nor with its head or the body behind it raised, ridden or not: a shut head on an upright neck is the one outline to avoid.
+  m.calm = !i.surging && !i.raised && !(i.rear > MOUTH.BITE_REAR) && i.phase !== 'approach' && i.phase !== 'none';
   return cruise;
 }
 

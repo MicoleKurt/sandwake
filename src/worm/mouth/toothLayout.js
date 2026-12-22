@@ -56,6 +56,31 @@ export const TOOTH_SPEC = Object.freeze({
     TUSKS: TUSKS,
     /** Metres out along a cleft where its first tooth stands. */
     SIDE_Y0: 5,
+    /** Shut (jawShut.js): root this share of its depth under the hide; lengths, rise off the hide and lean along the seam to try, in this order. */
+    SHUT_BARE: 0.78,
+    /** Most of its length that a tooth beside a cleft keeps, shut. */
+    SHUT_FLANK: 0.95,
+    SHUT_LEN: [1.2, 1.05, 0.85],
+    SHUT_UP: [0.62, 0.85, 0.42, 1.1],
+    /** The longest tusks stand ahead of the shut front instead: they break its outline from the side. */
+    LONG: 6.8,
+    SHUT_LEN_LONG: [1.2, 1.1, 1],
+    SHUT_UP_LONG: [1.2, 1.05, 1.35],
+    SHUT_SIDE: [0.15, -0.25, 0.5, -0.6],
+    /**
+     * Shut, these are laid by hand: [jaw, across, share of its length (1: on the rim), point: x, y, metres
+     * ahead of the root]. On a slope the sand hides the lower half of the front: the first ones cross the
+     * upper jaw's face, high up, and its long crease. The others cross the notches where clefts end.
+     */
+    SHUT_HAND: [
+      [3, 0.82, 1, [4, 11.4, 18.5]],
+      [1, -0.2, 1, [4.2, 15.2, 17.5]],
+      [1, -1, 0.43, [10, 13.2, 16]],
+      [0, -1, 0.43, [-10, 9, 17]],
+      [0, -1, 0.53, [-18, 7.4, 17]],
+      [2, -0.93, 1, [15.6, -8.6, 17]],
+      [2, 0.95, 1, [-8.6, -1.6, 17.5]],
+    ],
     /** How far the foot stays inside the flesh: metres, plus this share of the base radius. */
     SINK: [0.2, 0.3],
     /** Least share of a rim tooth's direction that points ahead, measured from its foot. */
@@ -104,6 +129,10 @@ export const TOOTH_SPEC = Object.freeze({
   BROKEN: 0.07,
   /** Lean of a lip tooth from the gum normal toward the throat, radians: rest, half, open. */
   LEAN: [0.5, 0.35, 0.25],
+  /** Shut: metres inside the trunk's radius, how far down the throat they point, share of the length. */
+  SHUT_IN: 2.6,
+  SHUT_AIM: 8,
+  SHUT_SHARE: 0.75,
   /** Lean of a throat tooth from the wall's inward normal down the gullet, radians. */
   LEAN_THROAT: 0.9,
 });
@@ -153,6 +182,7 @@ export function toothRings() {
  * @property {(li: number, C: number[][], D: number[][], rb: number) => boolean} rooted  is the foot of a tooth wholly inside the jaw, in the three key poses
  * @property {(li: number, a: number) => number} jawLength  metres from the root to the torn rim
  * @property {(c: number[], d: number[], len: number, ys: number[]) => number[][]} toothAxis  points along the curved axis of a tooth
+ * @property {number} trunkR    crown radius of the shut head at its root, metres
  * @property {number} hingeS    arc position of the lobes' hinge
  */
 
@@ -205,6 +235,76 @@ export function buildToothLayout(deps, seed = 5) {
     }
     return false;
   });
+  /**
+   * The same tooth with the jaws shut: rooted where it was, it leans out across its seam and hooks
+   * down on the far side, over the neighbour. Of a fan of leans the first that clears the teeth
+   * already standing; else the one that clears most, shorter.
+   */
+  const shutGrown = [];
+  const shutPose = (li, [a, y, u], onRim, len, sink, rb, long, meta) => {
+    const f = deps.shutRootAt(li, a, y, u * F.SHUT_BARE, onRim);
+    const hand = F.SHUT_HAND.find((h) => h[0] === li && Math.abs(h[1] - meta.a) < 0.006 && Math.abs(h[2] - meta.v) < 0.006);
+    if (hand) {
+      const to = [hand[3][0], hand[3][1], deps.hingeS - hand[3][2]];
+      const way = to.map((x, i) => x - f.c[i]);
+      const far = Math.hypot(way[0], way[1], way[2]);
+      let k = far / (len + sink);
+      let aim = way;
+      // It curves: aim beside the point until its tip is there.
+      for (let i = 0; i < 12; i++) {
+        const [tip] = deps.toothAxis(f.c, norm(aim), (len + sink) * k, [1]);
+        aim = aim.map((x, m) => x + 0.7 * (to[m] - tip[m]));
+        k *= far / Math.hypot(...tip.map((x, m) => x - f.c[m]));
+      }
+      const d = norm(aim);
+      const P = deps.toothAxis(f.c, d, (len + sink) * k, YS);
+      shutGrown.push({ P, rb });
+      return { c: f.c, d, k, P };
+    }
+    let best = null;
+    let least = Infinity;
+    for (const k of long ? F.SHUT_LEN_LONG : F.SHUT_LEN) {
+      for (const up of long ? F.SHUT_UP_LONG : F.SHUT_UP) {
+        for (const s of F.SHUT_SIDE) {
+          // Back on the flanks they lie low over the cleft: standing up they would be horns.
+          const rise = up * (f.n[2] < -0.6 ? 1 : 0.7);
+          const d = norm(f.across.map((x, i) => x * Math.cos(rise) + (long ? (i === 2 ? -1 : 0) : f.n[i]) * Math.sin(rise) + f.along[i] * s));
+          const P = deps.toothAxis(f.c, d, (len + sink) * k, YS);
+          let n = 0;
+          for (const t of shutGrown) {
+            if ((t.P[3][0] - P[3][0]) ** 2 + (t.P[3][1] - P[3][1]) ** 2 + (t.P[3][2] - P[3][2]) ** 2 > 90) continue;
+            let hit = false;
+            for (let i = 1; i < YS.length && !hit; i++) {
+              for (let j = 1; j < YS.length && !hit; j++) {
+                const r = 0.8 * (rb * (1 - YS[i]) + t.rb * (1 - YS[j])) + 0.25;
+                hit = (P[i][0] - t.P[j][0]) ** 2 + (P[i][1] - t.P[j][1]) ** 2 + (P[i][2] - t.P[j][2]) ** 2 < r * r;
+              }
+            }
+            if (hit) n++;
+          }
+          if (n < least) [best, least] = [{ c: f.c, d, k, P }, n];
+          if (n === 0) break;
+        }
+        if (least === 0) break;
+      }
+      if (least === 0) break;
+    }
+    // Along the clefts of the flanks they lie down into the notch: standing off it, or laid back
+    // along the trunk, they would be horns.
+    if (!onRim) {
+      best.k = Math.min(best.k, F.SHUT_FLANK);
+      const cl = Math.hypot(f.c[0], f.c[1]) || 1;
+      const [ix, iy] = [-f.c[0] / cl, -f.c[1] / cl];
+      best.d = norm([best.d[0], best.d[1], Math.min(best.d[2], -0.1)]);
+      for (let i = 0; ; i++) {
+        best.P = deps.toothAxis(f.c, best.d, (len + sink) * best.k, YS);
+        if (i === 14 || best.P.every((p) => Math.hypot(p[0] / 1.06, p[1] / 0.94) < deps.trunkR + 0.8)) break;
+        best.d = norm([best.d[0] + 0.12 * ix, best.d[1] + 0.12 * iy, best.d[2]]);
+      }
+    }
+    shutGrown.push({ P: best.P, rb });
+    return best;
+  };
   const big = (at, spare, meta, tusk = 0) => {
     const r = rand();
     let len = tusk || lerp(F.LEN[0], F.LEN[1], r * r) * spare;
@@ -237,7 +337,7 @@ export function buildToothLayout(deps, seed = 5) {
           if (over <= 0) break;
           d = norm(d.map((x, m) => x - q.n[m] * (over + 0.03)));
         }
-        return { c: q.c, phi: q.phi, d, sink: sk };
+        return { c: q.c, phi: q.phi, d, sink: sk, root: q.root };
       });
       // On the rim it carries on the line of the jaw, ahead: from the foot it may have swung aside.
       if (meta.v === 1 && -k[0].d[2] < F.AHEAD) continue;
@@ -252,9 +352,12 @@ export function buildToothLayout(deps, seed = 5) {
       }
     }
     if (!K) return step;
+    const S3 = shutPose(meta.li, K[0].root, meta.v === 1, len, sink, rb, tusk >= F.LONG, meta);
+    // A snapped stump is hollow: shut, with its open end in full view, it is folded away.
+    if (broken) S3.k = 0.02;
     list.push({
-      C: K.map((k) => k.c),
-      D: K.map((k) => k.d),
+      C: [...K.map((k) => k.c), [...S3.c, meta.li]],
+      D: [...K.map((k) => k.d), [...S3.d, S3.k]],
       rb,
       len: len * (broken ? cut : 1) + sink,
       dors: 0.5 + 0.5 * Math.cos(K[0].phi),
@@ -287,7 +390,7 @@ export function buildToothLayout(deps, seed = 5) {
     for (let t = -1; t <= 1; t += 0.25) y = Math.min(y, deps.jawLength(li, m + t * span));
     const u = Math.min(0.62, Math.max(0.38, beta / Math.PI));
     const c = deps.lipDeepAt(li, m, y - F.SINK[0] - F.SINK[1] * rb - 0.35 * turn, key, u + (0.5 - u) * Math.min(1, turn));
-    return { p: f.p, c, phi: f.phi, n: deps.lipFrame(li, a, 1, key).n, d: ahead(norm(f.d.map((q, i) => q * (1 + turn) + jit * j[i])), F.FORWARD[li] * (1 - 0.3 * key)) };
+    return { root: [m, y - F.SINK[0] - F.SINK[1] * rb - 0.35 * turn, u + (0.5 - u) * Math.min(1, turn)], p: f.p, c, phi: f.phi, n: deps.lipFrame(li, a, 1, key).n, d: ahead(norm(f.d.map((q, i) => q * (1 + turn) + jit * j[i])), F.FORWARD[li] * (1 - 0.3 * key)) };
   };
   for (let li = 0; li < 4; li++) for (const [a, beta, len] of F.TUSKS[li]) big(rimTooth(li, a, beta, 0.12), 1, { li, a, v: 1 }, len);
   for (let li = 0; li < 4; li++) {
@@ -309,12 +412,13 @@ export function buildToothLayout(deps, seed = 5) {
         y += gap(big((key, j, turn, rb) => {
           const f = deps.lipSideAt(li, sg, v, key, u);
           const c = deps.lipDeepAt(li, sg * (1 - (F.SINK[0] + 0.9 * rb + 0.7 * turn) / wide(li, f.y)), Math.min(f.y, end + 1.2 - rb), key, Math.min(0.62, u));
-          return { p: f.p, c, phi: f.phi, d: norm(f.across.map((q, i) => (0.85 + turn) * q - 0.5 * f.n[i] + (0.35 + 0.5 * turn) * f.tv[i] + 0.45 * j[i])) };
+          return { root: [sg * (1 - (F.SINK[0] + 0.9 * rb + 0.7 * turn) / wide(li, f.y)), Math.min(f.y, end + 1.2 - rb), Math.min(0.62, u)], p: f.p, c, phi: f.phi, d: norm(f.across.map((q, i) => (0.85 + turn) * q - 0.5 * f.n[i] + (0.35 + 0.5 * turn) * f.tv[i] + 0.45 * j[i])) };
         }, 0.6 + 0.4 * Math.min(1, (y - F.SIDE_Y0) / 7), { li, a: sg, v }));
       }
     }
   }
   const front = list.length;
+  const sHinge = deps.hingeS;
   let lips = 0;
   for (let li = 0; li < 4; li++) {
     for (let i = 0; i < T.LIP_RINGS; i++) {
@@ -339,6 +443,15 @@ export function buildToothLayout(deps, seed = 5) {
           D.push(norm([-f.n[0] * cl - f.tv[0] * sl, -f.n[1] * cl - f.tv[1] * sl, -f.n[2] * cl - f.tv[2] * sl]));
           if (key === 0) dors = 0.5 + 0.5 * Math.cos(f.phi);
         }
+        // Shut they fold in behind the slab, inside its flank, points to the throat. Never along the
+        // slab: behind its shoulder that way leads out through the hide.
+        const g = deps.lipFrame(li, a, vv, 3);
+        const deep = deps.lipThick(li, vv) - T.SINK;
+        const c = g.p.map((x, i) => x - g.n[i] * deep);
+        const out = Math.min(1, (deps.trunkR - T.SHUT_IN) / Math.hypot(c[0] / 1.06, c[1] / 0.94));
+        const q = [c[0] * out, c[1] * out, c[2]];
+        C.push([...q, li]);
+        D.push([...norm([-q[0], -q[1], sHinge + T.SHUT_AIM - q[2]]), T.SHUT_SHARE]);
         if (add(C, D, len, dors, { ring: i, slot, zone: 0, lobe: li, m: R.lipM[i], n: T.N_LOBE * 4, az: li * T.N_LOBE + slot, a, v: vv })) lips++;
       }
     }
@@ -346,7 +459,6 @@ export function buildToothLayout(deps, seed = 5) {
   // Throat: the rings carry on down the gullet, the same turn per ring.
   let throat = 0;
   const mHinge = R.lipM[R.lipM.length - 1];
-  const sHinge = deps.hingeS;
   // Phase so the first throat band continues the lips' columns (44 round the mouth).
   const phase0 = -T.A_SPAN / 4 + 0.5 / (T.N_LOBE * 4);
   for (let j = 0; j < T.N_BAND.length; j++) {
@@ -367,21 +479,21 @@ export function buildToothLayout(deps, seed = 5) {
         return [c[0] * g, c[1] * g, c[2]];
       });
       const len = R.throatLen[j] * (0.85 + 0.3 * rand());
-      if (add(C, [d, d, d], len, 0.5 + 0.5 * Math.cos(th), { ring: i, slot, zone: 1, lobe: -1, m: mHinge + (s0 - sHinge), n, az: slot })) throat++;
+      C.push([...C[0], -1]);
+      if (add(C, [d, d, d, [...d, 1]], len, 0.5 + 0.5 * Math.cos(th), { ring: i, slot, zone: 1, lobe: -1, m: mHinge + (s0 - sHinge), n, az: slot })) throat++;
     }
   }
   list.sort((x, y) => x.pri - y.pri);
   const n = list.length;
-  const C = [new Float32Array(n * 3), new Float32Array(n * 3), new Float32Array(n * 3)];
-  const D = [new Float32Array(n * 3), new Float32Array(n * 3), new Float32Array(n * 3)];
+  // Rest, half, open (xyz) and shut (xyz + jaw, or + share of the length).
+  const C = [3, 3, 3, 4].map((w) => new Float32Array(n * w));
+  const D = [3, 3, 3, 4].map((w) => new Float32Array(n * w));
   const S = new Float32Array(n * 4);
   const meta = { ring: new Uint8Array(n), slot: new Float32Array(n), zone: new Uint8Array(n), lobe: new Int8Array(n), m: new Float32Array(n), perRing: new Uint8Array(n), a: new Float32Array(n), v: new Float32Array(n), sink: new Float32Array(n) };
   list.forEach((t, i) => {
-    for (let k = 0; k < 3; k++) {
-      for (let c = 0; c < 3; c++) {
-        C[k][i * 3 + c] = t.C[k][c];
-        D[k][i * 3 + c] = t.D[k][c];
-      }
+    for (let k = 0; k < 4; k++) {
+      C[k].set(t.C[k], i * (k === 3 ? 4 : 3));
+      D[k].set(t.D[k], i * (k === 3 ? 4 : 3));
     }
     S[i * 4] = t.rb;
     S[i * 4 + 1] = t.len;

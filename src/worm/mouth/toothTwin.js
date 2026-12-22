@@ -4,6 +4,7 @@
  * at run time.
  * @module worm/mouth/toothTwin
  */
+import { SHUT, formK, lowerTeeth, shutTo, swingK } from './jawShut.js';
 import { lipPoint, lipFrame } from '../wormMesh.js';
 import { MOUTH_DEAD, TOOTH_AIM, TOOTH_CURVE, TOOTH_CURVE_POW, TOOTH_OVAL_K, toothGrow } from '../wormMaterial.js';
 
@@ -28,19 +29,29 @@ export const toothProfile = (y) => (y >= 1 ? 0.02 : (1 + 0.16 * Math.exp(-y * 9)
 
 /**
  * Points on tooth i at mouth-open amount jaw: rings at the given heights, `nAz` round.
+ * `shut`: how far its jaw is shut, 0..1.
  * @returns {number[][]}
  */
-export function toothPoints(L, i, jaw, ys = [0, 0.3, 0.6, 1], nAz = 8, fat = 1) {
+export function toothPoints(L, i, jaw, ys = [0, 0.3, 0.6, 1], nAz = 8, fat = 1, shut = 0) {
   const t = jawT(jaw);
   const g3 = (A) => [A[i * 3], A[i * 3 + 1], A[i * 3 + 2]];
-  const c = lag(g3(L.C[0]), g3(L.C[1]), g3(L.C[2]), t);
+  const lobe = L.C[3][i * 4 + 3];
+  const k = lobe < 0 ? 0 : shut;
+  const sw = swingK(k, lobe);
+  const k3 = formK(k, lobe);
+  const small = lobe === 2 ? lowerTeeth(k) : 1;
+  const w3 = L.D[3][i * 4 + 3];
+  let c = lag(g3(L.C[0]), g3(L.C[1]), g3(L.C[2]), t);
   const D0 = g3(L.D[0]);
   const D2 = g3(L.D[2]);
-  const d = norm(lag(D0, g3(L.D[1]), D2, t).map((x, k) => x + (k === 2 ? 1e-4 : 0)));
+  if (k > 0) c = shutTo(c, [0, 1, 2].map((m) => L.C[3][i * 4 + m]), k, lobe);
+  const cr = Math.max(1, Math.hypot(c[0], c[1]));
+  const d = norm(lag(D0, g3(L.D[1]), D2, t).map((x, m) => x + (L.D[3][i * 4 + m] - x) * k3 - (m < 2 ? (c[m] / cr) * sw * SHUT.SWING.IN : 0) + (m === 2 ? 1e-4 : 0)));
+  c = c.map((x, m) => x - d[m] * sw * SHUT.SWING.SINK);
   const throat = Math.hypot(D0[0] - D2[0], D0[1] - D2[1], D0[2] - D2[2]) < 1e-4;
   const [gl, gr] = toothGrow(t, throat);
-  const len = L.S[i * 4 + 1] * gl;
-  const rb = L.S[i * 4] * gr * fat;
+  const len = L.S[i * 4 + 1] * gl * (1 + (w3 - 1) * k3) * (1 - SHUT.SWING.SHORT * sw) * small;
+  const rb = L.S[i * 4] * gr * fat * (1 + (Math.min(1, w3 * 1.5) - 1) * k3) * small;
   const ra = rb * TOOTH_OVAL_K;
   const g = [-c[0], -c[1], Math.max(c[2], TOOTH_AIM[0]) + TOOTH_AIM[1] - c[2]];
   const gd = g[0] * d[0] + g[1] * d[1] + g[2] * d[2];

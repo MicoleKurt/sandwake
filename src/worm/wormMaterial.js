@@ -12,7 +12,8 @@
  *           coordinate, relief-in-geometry flag, ring length, radius factor). The rings bunch
  *           inside a bend and stretch outside, and a slow peristaltic swell runs tail-ward.
  * - `lip`   the four jaws: three key poses (rest, half, open) blended by the mouth-open
- *           amount (`uJaw`, 0..1; at or below MOUTH_DEAD they rest, parted: they never shut).
+ *           amount (`uJaw`, 0..1; at or below MOUTH_DEAD they rest, parted), then toward
+ *           the shut pose, each jaw by its own share (`uShut`, mouth/jawShut.js).
  * - `tooth` instanced teeth on the jaws' rims, along the clefts, on their inner faces and on
  *           down the throat.
  * - `rigid` static spine-space parts: the gullet and the Caller's rig.
@@ -24,6 +25,7 @@
  * @module worm/wormMaterial
  */
 import * as THREE from 'three';
+import { SHUT } from './mouth/jawShut.js';
 import { WORM, bodyRadiusGLSL } from './wormSim.js';
 import { BODY_MAP, BODY_MAP_GLSL, bakeBodyMap } from './hide/bodyMap.js';
 import { BAKE_SIZE, HIDE_TILE_M, HIDE_RELIEF_M, HIDE_SLOPE, GRIT_TILE_M, GRIT_SLOPE, bakeHideTextures } from './hide/skinTile.js';
@@ -59,7 +61,7 @@ export const TOOTH_CURVE = 0.6;
 export const TOOTH_CURVE_POW = 2.2;
 /**
  * Tooth size with the pose parameter t (0 rest .. 1 open). The teeth of the jaws always stand at
- * full size: the maw is never shut. Throat teeth grow a little as the throat opens.
+ * full size: they are bared shut, too. Throat teeth grow a little as the throat opens.
  */
 export const TOOTH_GROW = Object.freeze({ THROAT_MIN: 0.6, THROAT_T: 0.35 });
 const smooth01 = (e0, e1, x) => {
@@ -91,7 +93,7 @@ export const GULLET_RIB_M = 1.5;
 
 /**
  * Mouth-open amounts (`uJaw`, the sim's `state.jaw`) at or below this are the rest pose: a parted
- * maw with its teeth bared. There is no closed pose (mouth/jawShape.js says why).
+ * maw with its teeth bared. Shut is a pose of its own (uShut, mouth/jawShut.js).
  * MOUTH_DEAD..1 maps onto rest..open.
  */
 export const MOUTH_DEAD = 0.1;
@@ -195,6 +197,7 @@ uniform float uTime;
 uniform float uPeri;
 uniform float uJaw;
 uniform float uJawLow;
+uniform vec4 uShut;
 uniform float uHeadYaw;
 uniform float uSpeed01;
 uniform float uFlutter;
@@ -251,10 +254,26 @@ float wkHeadYaw( float s ) { return s < ${f1(HEAD_YAW_S)} ? ${HEAD_YAW_SIGN.toFi
 vec3 wkLag( vec3 a, vec3 b, vec3 c, float t ) {
 	return a * ( 1.0 - t ) * ( 1.0 - 2.0 * t ) + b * 4.0 * t * ( 1.0 - t ) + c * t * ( 2.0 * t - 1.0 );
 }
+// How far a jaw is shut (uShut: top, right, bottom, left; -1 is no jaw), and the way there
+// (shutTo in mouth/jawShut.js): the jaws swing round their hinge, so it bows forward.
+float wkShutK( float lobe ) { return dot( uShut, step( abs( vec4( 0.0, 1.0, 2.0, 3.0 ) - lobe ), vec4( 0.5 ) ) ); }
+// The lower jaw takes its shut shape down in the sand and comes up as one slab (SHUT.LOWER).
+float wkLower( float lobe ) { return step( abs( lobe - 2.0 ), 0.5 ); }
+float wkFormK( float k, float lobe ) { return mix( k, smoothstep( ${f1(SHUT.LOWER.FORM[0])}, ${f1(SHUT.LOWER.FORM[1])}, k ) + max( 0.0, k - 1.0 ), wkLower( lobe ) ); }
+vec3 wkShutTo( vec3 q, vec3 s, float k, float lobe ) {
+	float low = wkLower( lobe );
+	float hold = low * clamp( ( ${f1(GAPE.ROOT_S - 3.2)} - s.z ) / ${f1(SHUT.LOWER.HOLD)}, 0.0, 1.0 );
+	float cap = mix( ${f1(SHUT.LOWER.CAP[0])}, ${f1(SHUT.LOWER.CAP[1])}, smoothstep( ${f1(SHUT.LOWER.GROW[0])}, ${f1(SHUT.LOWER.GROW[1])}, k ) );
+	s.y -= hold * ${f1(1 - SHUT.LOWER.JAG)} * max( 0.0, s.y - cap );
+	vec3 e = s - q;
+	float drop = ${f1(SHUT.LOWER.DROP)} * smoothstep( ${f1(SHUT.LOWER.SINK[0])}, ${f1(SHUT.LOWER.SINK[1])}, k ) * ( 1.0 - smoothstep( ${f1(SHUT.LOWER.RISE[0])}, ${f1(SHUT.LOWER.RISE[1])}, k ) );
+	return q + e * wkFormK( k, lobe ) - vec3( 0.0, hold * drop, ( 1.0 - low ) * ${f1(SHUT.ARC)} * k * ( 1.0 - k ) * length( e ) );
+}
 // Gape (gapeAt in JS): the head and throat distend as the mouth opens.
 float wkGape( float s ) {
 	float t = wkJawT( max( uJaw, uJawLow ) );
 	float k = ${f1(GAPE.K[0])} * ( 1.0 - t ) * ( 1.0 - 2.0 * t ) + ${f1(GAPE.K[1])} * 4.0 * t * ( 1.0 - t ) + ${f1(GAPE.K[2])} * t * ( 2.0 * t - 1.0 );
+	k = mix( k, 1.0, clamp( dot( uShut, vec4( 0.25 ) ), 0.0, 1.0 ) );
 	return 1.0 + ( k - 1.0 ) * ( 1.0 - smoothstep( ${f1(GAPE.ROOT_S)}, ${f1(GAPE.END_S)}, s ) );
 }
 // Rigid spine-space point: follow the live radius (and the swell), the head yaw and the bend.
@@ -333,13 +352,16 @@ attribute vec3 aMid;
 attribute vec3 aOpen;
 attribute vec3 aNMid;
 attribute vec3 aNOpen;
+attribute vec4 aShut;
+attribute vec3 aNShut;
 attribute vec4 aLip;
 attribute float aGum;
 attribute vec2 aSkin;
 void wkDeform( out vec3 P, out vec3 N ) {
 	float t = wkJawT( mix( uJawLow, uJaw, aLip.x ) );
-	vec3 q = wkLag( position, aMid, aOpen, t );
-	vec3 n = normalize( wkLag( normal, aNMid, aNOpen, t ) + vec3( 0.0, 0.0, 1e-4 ) );
+	float k = wkShutK( aShut.w );
+	vec3 q = wkShutTo( wkLag( position, aMid, aOpen, t ), aShut.xyz, k, aShut.w );
+	vec3 n = normalize( mix( wkLag( normal, aNMid, aNOpen, t ), aNShut, wkFormK( k, aShut.w ) ) + vec3( 0.0, 0.0, 1e-4 ) );
 	// Around and tail-ward, the same way round as on the body, so its folds carry on unbroken.
 	vec3 tg = normalize( cross( n, vec3( 0.0, 0.0, 1.0 ) ) + vec3( 1e-4, 0.0, 0.0 ) );
 	float s0 = q.z;
@@ -355,7 +377,7 @@ void wkDeform( out vec3 P, out vec3 N ) {
 	vWkS = s0;
 	vWkSandY = fr.sandY;
 	vWkVar = aLip;
-	vWkDim = vec4( t, aGum, 0.0, 0.0 );
+	vWkDim = vec4( t * ( 1.0 - k ), aGum, k, 0.0 );
 	vWkG = vec4( qr, 0.0 );
 }
 `,
@@ -369,11 +391,21 @@ attribute vec3 iC2;
 attribute vec3 iD0;
 attribute vec3 iD1;
 attribute vec3 iD2;
+attribute vec4 iC3;
+attribute vec4 iD3;
 attribute vec4 iS;
 void wkDeform( out vec3 P, out vec3 N ) {
 	float t = wkJawT( mix( uJawLow, uJaw, iS.z ) );
-	vec3 c = wkLag( iC0, iC1, iC2, t );
-	vec3 d = normalize( wkLag( iD0, iD1, iD2, t ) + vec3( 0.0, 0.0, 1e-4 ) );
+	// Shut: iC3 = root and jaw (-1 in the throat), iD3 = axis and share of the length.
+	float k = wkShutK( iC3.w );
+	vec3 c = wkShutTo( wkLag( iC0, iC1, iC2, t ), iC3.xyz, k, iC3.w );
+	// On the way they fold in over the mouth, drawn back and shorter (SWING in mouth/jawShut.js).
+	float sw = ( 1.0 - wkLower( iC3.w ) ) * smoothstep( 0.0, 0.3, k ) * ( 1.0 - smoothstep( 0.75, 1.0, k ) );
+	float small = 1.0 - 0.98 * wkLower( iC3.w ) * smoothstep( ${f1(SHUT.LOWER.SINK[0])}, ${f1(SHUT.LOWER.SINK[1] / 2)}, k ) * ( 1.0 - smoothstep( ${f1(SHUT.LOWER.TEETH[0])}, ${f1(SHUT.LOWER.TEETH[1])}, k ) );
+	k = wkFormK( k, iC3.w );
+	vec3 d = mix( wkLag( iD0, iD1, iD2, t ), iD3.xyz, k ) - vec3( c.xy, 0.0 ) * ( sw * ${f1(SHUT.SWING.IN)} / max( length( c.xy ), 1.0 ) );
+	d = normalize( d + vec3( 0.0, 0.0, 1e-4 ) );
+	c -= d * ( ${f1(SHUT.SWING.SINK)} * sw );
 	// Curve toward a point down the throat.
 	vec3 g = vec3( 0.0, 0.0, max( c.z, ${f1(TOOTH_AIM[0])} ) + ${f1(TOOTH_AIM[1])} ) - c;
 	vec3 bt = normalize( g - d * dot( g, d ) + vec3( 1e-4, 0.0, 0.0 ) );
@@ -381,8 +413,9 @@ void wkDeform( out vec3 P, out vec3 N ) {
 	// The teeth of the jaws are always bared at full size; throat teeth grow a little.
 	float throatT = step( length( iD0 - iD2 ), 1e-4 );
 	float g1 = mix( 1.0, ${f1(TOOTH_GROW.THROAT_MIN)} + ${f1(1 - TOOTH_GROW.THROAT_MIN)} * smoothstep( 0.0, ${f1(TOOTH_GROW.THROAT_T)}, t ), throatT );
-	float len = iS.y * g1;
-	float rb = iS.x * ( 0.6 + 0.4 * g1 ) * uToothFat;
+	float len = iS.y * g1 * mix( 1.0, iD3.w, k ) * ( 1.0 - ${f1(SHUT.SWING.SHORT)} * sw ) * small;
+	// A share near nothing folds the tooth away, foot and all.
+	float rb = iS.x * ( 0.6 + 0.4 * g1 ) * uToothFat * mix( 1.0, min( 1.0, iD3.w * 1.5 ), k ) * small;
 	float y = position.y;
 	vec2 px = position.xz;
 	if ( iS.w >= 1.0 ) {
@@ -625,8 +658,10 @@ float wkPx = length( fwidth( vWkPos ) );
 			float wkRy = vWkUV.y;
 			float wkLr = 3.1;
 			float wkGw = 0.24;
-			float wkB = 0.3;
-			float wkD = 0.34 + 0.5 * wkBA.a;
+			// Folded across the shut front they would nest into carved arches: there they fade.
+			float wkShutF = clamp( vWkDim.z, 0.0, 1.0 ) * smoothstep( 7.0, 11.0, vWkUV.y );
+			float wkB = 0.3 * ( 1.0 - 0.9 * wkShutF );
+			float wkD = ( 0.34 + 0.5 * wkBA.a ) * ( 1.0 - 0.9 * wkShutF );
 			float wkGeo = 0.0;
 			float wkRc = 40.0 - ( wkRy + ( 0.9 * sin( wkRy * 0.83 + 1.0 ) + 0.5 * sin( wkTh * 5.0 + 0.7 ) + 0.28 * sin( wkTh * 13.0 + wkRy ) ) * smoothstep( 0.0, 2.5, wkRy ) ) / wkLr;
 		#endif
@@ -679,7 +714,8 @@ float wkPx = length( fwidth( vWkPos ) );
 		{
 			vec3 gx = dFdx( vWkG.xyz ), gy = dFdy( vWkG.xyz );
 			vec3 gn = abs( cross( gx, gy ) );
-			if ( vWkVar.y > 0.05 ) {
+			// Folded across the front the hide would smear the same way: past half shut, flat on too.
+			if ( vWkVar.y > 0.05 || ( vWkDim.z > 0.5 && gn.z > 0.9 * max( gn.x, gn.y ) ) ) {
 				if ( gn.z > max( gn.x, gn.y ) ) { wkM = vWkG.xy; wkDx = gx.xy; wkDy = gy.xy; }
 				else if ( gn.x > gn.y ) { wkM = vWkG.yz; wkDx = gx.yz; wkDy = gy.yz; }
 				else { wkM = vWkG.xz; wkDx = gx.xz; wkDy = gy.xz; }
@@ -742,6 +778,10 @@ float wkPx = length( fwidth( vWkPos ) );
 	float wkFoldK = 1.0 + 1.6 * max( wkBunch, 0.0 ) - 0.7 * max( - wkBunch, 0.0 );
 	float wkFold = 1.0 - smoothstep( 0.0, 0.42, wkBA.r );
 	float wkFoldC = 1.0 - smoothstep( 0.0, 0.16, wkBA.r );
+	#ifdef WK_LIP
+		wkFold *= 1.0 - 0.7 * wkShutF;
+		wkFoldC *= 1.0 - 0.7 * wkShutF;
+	#endif
 	vec2 wkBs = ( wkBB.rg - 0.5 ) * ${f1(2 * BODY_MAP.SLOPE)} * wkFoldK;
 	#ifdef WK_LIP
 		// The body map is laid on the outside only: on the rim and the gum it would smear.
@@ -856,6 +896,10 @@ float wkPx = length( fwidth( vWkPos ) );
 		wkN = normalize( mix( wkN, wkNf, wkSf ) );
 		float wkDeepL = mix( 0.12, 1.0, smoothstep( 0.0, 0.85, wkVg ) );
 		wkAO = mix( wkAO, mix( 0.5 + 0.5 * wkRidge, sk.open, wkDry ) * wkDeepL * mix( 0.7, 1.0, vWkDim.x ), wkSf );
+		// Shut, what shows of the inside lies deep in the seams between the slabs: dark, broken lines.
+		float wkSeam = clamp( vWkDim.z, 0.0, 1.0 ) * smoothstep( 0.25, 0.7, vWkVar.y );
+		wkAlb *= 1.0 - 0.72 * wkSeam * wkSeam;
+		wkAO *= 1.0 - 0.5 * wkSeam * wkSeam;
 		wkSpecK = mix( wkSpecK, 0.2, wkSf );
 	}
 #endif
@@ -1061,6 +1105,8 @@ export function createWakerUniforms(spineTexture, tex) {
     uPeri: { value: 0 },
     uJaw: { value: 0.05 },
     uJawLow: { value: 0.05 },
+    /** How far each jaw is shut, 0..1 (top, right, bottom, left; mouth/jawShut.js). */
+    uShut: { value: new THREE.Vector4(0, 0, 0, 0) },
     uHeadYaw: { value: 0 },
     uSpeed01: { value: 0 },
     uFlutter: { value: 0.3 },

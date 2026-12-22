@@ -2,7 +2,7 @@
  * Waker geometry (docs/specs/waker-worm-design.md): a great ringed worm. A tube of irregular
  * annular rings 3 to 4.5 m long (ring size never scales with the body: it is the scale cue),
  * a head as wide as the trunk that ends in four heavy, uneven, always parted jaws (mouth/
- * jawShape.js: there is no closed pose, and why) round a maw full of thick curved teeth, a dark
+ * jawShape.js; how they shut, and why like that: mouth/jawShut.js) round a maw full of thick curved teeth, a dark
  * ribbed gullet, a blunt tail, and the Caller's rope-and-strap rig cinched into one ring groove
  * at the saddle.
  *
@@ -28,6 +28,7 @@ import { bodyRadius, WORM } from './wormSim.js';
 import { buildToothLayout, toothRings, TOOTH_SPEC } from './mouth/toothLayout.js';
 import { toothDraw, TOOTH_LOD } from './mouth/mouthLod.js';
 import { createJawShape, LAYOUT, RIM } from './mouth/jawShape.js';
+import { SHUT, shutTo } from './mouth/jawShut.js';
 
 /** Tooth ring positions (rim to hinge, then down the throat). */
 const TOOTH_RINGS = toothRings();
@@ -568,7 +569,7 @@ export function buildBodyGeometry(R, r0, r1, tier, radial, o = {}) {
 
 /**
  * Jaw numbers the mesh, the teeth and the tests share (design 2, Head). The layout itself, and
- * why the mouth never shuts, is in mouth/jawShape.js.
+ * why the head has it, is in mouth/jawShape.js.
  */
 export const LIP = Object.freeze({
   /** The four jaws are one piece from the root ring out to here, metres; past it the clefts gape. */
@@ -693,13 +694,34 @@ function lipSection(li, a, v, key) {
   const e = JAWS.edgeK(li, a, f.y);
   const T = lipThick(li, v);
   const across = acrossOf({ ...f, n }, a < 0 ? -1 : 1);
+  // Shut, the hide is too broken to measure the thickness square to it: straight in, or straight back.
+  const m = key === 3 ? lipPoint(li, a, v, 3).hint : n;
+  const G = f.p.map((x, j) => x - m[j] * (T - LIP.EDGE[1] * e));
+  if (key === 3 && li % 2 === 0) {
+    // The inner face runs on behind the neighbours (SHUT.LEDGE): sideways, and past the rim.
+    const w = smoothstep(LIP.WEB, LIP.WEB + 3, f.y);
+    const s = w * Math.pow(Math.abs(a), 5);
+    const r = smoothstep(0.75, 1, v) * (1 - Math.pow(Math.abs(a), 8));
+    const h = JAWS.shut.heart[li];
+    const o = [f.p[0] - h[0], f.p[1] - h[1]];
+    const ol = Math.hypot(o[0], o[1]) || 1;
+    const pl = Math.hypot(f.p[0], f.p[1]) || 1;
+    const sg = a < 0 ? -1 : 1;
+    G[0] += (sg * f.p[1] * s * SHUT.LEDGE[0]) / pl + (o[0] / ol) * r * SHUT.LEDGE[1];
+    G[1] += (-sg * f.p[0] * s * SHUT.LEDGE[0]) / pl + (o[1] / ol) * r * SHUT.LEDGE[1];
+    // Along the flank it lies close under the hide, so the notch at the shoulder has a floor.
+    const u = Math.hypot(m[0], m[1]) * s * (T - LIP.EDGE[1] * e - SHUT.LEDGE[3]);
+    G[0] += m[0] * u;
+    G[1] += m[1] * u;
+    G[2] += Math.max(s * (1 - Math.hypot(m[0], m[1])), r) * SHUT.LEDGE[2];
+  }
   return {
     ...f,
     n,
     e,
     across,
     H: f.p.map((x, j) => x - n[j] * LIP.EDGE[0] * e),
-    G: f.p.map((x, j) => x - n[j] * (T - LIP.EDGE[1] * e)),
+    G,
   };
 }
 
@@ -711,7 +733,12 @@ export function lipRimAt(li, a, key, beta) {
   // Torn and lumpy between its two edges, never a smooth roll.
   const s = Math.sin(beta);
   const k = r * (1 + s * (0.14 * Math.sin(a * 13 + li * 2.1 + beta * 2) + 0.1 * Math.sin(a * 29 + li + beta * 5)));
-  return { p: d.map((x, j) => (f.H[j] + f.G[j]) / 2 + x * k), d, phi: f.phi };
+  if (key === 3) {
+    // From edge to edge whatever stands between them: the inner face is not square to the hide here.
+    const q = Math.min(k, LIP.T_RIM / 2) * s * SHUT.ROLL;
+    return { p: [0, 1, 2].map((j) => (f.H[j] + f.G[j]) / 2 + ((f.H[j] - f.G[j]) / 2) * Math.cos(beta) + f.tv[j] * q), d, phi: f.phi };
+  }
+  return { p: [0, 1, 2].map((j) => (f.H[j] + f.G[j]) / 2 + d[j] * k), d, phi: f.phi };
 }
 
 /**
@@ -732,6 +759,37 @@ export function lipDeepAt(li, a, y, key, u) {
   }
   const f = lipSection(li, a, lo, key);
   return f.H.map((x, j) => x + (f.G[j] - x) * u);
+}
+
+/**
+ * Where a front tooth's root goes when the jaws shut: the same place in the flesh (less deep: it
+ * is bared to the outside), the hide normal and the way across the nearest seam.
+ */
+export function shutRootAt(li, a, y, u, onRim) {
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 16; i++) {
+    const v = (lo + hi) / 2;
+    if (JAWS.metres(li, a, v) < y) lo = v;
+    else hi = v;
+  }
+  // A rim tooth in a tear is rooted far back from the plain rim line; shut, it stands at the rim.
+  if (onRim) lo = Math.max(lo, 0.9);
+  const f = lipSection(li, a, lo, 3);
+  const c = f.H.map((x, i) => x + (f.G[i] - x) * u);
+  let t = f.tv;
+  if (onRim) {
+    const [p, q] = [lipPoint(li, Math.max(-1, a - 0.06), 1, 3).p, lipPoint(li, Math.min(1, a + 0.06), 1, 3).p];
+    t = q.map((x, i) => x - p[i]);
+  }
+  let o = [t[1] * f.n[2] - t[2] * f.n[1], t[2] * f.n[0] - t[0] * f.n[2], t[0] * f.n[1] - t[1] * f.n[0]];
+  const l = Math.hypot(o[0], o[1], o[2]) || 1;
+  const h = JAWS.shut.heart[li];
+  const e = onRim ? lipPoint(li, a, 1, 3).p : f.p;
+  const s = (o[0] * (e[0] - h[0]) + o[1] * (e[1] - h[1])) / l < 0 ? -l : l;
+  o = o.map((x) => x / s);
+  const tl = Math.hypot(t[0], t[1], t[2]) || 1;
+  return { c, n: f.n, across: o, along: t.map((x) => x / tl) };
 }
 
 export function lipSideAt(li, sg, v, key, u) {
@@ -786,6 +844,9 @@ function surfaceNormal(point, u, v, hint) {
 /** Jaw grid resolution per preset (across, root-to-rim, rim rows). */
 export const LIP_GRID = { low: [9, 9, 3], medium: [14, 14, 4], high: [28, 22, 7], ultra: [36, 30, 9] };
 
+/** Rows past the web on Low, as shares of the way to the rim (the shoulder: SHUT.BEND). */
+const LOW_ROWS = [0.17, 0.31, 0.41, 0.58, 0.8, 1];
+
 /**
  * Rows of a jaw as v: the web rows sit at the same metres on every jaw (neighbours share those
  * points), the rest are spread evenly out to the rim.
@@ -796,7 +857,9 @@ export function lipRows(li, nv) {
   const vw = JAWS.webV(li);
   const out = web.map((y) => y / JAWS.jaws[li].len);
   const n = nv - web.length;
-  for (let k = 1; k <= n; k++) out.push(k === n ? 1 : vw + ((1 - vw) * k) / n);
+  // Few rows go where the jaw breaks over its shoulder when it shuts, and toward the rim.
+  const few = n === LOW_ROWS.length;
+  for (let k = 1; k <= n; k++) out.push(k === n ? 1 : vw + (1 - vw) * (few ? LOW_ROWS[k - 1] : k / n));
   return { v: out, web: web.length - 1 };
 }
 
@@ -833,8 +896,10 @@ export function lipCols(li, na) {
  */
 export function buildLipGeometry(preset) {
   const [na, nv, nr] = LIP_GRID[preset] || LIP_GRID.medium;
-  const P = [[], [], []];
-  const N = [[], [], []];
+  const P = [[], [], [], []];
+  const N = [[], [], [], []];
+  const lobe = [];
+  let li = 0;
   const lipA = [];
   const gum = [];
   const uv = [];
@@ -849,7 +914,8 @@ export function buildLipGeometry(preset) {
     for (const v of vs) {
       for (const u of us) {
         const out = fn(u, v);
-        for (let k = 0; k < 3; k++) {
+        lobe.push(li);
+        for (let k = 0; k < 4; k++) {
           P[k].push(...out.p[k]);
           N[k].push(...out.n[k]);
         }
@@ -892,11 +958,12 @@ export function buildLipGeometry(preset) {
     return n.map((x) => x / l);
   };
   const dorsal = (phi) => 0.5 + 0.5 * Math.cos(phi);
-  const keys = /** @type {(0|1|2)[]} */ ([0, 1, 2]);
+  // Rest, half, open and shut.
+  const keys = /** @type {(0|1|2|3)[]} */ ([0, 1, 2, 3]);
   // Texture address along the jaw, metres: the body map reaches 24 m ahead of the root.
   const uy = (y) => Math.min(23.9, y);
   const starts = [];
-  for (let li = 0; li < 4; li++) {
+  for (li = 0; li < 4; li++) {
     starts.push(idx.length);
     const R = lipRows(li, nv);
     // Closer columns toward the edges, where the jaw rounds off.
@@ -975,6 +1042,9 @@ export function buildLipGeometry(preset) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(P[0], 3));
   geo.setAttribute('aMid', new THREE.Float32BufferAttribute(P[1], 3));
   geo.setAttribute('aOpen', new THREE.Float32BufferAttribute(P[2], 3));
+  // Shut pose, and which jaw the vertex belongs to: every jaw shuts in its own time.
+  geo.setAttribute('aShut', new THREE.Float32BufferAttribute(lobe.flatMap((l, i) => [P[3][i * 3], P[3][i * 3 + 1], P[3][i * 3 + 2], l]), 4));
+  geo.setAttribute('aNShut', new THREE.Float32BufferAttribute(N[3], 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(N[0], 3));
   geo.setAttribute('aNMid', new THREE.Float32BufferAttribute(N[1], 3));
   geo.setAttribute('aNOpen', new THREE.Float32BufferAttribute(N[2], 3));
@@ -1163,7 +1233,7 @@ function hidePiercing() {
  * @param {number} [seed]
  */
 export function toothLayout(seed = 5) {
-  return buildToothLayout({ lipFrame, lipThick, lipRimAt, lipSideAt, lipDeepAt, jaws: JAWS.jaws, jawLength: JAWS.length, gulletWall, gapeAt, keyJaw: KEY_JAW, hingeS: LIP_ROOT_S, toothAxis, pierces: hidePiercing(), rooted: footing() }, seed);
+  return buildToothLayout({ lipFrame, lipThick, lipRimAt, lipSideAt, lipDeepAt, jaws: JAWS.jaws, jawLength: JAWS.length, gulletWall, gapeAt, keyJaw: KEY_JAW, hingeS: LIP_ROOT_S, trunkR: restRadius(LIP_ROOT_S), toothAxis, shutRootAt, pierces: hidePiercing(), rooted: footing() }, seed);
 }
 
 /** Tooth mesh resolution per preset: [around, along]; FAR is the cheap distant tooth. */
@@ -1174,7 +1244,7 @@ export const TOOTH_OVAL = 0.78;
 /** Shared instanced attributes of one layout (near and far geometries use the same buffers). */
 export function toothInstanceAttributes(L) {
   const ia = (arr, k) => new THREE.InstancedBufferAttribute(arr, k);
-  return { iC0: ia(L.C[0], 3), iC1: ia(L.C[1], 3), iC2: ia(L.C[2], 3), iD0: ia(L.D[0], 3), iD1: ia(L.D[1], 3), iD2: ia(L.D[2], 3), iS: ia(L.S, 4) };
+  return { iC0: ia(L.C[0], 3), iC1: ia(L.C[1], 3), iC2: ia(L.C[2], 3), iD0: ia(L.D[0], 3), iD1: ia(L.D[1], 3), iD2: ia(L.D[2], 3), iS: ia(L.S, 4), iC3: ia(L.C[3], 4), iD3: ia(L.D[3], 4) };
 }
 
 /**
@@ -1229,12 +1299,12 @@ export const RIM_A = [-0.8, -0.4, 0, 0.4, 0.8];
  * Float32Array(4 lobes x 5 points x 3 poses x 3), pose-major.
  */
 export function lipRimKeys() {
-  const out = new Float32Array(4 * RIM_A.length * 3 * 3);
+  const out = new Float32Array(4 * RIM_A.length * 3 * 4);
   let o = 0;
-  for (let key = 0; key < 3; key++) {
+  for (let key = 0; key < 4; key++) {
     for (let li = 0; li < 4; li++) {
       for (const a of RIM_A) {
-        const f = lipFrame(li, a, 1, /** @type {0|1|2} */ (key));
+        const f = lipFrame(li, a, 1, /** @type {0|1|2|3} */ (key));
         const T = lipThick(li, 1) * 0.5;
         out[o++] = f.p[0] - f.n[0] * T;
         out[o++] = f.p[1] - f.n[1] * T;
@@ -1616,7 +1686,7 @@ export function createWormMesh(ctx, mats) {
   const teethA = toothInstanceAttributes(teethL);
   // Lip rim points (spine space) for the lip-sand effects: key poses and this frame's blend.
   const rimKeys = lipRimKeys();
-  const lipRim = new Float32Array(rimKeys.length / 3);
+  const lipRim = new Float32Array(rimKeys.length / 4);
 
   const make = (geo, m, name, castShadow = false) => {
     const mesh = new THREE.Mesh(geo, m.material);
@@ -1825,7 +1895,7 @@ export function createWormMesh(ctx, mats) {
       glow += (want - glow) * (1 - Math.exp(-dt / 0.35));
       u.uGrooveGlow.value = api.glowOverride ?? glow;
       updateLod();
-      // Teeth and gullet: always drawn, the mouth never shuts; fewer, cheaper and fatter teeth
+      // Teeth and gullet: always drawn, through the gaps of shut jaws too; fewer, cheaper and fatter teeth
       // with distance; from behind only the big front teeth that cross the clefts
       // (mouth/mouthLod.js).
       const jaw = Math.max(u.uJaw.value, u.uJawLow.value);
@@ -1852,6 +1922,16 @@ export function createWormMesh(ctx, mats) {
       const w2 = tj * (2 * tj - 1);
       const nR = lipRim.length;
       for (let i = 0; i < nR; i++) lipRim[i] = rimKeys[i] * w0 + rimKeys[nR + i] * w1 + rimKeys[2 * nR + i] * w2;
+      const sh = u.uShut.value;
+      for (let i = 0; i < nR; i += 3) {
+        const k = sh.getComponent(Math.floor((i * 4) / nR));
+        if (k === 0) continue;
+        const o = 3 * nR + i;
+        const q = shutTo([lipRim[i], lipRim[i + 1], lipRim[i + 2]], [rimKeys[o], rimKeys[o + 1], rimKeys[o + 2]], k, Math.floor((i * 4) / nR));
+        lipRim[i] = q[0];
+        lipRim[i + 1] = q[1];
+        lipRim[i + 2] = q[2];
+      }
     },
     /** Lip rim points in spine space (4 lobes x RIM_A points x 3), updated every frame. */
     lipRim,

@@ -10,7 +10,8 @@ import { jawT, lag, toothPoints } from '../src/worm/mouth/toothTwin.js';
 // The outline of the Waker's head (docs/specs/waker-worm-design.md section 2, Head; the reasons
 // are in src/worm/mouth/jawShape.js). The old head, a taper to a smooth closed dome behind a
 // collar groove, read as something obscene in silhouette. Every test here stands against one of
-// the shapes that made it so. Do not relax one to get a closed mouth back: there is none.
+// the shapes that made it so, for the parted poses. The jaws can bite shut, but only into the blunt
+// toothed trap of src/worm/mouth/jawShut.js, which has its own tests in worm-jaw-shut.test.js.
 
 const L = toothLayout();
 const G = buildLipGeometry('high');
@@ -164,7 +165,7 @@ describe('a parted maw at rest', () => {
     }
   });
 
-  it('rest is a parted mouth in the driver too: there is no value that shuts it', () => {
+  it('rest is a parted mouth in the driver too: only a bite (jawBite.js) shuts it', () => {
     expect(GAPE.K[0]).toBe(1);
     expect(MOUTH.CRUISE).toBeGreaterThan(MOUTH_DEAD);
     const a = jawPoints(0);

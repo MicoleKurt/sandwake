@@ -231,6 +231,7 @@ export function createWormSystem(ctx) {
   };
   let prevHX = 0;
   let prevJaw = 0;
+  let prevShut = 0;
   let prevHZ = 0;
 
   /** @type {Array<Record<string, {value: any}>>} */
@@ -415,6 +416,7 @@ export function createWormSystem(ctx) {
     const s = sim.state;
     const v = s.speed;
     rig.uJaw = s.jaw;
+    for (const u of uniformSets) if (u.uShut) u.uShut.value.fromArray(s.shut);
     rig.uJawLow += (s.jaw - rig.uJawLow) * lerpK(dt, 0.08);
     // Sand on the jaws pours off as they swing open and gathers back while they rest.
     if (s.jaw > JAW_REST + 0.02) rig.uLipSand = Math.max(0, rig.uLipSand - dt / LIP_SAND_OFF);
@@ -585,6 +587,10 @@ export function createWormSystem(ctx) {
       fxSrc.rearing = s.rear;
       fxSrc.jawRate = dt > 0 ? (s.jaw - prevJaw) / dt : 0;
       prevJaw = s.jaw;
+      // Sand and dust fall from the lobes as they slam together, and a little as they part.
+      const shut = (s.shut[0] + s.shut[1] + s.shut[2] + s.shut[3]) / 4;
+      if (dt > 0) fxSrc.jawRate = Math.max(fxSrc.jawRate, 0.6 * Math.abs(shut - prevShut) / dt);
+      prevShut = shut;
       fxSrc.jaw = s.jaw;
       // At rest sand runs from between the teeth only as far as the head is ploughing.
       fxSrc.lipSand = rig.uLipSand * (s.jaw > JAW_REST + 0.02 ? 1 : 0.5 * Math.min(1, s.speed / WORM.V_CRUISE));

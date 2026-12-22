@@ -16,6 +16,7 @@
  * `BODY`, `SCALE`), never from the old 160 m animal's literals.
  * @module worm/wormSim
  */
+import { BITE, createBiteState, resetBiteState, stepBite } from './mouth/jawBite.js';
 import { createMouthState, resetMouthState, mouthTarget, stepMouth } from './mouth/mouthDriver.js';
 
 // ---------------------------------------------------------------------------------------
@@ -230,6 +231,8 @@ export const BREACH_T = BR_TA + BR_V2 / BR_G + BR_T2;
 /** Breach lift fades out along the body between these arc distances (metres). */
 const LIFT_S0 = 30 * SCALE.LEN_K;
 const LIFT_S1 = 95 * SCALE.LEN_K;
+/** The jaws never bite shut while the body stands this far off the sand in a breach's arch, metres. */
+const ARCH_MIN = 1;
 /** Lowest speed a breach can start from. */
 export const BREACH_MIN_V = (20 / 28) * WORM.V_CRUISE;
 
@@ -483,6 +486,8 @@ export function createWormSim(env, rng) {
     emergence: 0,
     surging: false,
     jaw: 0,
+    /** How far each jaw is bitten shut, 0..1 (top, right, bottom, left; mouth/jawBite.js). */
+    shut: [0, 0, 0, 0],
     lift: 0,
     rear: 0,
     breachT: -1,
@@ -558,7 +563,9 @@ export function createWormSim(env, rng) {
   const cmdAi = { steer: 0, throttle: 0, surge: false, breach: false, roar: false };
   /** Mouth driver (mouth/mouthDriver.js): spring state and its reused inputs. */
   const mouth = createMouthState();
-  const mouthIn = { phase: 'none', sub: '', ridden: false, rear: 0, roar: false, breachOpen: false, dist: 1e9, facing: 0, emergence: 0, speed: 0, time: 0 };
+  const bite = createBiteState();
+  const biteIn = { calm: false, roar: false, breachOpen: false, phase: 'none', time: 0 };
+  const mouthIn = { phase: 'none', sub: '', ridden: false, rear: 0, roar: false, breachOpen: false, dist: 1e9, facing: 0, emergence: 0, speed: 0, time: 0, surging: false, raised: false };
   /** @type {Array<[string, any]>} */
   const queue = [];
 
@@ -695,6 +702,12 @@ export function createWormSim(env, rng) {
 
   function centreY(ysm, e, lift, s, r) {
     return ysm + 0.94 * r * (2 * e - 1) + lift * liftWeight(s);
+  }
+
+  /** Does the arch of a breach still stand over the sand? It travels back down the body after the landing. */
+  function arched() {
+    for (let i = 0; i < N && i * DS < LIFT_S1; i++) if (nLift[i] * liftWeight(i * DS) > ARCH_MIN) return true;
+    return false;
   }
 
   function evalNodes() {
@@ -1478,7 +1491,19 @@ export function createWormSim(env, rng) {
       mouthIn.emergence = state.emergence;
       mouthIn.speed = state.speed;
       mouthIn.time = state.time;
+      mouthIn.surging = state.surging;
+      mouthIn.raised = state.phase === 'breach' || arched();
       state.jaw = stepMouth(mouth, mouthTarget(mouth, mouthIn, dt), dt);
+      // A ridden roar lifts the head for a second longer than it sounds.
+      // Shut, a far head is a blunt end on a long body: on foot it bites only near the Caller.
+      biteIn.calm = mouth.calm && headLiftT < 0 && (state.ridden || td < BITE.NEAR);
+      biteIn.roar = mouthIn.roar || headLiftT >= 0;
+      biteIn.breachOpen = mouthIn.breachOpen;
+      biteIn.phase = state.phase;
+      biteIn.time = state.time;
+      const met = stepBite(bite, biteIn, dt);
+      for (let j = 0; j < 4; j++) state.shut[j] = bite.k[j];
+      if (met) emit('worm:bite', null);
     }
 
     // 8. Nodes.
@@ -1508,6 +1533,8 @@ export function createWormSim(env, rng) {
     state.stunT = 0;
     resetMouthState(mouth);
     state.jaw = mouth.value;
+    resetBiteState(bite);
+    state.shut.fill(0);
     steerS = 0;
     rearT = -1;
     headLiftT = -1;

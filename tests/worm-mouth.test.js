@@ -14,7 +14,8 @@ import { toothPoints, hideFrameAt } from '../src/worm/mouth/toothTwin.js';
 // The mouth (docs/notes/v2-mouth.md, docs/specs/waker-worm-design.md section 2 Head): four thick
 // jaws, 600 to 900 teeth (big uneven ones on the rims and clefts, short thick curved ones in spiral
 // rows on the jaws and down the gullet), and a mouth driver that swings it wide on the breach, the
-// arrival and near the Caller. It never shuts: the outline has its own tests in worm-head.test.js.
+// arrival and near the Caller. The outline has its own tests in worm-head.test.js, the bite that
+// shuts the jaws in worm-jaw-shut.test.js.
 
 const L = toothLayout();
 

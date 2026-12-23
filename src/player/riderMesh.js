@@ -1891,6 +1891,14 @@ export function createRiderMesh(ctx) {
   // One finger-curl channel per hand: knuckle line, rotating about the rig z axis.
   const iFing = {};
   for (const s of [1, -1]) iFing[s] = bone(`finger${s > 0 ? 'R' : 'L'}`, B[`wrist${s > 0 ? 'R' : 'L'}`], s * -0.004, -0.085, 0);
+  // ... and the middle joints and the thumb, so a closed hand is a fist and not a bent paddle.
+  const iFingMid = {};
+  const iThumb = {};
+  for (const s of [1, -1]) {
+    const S = s > 0 ? 'R' : 'L';
+    iFingMid[s] = bone(`fingerMid${S}`, B[`finger${S}`], s * -0.0055, -0.0275, 0);
+    iThumb[s] = bone(`thumb${S}`, B[`wrist${S}`], s * -0.008, -0.029, -0.034);
+  }
   // Alternative wear, swapped by scaling (like the horn): goggles on the brow or over the
   // eyes, veil loose at the collar or over the mouth.
   const iGogBrow = bone('gogBrow', B.chest, 0, 0.2, -0.12); // v2/face hook: at rest the goggles hang at the neck
@@ -2947,19 +2955,21 @@ export function createRiderMesh(ctx) {
     // nails and small gaps between them; weighted from the wrist into the finger-curl bone.
     const w1 = Y.shoulder - 0.633;
     const knY = w1 + 0.004;
-    const fingerW = (x, y) => blendW(iWr[s], iFing[s], clamp((knY + 0.004 - y) / 0.045, 0, 1));
+    const thumbW = (x, y) => blendW(iWr[s], iThumb[s], clamp((knY + 0.06 - y) / 0.026, 0, 1));
     const fingerDefs = [
-      [-0.0285, 0.93, -0.09, 0.95],
-      [-0.0095, 1.0, -0.03, 1.0],
-      [0.0095, 0.96, 0.03, 0.96],
-      [0.0265, 0.78, 0.1, 0.86],
+      [-0.0275, 0.93, -0.02, 0.98],
+      [-0.0092, 1.0, -0.005, 1.03],
+      [0.0092, 0.96, 0.005, 1.0],
+      [0.0262, 0.78, 0.015, 0.9],
     ];
     for (const [zk, len, splay, thick] of fingerDefs) {
       const pts = [];
       let px = sx + s * 0.003;
       let py = knY + 0.008;
       let pz = 0.008 + zk;
-      pts.push([px, py, pz]);
+      // Rooted inside the glove (it began 8 mm below its edge: daylight showed between).
+      const root = 0.022;
+      pts.push([px, py + root, pz], [px, py, pz]);
       const segs = [
         [0.044 * len, 0.3],
         [0.027 * len, 0.75],
@@ -2971,28 +2981,35 @@ export function createRiderMesh(ctx) {
         pz += splay * l;
         pts.push([px, py, pz]);
       }
-      // Joints at about 48% and 77% of the length.
-      const fr = (t) => thick * lerp(0.0083, 0.0062, t) * (1 + 0.09 * Math.exp(-(((t - 0.47) / 0.05) ** 2)) + 0.07 * Math.exp(-(((t - 0.76) / 0.045) ** 2)) - 0.04 * Math.exp(-(((t - 0.62) / 0.06) ** 2)));
+      // Joints at about 48% and 77% of the length below the knuckle.
+      const share = root / (root + 0.092 * len);
+      const frAt = (t) => thick * lerp(0.0083, 0.0062, t) * (1 + 0.09 * Math.exp(-(((t - 0.47) / 0.05) ** 2)) + 0.07 * Math.exp(-(((t - 0.76) / 0.045) ** 2)) - 0.04 * Math.exp(-(((t - 0.62) / 0.06) ** 2)));
+      const fr = (t) => frAt(Math.max(0, (t - share) / (1 - share)));
       const fg = sweep({
-        rings: 18,
+        rings: 21,
         radial: 10,
         path: curvePath(pts),
         // Slightly flattened, fuller on the palm side.
         radius: (t, a) => ellR(a, fr(t) * 0.94, fr(t) * 1.04),
         capEnd: true,
       });
-      const tipY = pts[3][1];
+      const tipY = pts[4][1];
       parts.skin.add(fg, {
         color: (x, y, z, out) => {
           out.copy(COLORS.skin).multiplyScalar(0.92 - 0.1 * smoothstep(knY - 0.02, knY - 0.075, y));
           // Nail on the back of the last segment (the back of the hand faces outward, +s x).
-          const onBack = (x - pts[3][0]) * s > -0.001;
+          const onBack = (x - pts[4][0]) * s > -0.001;
           const nail = onBack ? smoothstep(tipY + 0.016, tipY + 0.008, y) * smoothstep(tipY - 0.004, tipY + 0.002, y) : 0;
           out.lerp(COLORS.nail, 0.7 * nail);
           // Creases at the joints.
-          out.multiplyScalar(1 - 0.12 * Math.exp(-(((y - (pts[1][1] + pts[2][1]) * 0.5) / 0.002) ** 2)));
+          out.multiplyScalar(1 - 0.12 * Math.exp(-(((y - (pts[2][1] + pts[3][1]) * 0.5) / 0.002) ** 2)));
         },
-        skin: fingerW,
+        // Bent at the knuckle and at the middle joint.
+        skin: (x, y) => {
+          const mid = pts[2][1];
+          if (y > mid + 0.008) blendW(iWr[s], iFing[s], clamp((knY + 0.006 - y) / 0.016, 0, 1));
+          else blendW(iFing[s], iFingMid[s], clamp((mid + 0.006 - y) / 0.012, 0, 1));
+        },
       });
     }
     // The thumb grows from the palm's pad at the front of the hand.
@@ -3015,7 +3032,7 @@ export function createRiderMesh(ctx) {
         // The root is under the glove; a nail at the tip's back.
         out.lerp(COLORS.nail, 0.6 * smoothstep(knY + 0.0, knY - 0.008, y) * smoothstep(knY - 0.016, knY - 0.01, y));
       },
-      skin: iWr[s],
+      skin: thumbW,
     });
   }
 
@@ -4047,6 +4064,8 @@ export function createRiderMesh(ctx) {
   const feetM = createFeet();
   const feetIn = createFeetInput();
   const fpose = { f: 0, y: 0, x: 0, pitch: 0, planted: false, sp: 0, w: 0, heel: 0 };
+  /** The shoulder blades' share of the arm swing, -1 (back) .. 1 (forward), by side. */
+  const blade = { [-1]: 0, 1: 0 };
   const armO = { sh: 0, el: 0, out: 0, twist: 0, wr: 0, q: 0 };
   const leanSt = { x: 0, v: 0 };
   let feetReset = true;
@@ -4772,7 +4791,7 @@ export function createRiderMesh(ctx) {
     layer[CH.chPitch] = -0.27 * lean - 0.02 * idleK + (0.012 + 0.02 * E) * breath * idleK - nod;
     // Shoulders against the hips: they lag by chestLag, a third of a cycle at a walk and half
     // at a run (with the arms). The spine bone undoes half of the pelvis's yaw (applyPose).
-    const thorax = lerp(0.6, 1, r) * yawA * -Math.cos(TAU * (Phi - 0.02 + TA - chestLag(vg, r)));
+    const thorax = lerp(0.85, 1.25, r) * yawA * -Math.cos(TAU * (Phi - 0.02 + TA - chestLag(vg, r)));
     const spYaw = -0.3 * r * pelYaw;
     // Turning (section 9.3, v2-play 3.8): the eyes go first, the shoulders follow, the hips
     // are the body's own turn.
@@ -4818,7 +4837,7 @@ export function createRiderMesh(ctx) {
     stepSpring(armTurn, 0, dt, 6.5, 0.4);
     // Slowing from a run the swing dies first and the elbows open after it: with both together
     // the front arm reached out straight while he stopped.
-    elbowR += (r - elbowR) * damp(r > elbowR ? 14 : 5.5, dt);
+    elbowR += (r - elbowR) * damp(r > elbowR ? 14 : 7, dt);
     // Bent arms are short pendulums held at the ribs: a stop hardly carries them forward.
     const carry = armSwing.x > 0 ? armSwing.x * (1 - 0.9 * elbowR) : armSwing.x;
     const loose = 1 - 0.7 * posture.state.brace;
@@ -4829,11 +4848,12 @@ export function createRiderMesh(ctx) {
       armPose(Phi, Math.min(vg, v + 0.4), side, r, armO, beta, elbowR);
       const k = terrainK.arms * m * loose * (1 - 0.65 * stopW) * (1 - 0.35 * hush);
       const extraSw = clamp(carry + side * armTurn.x, -0.4, 0.4) * hang;
-      layer[R ? CH.shRp : CH.shLp] = armO.sh * k + extraSw - 0.12 * stopW * elbowR + 1.2 * fold + (R ? 0.0 : 0.03) * idleK;
+      layer[R ? CH.shRp : CH.shLp] = armO.sh * k + extraSw - 0.32 * stopW * elbowR + 1.2 * fold + (R ? 0.0 : 0.03) * idleK;
       layer[R ? CH.elR : CH.elL] = armO.el * m + 0.5 * Math.max(-0.2, extraSw) + 1.5 * fold + (R ? 0.2 : 0.26) * idleK;
       layer[R ? CH.shRr : CH.shLr] = (armO.out + terrainK.armsOut) * m + 0.8 * fold + 0.07 * idleK;
       layer[R ? CH.shRy : CH.shLy] = armO.twist * m;
       layer[R ? CH.wrRp : CH.wrLp] = armO.wr * m + 0.1 * idleK;
+      blade[side] = armO.q * k;
     }
     // Strap-adjust gesture (right hand to the left strap).
     if (strapE > 0) {
@@ -5217,12 +5237,19 @@ export function createRiderMesh(ctx) {
     }
     setEuler(B.spine, P[CH.spPitch], P[CH.spYaw] - P[CH.pelYaw] * 0.5, P[CH.spRoll], 'YXZ');
     setEuler(B.chest, P[CH.chPitch], P[CH.chYaw], P[CH.chRoll], 'YXZ');
-    setEuler(B.neck, P[CH.nkPitch] + P[CH.hdPitch] * 0.35, P[CH.hdYaw] * 0.4, 0, 'YXZ');
-    setEuler(B.head, P[CH.hdPitch] * 0.65, P[CH.hdYaw] * 0.6, P[CH.hdRoll], 'YXZ');
+    // On the move the head is carried back over the shoulders, chin in, the face still level.
+    const poise = moveW * Math.max(0, 1 - airW - rideW - mountW);
+    B.neck.position.z = 0.004 * poise;
+    setEuler(B.neck, P[CH.nkPitch] + 0.06 * poise + P[CH.hdPitch] * 0.35, P[CH.hdYaw] * 0.4, 0, 'YXZ');
+    setEuler(B.head, P[CH.hdPitch] * 0.65 - 0.06 * poise, P[CH.hdYaw] * 0.6, P[CH.hdRoll], 'YXZ');
     const br = P[CH.breath];
     const brA = 0.004 + 0.007 * exertion;
-    B.shoulderL.position.y = 0.13 + brA * br;
-    B.shoulderR.position.y = 0.13 + brA * br;
+    // Moving, the shoulders sit low and back, and each blade slides with its arm.
+    for (const side of SIDES) {
+      const sh = side > 0 ? B.shoulderR : B.shoulderL;
+      const a = blade[side] * poise;
+      sh.position.set(side * (0.205 + 0.004 * poise - 0.004 * a), 0.13 + brA * br - 0.008 * poise + 0.004 * Math.abs(a), 0.01 + 0.006 * poise - 0.012 * a);
+    }
     // Arms: twist (Y), swing (X), abduction (Z, mirrored for the left).
     setEuler(B.shoulderR, P[CH.shRp], P[CH.shRy], P[CH.shRr], 'ZXY');
     setEuler(B.shoulderL, P[CH.shLp], -P[CH.shLy], -P[CH.shLr], 'ZXY');
@@ -5257,10 +5284,14 @@ export function createRiderMesh(ctx) {
 
     // Fingers: a relaxed hang that sways a little, a fist on the rope while riding, and a
     // grip on the horn.
-    const curlBase = 0.3 + 0.05 * Math.sin(clock * 0.9) * (1 - moveW) + 0.45 * moveW * gaitP.r;
+    // Half closed at a walk, loose fists at a run.
+    const close = clamp(0.24 + 0.03 * Math.sin(clock * 0.9) * (1 - moveW) + moveW * lerp(0.18, 0.56, gaitP.r), 0, 1);
     for (const side of SIDES) {
       const grip = Math.max(gripW, side > 0 ? hornW : 0, ctx.systems.call?.fist?.() ?? 0); // v2-callride: closed fists for the stomping call
-      B[side > 0 ? 'fingerR' : 'fingerL'].rotation.set(0, 0, -side * (curlBase + 0.95 * grip));
+      const c = close + (1 - close) * grip;
+      B[side > 0 ? 'fingerR' : 'fingerL'].rotation.set(0, 0, -side * 1.15 * c);
+      B[side > 0 ? 'fingerMidR' : 'fingerMidL'].rotation.set(0, 0, -side * 1.35 * c);
+      B[side > 0 ? 'thumbR' : 'thumbL'].rotation.set(-0.45 * c, 0, -side * 0.4 * c);
     }
     // Wear: goggles down and the veil up over the mouth while riding and in storms.
     // Wear: goggles over the eyes while riding and in storms; the cowl raised with the face

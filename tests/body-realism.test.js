@@ -119,7 +119,7 @@ describe('body: posture', () => {
     expect(windLean(1, 1)).toBeLessThanOrEqual(0.26);
   });
 
-  it('arms swing opposite each other, a little further forward than back on the trunk; the hand comes back to the hip', () => {
+  it('arms swing opposite each other, further back than forward; the hand comes back past the hip', () => {
     const P = createParams();
     const r = { sh: 0, el: 0, out: 0, twist: 0, wr: 0, q: 0 };
     const l = { sh: 0, el: 0, out: 0, twist: 0, wr: 0, q: 0 };
@@ -131,16 +131,16 @@ describe('body: posture', () => {
       for (let i = 0; i < 64; i++) {
         armPose(i / 64, v, 1, P.r, r);
         armPose(i / 64, v, -1, P.r, l);
-        expect(r.sh * l.sh).toBeLessThanOrEqual(1e-9);
+        expect(r.q * l.q).toBeLessThanOrEqual(1e-9);
         maxR = Math.max(maxR, r.sh);
         minR = Math.min(minR, r.sh);
         // On a trunk leaning forward by P.lean.
         behind = Math.min(behind, 0.28 * Math.sin(r.sh - P.lean) + 0.26 * Math.sin(r.sh - P.lean + r.el));
       }
       const bias = ((maxR + minR) / 2) * (180 / Math.PI);
-      expect(bias).toBeGreaterThan(0.5);
-      expect(bias).toBeLessThan(6);
-      expect(behind).toBeLessThan(0.08);
+      expect(bias).toBeGreaterThan(-16);
+      expect(bias).toBeLessThan(-6);
+      expect(behind).toBeLessThan(0.0);
     }
   });
 

@@ -10,6 +10,16 @@
     "settle": 14
   },
   {
+    "name": "face-portrait",
+    "x": 420,
+    "z": 220,
+    "time": 0.4,
+    "yaw": 0,
+    "pitch": 0.1,
+    "js": "document.querySelectorAll('#ui,#boot,#sandwake-debug,#fade').forEach(e=>e.style.setProperty('display','none','important'));['KeyW','KeyA','KeyS','KeyD','ShiftLeft','KeyF','Space'].forEach(c=>window.dispatchEvent(new KeyboardEvent('keyup',{code:c})));ctx.camera.__near=ctx.camera.__near??ctx.camera.near;ctx.camera.near=ctx.camera.__near;ctx.camera.updateProjectionMatrix();ctx.debug.caller.preview(null);const cam=ctx.systems.camera;cam.__o=cam.__o||cam.update;cam.update=cam.__o;ctx.state.player.velocity.set(0,0,0);ctx.state.player.stamina=100;ctx.debug.face&&ctx.debug.face.set({freeze:true,lod:null});const S=ctx.world.sunDir;const SY=()=>Math.atan2(-S.x,-S.z);let NF=0;const FACE=()=>SY()+0.6108652381980153;ctx.state.player.yaw=FACE();ctx.debug.caller.preview({});const hb=ctx.debug.caller.rider.sockets.head;const V=ctx.camera.position.constructor;const Q=ctx.camera.quaternion.constructor;const hc=new V(),q=new Q(),off=new V(),up=new V();const EY=0.095;cam.update=(dt,t)=>{if(++NF<20)ctx.state.player.yaw=FACE();cam.__o.call(cam,dt,t);hb.updateWorldMatrix(true,false);hc.set(0,EY,0);hb.localToWorld(hc);hb.getWorldQuaternion(q);const az=0,el=0;up.set(0,1,0).applyQuaternion(q);off.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).applyQuaternion(q).multiplyScalar(2);const c=ctx.camera;c.position.copy(hc).add(off);c.up.copy(up);c.lookAt(hc.x,hc.y+0,hc.z);c.up.set(0,1,0);c.fov=9.5;c.near=0.02;c.updateProjectionMatrix();};",
+    "settle": 14
+  },
+  {
     "name": "face-34-right",
     "x": 420,
     "z": 220,

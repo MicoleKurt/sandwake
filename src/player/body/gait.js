@@ -48,15 +48,24 @@ export const LEG = {
 const legAt = (deg) => Math.sqrt(LEG.thigh ** 2 + LEG.shin ** 2 + 2 * LEG.thigh * LEG.shin * Math.cos((deg * Math.PI) / 180));
 
 /**
- * Toe-off at a run: the knee never straightens (movement reference section 2: 20 degrees). From
- * `soft` (40 degrees of knee) the leg lengthens less and less toward `hard` (26 degrees): the
+ * Toe-off at a run: the leg drives out long behind him but the knee never locks. From
+ * `soft` (34 degrees of knee) the leg lengthens less and less toward `hard` (21 degrees): the
  * heel comes up over the ball instead, up to `pitch`; past that the foot leaves the ground.
  * Near straight a centimetre of reach is ten degrees of knee, so the leg may not run into its
  * end: it did, and the knee snapped straight and folded again within two frames.
  */
-export const TOE_OFF = { soft: legAt(40), hard: legAt(26), pitch: -1.35 };
+export const TOE_OFF = { soft: legAt(34), hard: legAt(21), pitch: -1.35 };
+/**
+ * The same for a walk: the leg he stands on stays long (18 to 9 degrees of knee) until the other
+ * foot is down, and the heel comes up only as fast as the leg asks for it. A heel lifted by the
+ * clock folded the knee with the thigh still upright under him, which was the shuffle. With the
+ * weight off it the knee gives (`pre`, 42 to 28 degrees) and he pushes off over the toes.
+ */
+const WALK_OFF = { soft: legAt(18), hard: legAt(9.5), preSoft: legAt(42), preHard: legAt(28) };
 /** Reaching for the ground at a run the knee keeps 17 degrees too (15 to 20 at the strike). */
 const REACH = { soft: legAt(27), hard: legAt(17) };
+/** A walk's leg swings through to nearly straight and lands on the heel. */
+const WALK_REACH = { soft: legAt(22), hard: legAt(10) };
 
 /** Leg length `L` eased toward `hard` from `soft` on. */
 export function softLeg(L, soft = TOE_OFF.soft, hard = TOE_OFF.hard) {
@@ -78,15 +87,15 @@ const row = (a) => new Float32Array(a);
  */
 export const WALK_GAIT = {
   v: row([0, 0.7, 1.4, 1.9, 2.3]),
-  step: row([0.3, 0.52, 0.74, 0.86, 0.93]),
-  Lf: row([0.12, 0.22, 0.32, 0.34, 0.34]),
-  Lb: row([0.16, 0.32, 0.42, 0.44, 0.45]),
+  step: row([0.3, 0.53, 0.77, 0.89, 0.95]),
+  Lf: row([0.12, 0.23, 0.345, 0.375, 0.375]),
+  Lb: row([0.16, 0.32, 0.405, 0.42, 0.44]),
   adv: row([0.145, 0.145, 0.145, 0.145, 0.145]),
   strikePitch: row([0.2, 0.26, 0.3, 0.3, 0.3]),
-  offPitch: row([-0.6, -0.9, -1.05, -1.05, -1.05]),
-  K1: row([0.05, 0.075, 0.12, 0.135, 0.14]),
-  K2: row([0.03, 0.04, 0.06, 0.07, 0.07]),
-  K3: row([0.02, 0.03, 0.05, 0.05, 0.05]),
+  offPitch: row([-0.6, -0.8, -0.9, -0.9, -0.9]),
+  K1: row([0.05, 0.07, 0.105, 0.12, 0.125]),
+  K2: row([0.03, 0.035, 0.045, 0.05, 0.05]),
+  K3: row([0.02, 0.025, 0.036, 0.04, 0.04]),
   paw: row([0.0, 0.01, 0.02, 0.03, 0.03]),
   width: row([0.075, 0.068, 0.062, 0.06, 0.06]),
   Ar: row([0, 0, 0, 0, 0]),
@@ -95,8 +104,8 @@ export const WALK_GAIT = {
 export const RUN_GAIT = {
   v: row([1.8, 2.6, 3.2, 4.25, 5.0, 6.5, 7.65, 9.0]),
   step: row([0.68, 0.95, 1.13, 1.44, 1.63, 1.95, 2.09, 2.15]),
-  Lf: row([0.13, 0.18, 0.2, 0.225, 0.25, 0.275, 0.265, 0.26]),
-  Lb: row([0.27, 0.37, 0.38, 0.38, 0.41, 0.46, 0.46, 0.46]),
+  Lf: row([0.13, 0.165, 0.185, 0.205, 0.225, 0.25, 0.25, 0.25]),
+  Lb: row([0.27, 0.395, 0.418, 0.433, 0.46, 0.5, 0.5, 0.5]),
   adv: row([0.145, 0.145, 0.145, 0.145, 0.145, 0.14, 0.135, 0.135]),
   strikePitch: row([0.2, 0.2, 0.18, 0.1, 0.06, 0.0, -0.05, -0.08]),
   offPitch: row([-0.9, -0.9, -0.92, -0.95, -1.0, -1.08, -1.1, -1.1]),
@@ -107,8 +116,8 @@ export const RUN_GAIT = {
   K3: row([0.05, 0.05, 0.05, 0.06, 0.06, 0.07, 0.08, 0.08]),
   paw: row([0.03, 0.04, 0.05, 0.06, 0.07, 0.09, 0.1, 0.11]),
   width: row([0.065, 0.065, 0.062, 0.058, 0.055, 0.05, 0.045, 0.045]),
-  Ar: row([0.045, 0.045, 0.044, 0.036, 0.03, 0.0285, 0.0275, 0.026]),
-  lean: row([0.08, 0.095, 0.11, 0.13, 0.16, 0.215, 0.23, 0.25]),
+  Ar: row([0.036, 0.035, 0.033, 0.029, 0.026, 0.023, 0.022, 0.021]),
+  lean: row([0.1, 0.15, 0.18, 0.2, 0.23, 0.3, 0.33, 0.35]),
 };
 const KEYS = ['step', 'Lf', 'Lb', 'adv', 'strikePitch', 'offPitch', 'K1', 'K2', 'K3', 'paw', 'width', 'Ar', 'lean'];
 
@@ -129,14 +138,19 @@ export function stepLatch(st, vg, dt) {
   return st.w;
 }
 
-/** Arm table (section 8): speeds and values. The walk reads up to 1.9 m/s, the run from 2.6. */
+/**
+ * Arm table: speeds and values, radians on the trunk. The walk reads up to 1.9 m/s, the run from
+ * 2.6. F and B are how far the upper arm goes ahead of and behind the trunk: always further back
+ * than forward, the elbow driven past the ribs (with F over B the bent forearms stood out level in
+ * front and never left it). E is the elbow's middle bend, `open` how far it opens and closes
+ * about that: the forearm falls as the arm goes back and folds as it comes through.
+ */
 const AV = row([1.4, 1.9, 2.6, 4.25, 7.65, 9.0]);
 const ARM = {
-  F: row([0.28, 0.3, 0.42, 0.52, 0.72, 0.85]),
-  B: row([0.2, 0.22, 0.36, 0.48, 0.68, 0.8]),
-  E: row([0.25, 0.32, 1.4, 1.55, 1.57, 1.57]),
-  plus: row([0.14, 0.15, 0.3, 0.33, 0.35, 0.35]),
-  minus: row([0.1, 0.12, 0.3, 0.33, 0.35, 0.35]),
+  F: row([0.2, 0.28, 0.24, 0.32, 0.56, 0.6]),
+  B: row([0.33, 0.5, 0.56, 0.74, 0.83, 0.89]),
+  E: row([0.29, 0.36, 1.42, 1.52, 1.54, 1.54]),
+  open: row([0.18, 0.27, 0.34, 0.42, 0.46, 0.46]),
 };
 
 /** Index and weight of `x` in the sorted column array `xs`. */
@@ -182,7 +196,7 @@ export function createParams() {
      * comes down and whether it brushed the sand.
      */
     reach: 0, hush: 0, lag: 0, drop: 0, weight: 1, drag: 0,
-    /** The push-off eased as at a run, 0..1: the knee does not snap straight. */
+    /** The walk's own push-off, 0..1: the leg stays long, the heel follows it up. */
     push: 0,
   };
 }
@@ -212,7 +226,7 @@ export function gaitParams(vg, out, rW) {
   out.drop = 0;
   out.weight = 1;
   out.drag = 0;
-  out.push = 0;
+  out.push = 1 - r;
   derive(out);
   return out;
 }
@@ -248,7 +262,7 @@ export function terrainParams(P, rise, sand, water, out) {
     // between them (a bound); 0.7 gives about 0.62 m on sand, 3.9 steps a second.
     // v2-play 3.6: on a gentle rise people keep their step (cadence at most 4 percent up at a
     // run, none at a walk); the short steps come in from a 0.25 grade to the steep face.
-    kStep = lerp(clamp(1 - 0.25 * rs * P.r, 0.94, 1), clamp(1 - 0.9 * rs, lerp(0.75, 0.7, P.r), 1), smooth(0.25, 0.5, rs));
+    kStep = lerp(clamp(1 - 0.25 * rs * P.r, 0.94, 1), clamp(1 - 0.9 * rs, lerp(0.64, 0.7, P.r), 1), smooth(0.25, 0.5, rs));
     P.Ar *= kStep;
     // 0.3 degrees of lean a degree of slope (twice that read as leaning into a wall).
     out.slopeLean = Math.min(0.14, 0.3 * Math.atan(rs));
@@ -263,7 +277,7 @@ export function terrainParams(P, rise, sand, water, out) {
     // A steep climb: knees kept bent (the hip a little lower, so the rear foot stays in reach
     // instead of leaving early and leaving him in the air) and up onto the ball early.
     const st = smooth(0.1, 0.5, rs);
-    out.base = -0.06 * st;
+    out.base = -0.035 * st;
     P.hRise = -0.25 * st;
   } else if (rs < 0) {
     // Downhill: low swings (the ground behind is higher, so the heel kick read from behind
@@ -287,7 +301,8 @@ export function terrainParams(P, rise, sand, water, out) {
     // brake; a run does not (the ground ahead is out of the leg's reach without a squat).
     P.Lf *= 1 + lerp(0.1, -0.1, P.r) * a;
     P.adv *= 1 + 0.8 * a;
-    out.base = -0.07 * a;
+    // (The hips hardly lower: the leg behind stands on higher ground and is bent enough by that.)
+    out.base = -0.015 * a;
   }
   if (sand) {
     // The feet sink by their own rule and the pelvis stands on the lowest planted foot. Both
@@ -329,7 +344,7 @@ export function terrainParams(P, rise, sand, water, out) {
   // the other was still up, a hop at every step).
   const fwd = smooth(0.1, 0.4, rs);
   if (fwd > 0) {
-    const lb = lerp(P.Lb, Math.min(P.Lb, 0.2), fwd);
+    const lb = lerp(P.Lb, Math.min(P.Lb, 0.25), fwd);
     P.Lf += P.Lb - lb;
     P.Lb = lb;
   }
@@ -366,6 +381,9 @@ export function rollAnkle(pitch, out) {
   return out;
 }
 
+/** The walk's own heel rise starts here in the stance (before it only as the leg asks for it). */
+const WALK_HEEL = 0.66;
+
 /**
  * Foot pitch through the stance (heel rocker, flat, heel rise).
  * @param {number} sp stance progress 0..1
@@ -374,7 +392,7 @@ export function rollAnkle(pitch, out) {
 export function stancePitch(sp, P) {
   // The walk's heel leaves the ground at a third of the cycle: later, the hip dipped 2 cm as
   // the leg ran out of reach over a flat foot and rose again with the heel.
-  const h0 = 0.42 + (P.hRise || 0);
+  const h0 = WALK_HEEL + (P.hRise || 0);
   return P.strikePitch * (1 - smooth(0, 0.14, sp)) + P.offPitch * smooth(h0, 1, sp);
 }
 
@@ -531,7 +549,8 @@ const WALK_TOP = 0.007;
 
 /** Mean of the pelvis curve on the level (the bob is the curve less this and the slope's base). */
 export function pelvisBase(P) {
-  return lerp(WALK_TOP - walkAmp(P), lerp(-0.024, -0.036, smooth(2.6, 5.5, P.vg)), P.r);
+  // A run stays low over the ground: only from there does the rear leg reach out long behind.
+  return lerp(WALK_TOP - walkAmp(P), lerp(-0.02, -0.036, smooth(2.6, 6.5, P.vg)), P.r);
 }
 
 /**
@@ -558,12 +577,12 @@ export function pelvisLimit(dh, ay) {
 }
 
 /**
- * Pelvis yaw amplitude, radians: 3 degrees at a 1.4 m/s walk (it grows with the step), 5 to 8
+ * Pelvis yaw amplitude, radians: 4 degrees at a 1.4 m/s walk (it grows with the step), 5 to 8
  * running.
  * @param {number} vg m/s @param {number} [r] run weight
  */
 export function pelYawAmp(vg, r = vg >= LATCH.mid ? 1 : 0) {
-  const walk = vg <= 1.4 ? 0.052 * clamp(vg / 1.4, 0, 1) : lerp(0.052, 0.06, clamp((vg - 1.4) / 0.5, 0, 1));
+  const walk = vg <= 1.4 ? 0.07 * clamp(vg / 1.4, 0, 1) : lerp(0.07, 0.08, clamp((vg - 1.4) / 0.5, 0, 1));
   const run = lerp(0.09, 0.14, clamp((vg - 2.6) / 4, 0, 1));
   return lerp(walk, run, r);
 }
@@ -588,37 +607,44 @@ export function armShift(r, beta) {
 }
 
 /**
- * Arm swing (section 8) for one side. The forearm follows the upper arm 0.12 of a cycle later,
- * and the right arm swings a little wider than the left (nobody is a mirror image).
+ * Arm swing (section 8) for one side, all of it from the cycle, so it fits any step length. The
+ * forearm follows the upper arm an eighth of a cycle later at a walk and a twelfth at a run, the
+ * hand trails the forearm, and the right arm swings a little wider than the left (nobody is a
+ * mirror image).
  * @param {number} Phi cycle 0..1
  * @param {number} vg m/s
  * @param {number} side -1 left, +1 right
  * @param {number} r run weight
  * @param {{ sh: number, el: number, out: number, twist: number, wr: number, q: number }} out
+ *   upper arm forward, elbow bend, arm out from the side, arm turned inward, wrist, and the swing
+ *   itself -1 (back) .. 1 (forward), which also carries the shoulder blade (riderMesh.js)
  * @param {number} [beta] duty factor
  * @param {number} [rE] run weight for the elbow (it opens later than the swing dies away)
  */
 export function armPose(Phi, vg, side, r, out, beta = 0.6, rE = r) {
-  const ph = Phi - 0.04 + armShift(r, beta);
-  const q = side * Math.cos(2 * Math.PI * ph);
-  const qe = side * Math.cos(2 * Math.PI * (ph - 0.12));
+  const ph = 2 * Math.PI * (Phi - 0.04 + armShift(r, beta));
+  // At a run the arm is driven: quick through the middle, held a moment at both ends.
+  const q = side * Math.cos(ph - 0.13 * r * Math.sin(2 * ph));
+  const qe = side * Math.cos(ph - 2 * Math.PI * lerp(0.12, 0.085, r));
   // The column by the gait, not by the speed: straight arms swinging at a walk, bent at a run.
   locate(AV, Math.min(vg, 1.9), loc);
   locate(AV, Math.max(vg, 2.6), locR);
-  let F = lerp(at(ARM.F, loc), at(ARM.F, locR), r);
-  let B = lerp(at(ARM.B, loc), at(ARM.B, locR), r);
+  const F = lerp(at(ARM.F, loc), at(ARM.F, locR), r);
+  const B = lerp(at(ARM.B, loc), at(ARM.B, locR), r);
   const E = lerp(at(ARM.E, loc), at(ARM.E, locR), rE);
-  const bend = qe >= 0 ? lerp(at(ARM.plus, loc), at(ARM.plus, locR), rE) : lerp(at(ARM.minus, loc), at(ARM.minus, locR), rE);
+  const open = lerp(at(ARM.open, loc), at(ARM.open, locR), rE);
   // Slower than a stroll the swing dies away.
   const k = lerp(0.35, 1, clamp((vg - 0.5) / 0.4, 0, 1)) * clamp(vg / 0.3, 0, 1) * (side > 0 ? 1.06 : 0.94);
-  F *= k;
-  B *= k;
   out.q = q;
-  out.sh = q >= 0 ? F * q : B * q;
-  out.el = E + bend * qe;
-  out.out = lerp(0.08, 0.16, r);
-  out.twist = 0.25 * r * Math.max(q, 0);
-  out.wr = 0.1 - 0.15 * qe * lerp(0.4, 1, r);
+  // One smooth sweep about a middle behind the trunk (two half swings met with a kink).
+  out.sh = 0.5 * k * (F - B + (F + B) * q);
+  out.el = E + open * qe;
+  // Wide enough that the hand clears the hip, the pouches and the coiled line. At a run the
+  // elbow goes out as it goes back and the forearm turns in as it comes, never across the middle.
+  out.out = lerp(0.17, 0.2, r) - 0.08 * r * q;
+  out.twist = lerp(0.18, 0.12, r) + lerp(-0.1, 0.14, r) * q;
+  // The hand hangs behind the way the arm goes (loose at a walk, firm at a run).
+  out.wr = lerp(0.04, 0.02, r) + lerp(0.17, 0.07, r) * side * Math.sin(ph - 2 * Math.PI * 0.16);
   return out;
 }
 
@@ -764,6 +790,8 @@ export function createFeet() {
     Phi: 0,
     active: false,
     air: false,
+    /** Just down from the air: the next start goes on running (`startPhase`). */
+    landed: false,
     init: false,
     feet: { [-1]: createFoot(-1), [1]: createFoot(1) },
     /** Strike reports: `count` increments per reported strike; the latest in `last`. */
@@ -1222,6 +1250,10 @@ function hipAt(F, I, P, side, sh) {
 const easeHard = (I, P) => Math.max(clamp(2 * P.r - 1, 0, 1), smooth(0.15, 0.3, I.rise));
 const easeOf = (I, P) => Math.max(easeHard(I, P), P.push);
 
+/** Leg lengths of the push-off, from a walk's (`w` 0) to a run's or a climb's (1). */
+const offSoft = (w) => lerp(WALK_OFF.soft, TOE_OFF.soft, w);
+const offHard = (w) => lerp(WALK_OFF.hard, TOE_OFF.hard, w);
+
 /** Heel rise of a run's stance before the leg asks for more: from this progress, this share. */
 const RUN_HEEL = { from: 0.5, k: 0.7 };
 
@@ -1242,19 +1274,23 @@ function runStance(F, foot, I, P, sh) {
   // form (it lifted the heel early, folded the knee at two thirds of the stance and left the
   // whole extension to the last two frames).
   const q = clamp(foot.sp, 0, 1);
-  let pitch = (P.strikePitch * (1 - smooth(0, 0.14, q)) + P.offPitch * lerp(1, RUN_HEEL.k, P.r) * smooth(lerp(0.42, RUN_HEEL.from, P.r) + P.hRise, 1, q)) * I.m;
+  let pitch = (P.strikePitch * (1 - smooth(0, 0.14, q)) + P.offPitch * lerp(1, RUN_HEEL.k, P.r) * smooth(lerp(WALK_HEEL, RUN_HEEL.from, P.r) + P.hRise, 1, q)) * I.m;
   if (foot.landP < 0) pitch = Math.min(pitch, foot.landP);
   let sink = sinkOf(foot, I);
   if (I.sand && pitch < 0) sink += SAND_TOE * smooth(0.7, 1, foot.sp) * I.m;
   stanceAnkle(foot, pitch, S, sink);
   let out = false;
   // (A walker's leg is straight under him at mid-stance and gives only as the heel comes up.)
-  const k = Math.max(smooth(0.4, 0.6, foot.sp) * easeHard(I, P), smooth(0.62, 0.9, foot.sp) * P.push);
+  const hard = easeHard(I, P);
+  const k = Math.max(smooth(0.4, 0.6, foot.sp) * hard, smooth(0.45, 0.6, foot.sp) * P.push);
   if (k > 0) {
     hipAt(F, I, P, foot.side, sh);
     const L = Math.hypot(foot.ax - hipW.x, foot.ay - hipW.y, foot.az - hipW.z) / S;
-    if (L > TOE_OFF.soft) {
-      const want = lerp(L, softLeg(L), k);
+    const pre = smooth(0.78, 1, foot.sp) * (1 - hard);
+    const s0 = lerp(offSoft(hard), WALK_OFF.preSoft, pre);
+    const h0 = lerp(offHard(hard), WALK_OFF.preHard, pre);
+    if (L > s0) {
+      const want = lerp(L, softLeg(L, s0, h0), k);
       // The hip from the ball, along the foot, up from its plane, and across.
       const t = planeT(foot.nx, foot.ny, foot.nz, foot.yaw);
       const bx = LEG.heel + LEG.ball;
@@ -1271,7 +1307,7 @@ function runStance(F, foot, I, P, sh) {
         pitch = Math.max(need, Math.min(pitch, TOE_OFF.pitch));
         stanceAnkle(foot, pitch, S, sink);
       }
-      if (need < TOE_OFF.pitch) out = Math.hypot(foot.ax - hipW.x, foot.ay - hipW.y, foot.az - hipW.z) / S > TOE_OFF.hard;
+      if (need < TOE_OFF.pitch) out = Math.hypot(foot.ax - hipW.x, foot.ay - hipW.y, foot.az - hipW.z) / S > h0;
     }
   }
   foot.pitch = pitch;
@@ -1296,7 +1332,8 @@ function liftRun(F, foot, I, P, sh) {
   beginSwing(F, foot, I, P, false, -1, sh);
   foot.len0 = len;
   const D = (foot.phiLand - foot.phiLift) * 2 * P.step;
-  foot.sw.df = clamp(df, -1, 0) * D;
+  // (A walker's foot is picked up, not flung: carried back it straightened the knee again.)
+  foot.sw.df = clamp(df, -1, 0) * D * lerp(0.35, 1, easeHard(I, P));
   foot.sw.dy = clamp(dy, -0.5, 0.5) * D;
 }
 
@@ -1312,9 +1349,14 @@ function startPhase(F, I, P, restart = false) {
   // A foot already stepping (an idle step, a pivot in a reversal) becomes the first gait
   // swing from where it is; otherwise the rear foot lifts.
   const off = rear.side > 0 ? 0.5 : 0;
-  // Rear foot at toe-off: u = beta.
-  F.Phi = Math.floor(F.Phi) + 1 + P.beta - off;
   const other = rear === L ? R : L;
+  // Out of the air at a run: the leading foot has just struck and takes the weight, the other
+  // comes through half a cycle after it (started as from a stand, both feet were up again for a
+  // quarter of a second while the hips sank into the landing).
+  const landed = F.landed && P.beta < 0.5;
+  F.landed = false;
+  // Else the rear foot at toe-off: u = beta.
+  F.Phi = Math.floor(F.Phi) + 1 + (landed ? 0.5 : P.beta) - off;
   // The planted foot keeps its stance (it would lift at once if the clock put it past its
   // toe-off: both feet up from a near stand after a reversal).
   let uo = frac(F.Phi + (other.side > 0 ? 0.5 : 0));
@@ -1381,6 +1423,7 @@ export function updateFeet(F, I, P, onStrike) {
   }
   if (F.air) {
     F.air = false;
+    F.landed = true;
     // The feet come down with the body: a little ahead of it, the left foot leading (the air
     // pose), further ahead and apart the faster he travels. (They used to lock where they had
     // left the ground, up to two metres behind a running jump.)
@@ -1433,6 +1476,7 @@ export function updateFeet(F, I, P, onStrike) {
   // A reversal snaps the travel frame without the measured speed ever reaching a stand:
   // restart the clock in the new frame as from a stand.
   else if (F.active && F._jump) startPhase(F, I, P, true);
+  F.landed = false;
   F.sinceRestart += dt;
 
   const toeOut = lerp(0.12, 0.07, P.r);
@@ -1637,7 +1681,7 @@ export function updateFeet(F, I, P, onStrike) {
         const ww = foot.w;
         swOut.f = foot.sw.f0 + (foot.sw.fEnd - foot.sw.f0) * smooth(0, 1, ww);
         swOut.x = foot.sw.x0 + (foot.sw.xEnd - foot.sw.x0) * smooth(0, 1, ww);
-        swOut.y = lerp(foot.sw.y0, LEG.ankleH, ww) + foot.lift * Math.sin(Math.PI * ww);
+        swOut.y = lerp(foot.sw.y0, LEG.ankleH, smooth(0, 0.6, ww)) + foot.lift * Math.sin(Math.PI * ww);
         swOut.pitch = foot.sw.th0 * (1 - smooth(0, 0.5, ww)) - 0.25 * Math.sin(Math.PI * ww) * 0.5 + foot.endPitch * smooth(0.5, 1, ww);
       } else {
         swingPose(foot.w, foot.sw, P, swOut);
@@ -1722,16 +1766,18 @@ export function updateFeet(F, I, P, onStrike) {
       foot.ay = ay;
       // Leaving the ground at a run the leg hardly lengthens past what it had: it folds from
       // there (the ankle is drawn toward the hip). Nor does it lock as it reaches ahead.
-      if (!foot.timed && ease0 > 0 && (foot.w < 0.45 ? foot.len0 > 0 : foot.w > 0.6)) {
+      if (!foot.timed && ease0 > 0 && (foot.w < 0.45 ? foot.len0 > 0 : foot.w > lerp(0.45, 0.6, P.r))) {
         const up = foot.w < 0.45;
         hipAt(F, I, P, s, 0);
         const dx = foot.ax - hipW.x;
         const dy = foot.ay - hipW.y;
         const dz = foot.az - hipW.z;
         const len = Math.hypot(dx, dy, dz) / I.S;
-        const a = up ? Math.max(TOE_OFF.soft, Math.min(foot.len0, TOE_OFF.hard)) : REACH.soft;
+        const hw = easeHard(I, P);
+        const h0 = offHard(hw);
+        const a = up ? Math.max(offSoft(hw), Math.min(foot.len0, h0)) : lerp(WALK_REACH.soft, REACH.soft, hw);
         if (len > a) {
-          const k = lerp(1, softLeg(len, a, up ? lerp(a, TOE_OFF.hard, 0.35) + 0.002 : REACH.hard) / len, ease0 * (up ? 1 - smooth(0.3, 0.45, foot.w) : smooth(0.6, 0.7, foot.w)));
+          const k = lerp(1, softLeg(len, a, up ? lerp(a, h0, 0.35) + 0.002 : lerp(WALK_REACH.hard, REACH.hard, hw)) / len, ease0 * (up ? 1 - smooth(0.3, 0.45, foot.w) : smooth(lerp(0.45, 0.6, P.r), lerp(0.6, 0.7, P.r), foot.w)));
           // Folding, toward the hip; reaching, nearer to him at the height it has (pulled up
           // toward the hip it came down the last 2 cm in one frame at the strike).
           const dh2 = dx * dx + dz * dz;

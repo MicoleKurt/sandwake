@@ -17,8 +17,6 @@ const sstep = (a, b, x) => {
 export const BLINK = { close: 0.07, hold: 0.02, open: 0.11 };
 /** Share of the closing travel done by each lid. */
 export const LID_SHARE = { upper: 0.86, lower: 0.14 };
-/** How far he narrows his eyes in plain daylight (0..1): relaxed, not a stare. */
-export const REST_SQUINT = 0.5;
 const D2R = Math.PI / 180;
 /** Gaze limits (radians): yaw either way, up, down. */
 export const GAZE_LIMIT = { yaw: 22 * D2R, up: 20 * D2R, down: 25 * D2R };
@@ -60,7 +58,7 @@ export function createFaceAnim(seed = 7) {
     moveT: 1, // 0..1 through the current saccade
     nextShift: 1 + rnd() * 2,
     lookCam: false,
-    fixT: 0, // seconds to the next small fixation shift
+    fixT: 0, // seconds to the next small fixation shift while he looks at a camera
     fixYaw: 0,
     fixPitch: 0,
     camPhase: 0, // seconds left in the current look-at-camera or look-away phase
@@ -142,14 +140,14 @@ export function createFaceAnim(seed = 7) {
           else startShift(lead + Math.cos(ang) * a, Math.sin(ang) * a * 0.4);
         }
       }
-      // An eye never holds dead still, whatever it looks at.
-      st.fixT -= dt;
-      if (st.fixT <= 0) {
-        st.fixT = 0.35 + 0.55 * rnd();
-        st.fixYaw = (rnd() - 0.5) * 0.03;
-        st.fixPitch = (rnd() - 0.55) * 0.025;
-      }
       if (st.lookCam) {
+        // An eye never holds dead still.
+        st.fixT -= dt;
+        if (st.fixT <= 0) {
+          st.fixT = 0.35 + 0.55 * rnd();
+          st.fixYaw = (rnd() - 0.5) * 0.03;
+          st.fixPitch = (rnd() - 0.55) * 0.025;
+        }
         st.toYaw = clamp(inp.camYaw ?? 0, -GAZE_LIMIT.yaw, GAZE_LIMIT.yaw);
         st.toPitch = clamp(inp.camPitch ?? 0, -GAZE_LIMIT.down, GAZE_LIMIT.up);
         st.moveT = Math.max(st.moveT, 0.999);
@@ -170,10 +168,7 @@ export function createFaceAnim(seed = 7) {
 
     // Squint: the sun in his eyes, bright daylight, storm, wind in the face.
     const day = clamp(inp.day ?? 1, 0, 1);
-    // (v3: bright sand is always a little too bright, and wind narrows the eyes by degrees, not at a step;
-    // the lids are never held at one height.)
-    const wind = sstep(5, 16, inp.windIn ?? 0);
-    const want = clamp(Math.max(sstep(0.55, 0.92, inp.sunFacing ?? 0) * day, REST_SQUINT * day, 0.6 * (inp.storm ?? 0) * ((inp.storm ?? 0) > 0.3 ? 1 : 0), 0.65 * wind) + 0.07 * day * Math.sin(st.t * 0.83) * Math.sin(st.t * 0.29 + 0.6) + 0.08 * wind * Math.sin(st.t * 2.3), 0, 1);
+    const want = Math.max(sstep(0.55, 0.92, inp.sunFacing ?? 0) * day, 0.25 * day, 0.6 * (inp.storm ?? 0) * ((inp.storm ?? 0) > 0.3 ? 1 : 0), (inp.windIn ?? 0) > 12 ? 0.25 : 0);
     st.squint += clamp(want - st.squint, -1.5 * dt, 3 * dt);
 
     // Pupils: small facing the sun, larger in shade, wide at night; a slow hippus.
@@ -196,21 +191,18 @@ export function createFaceAnim(seed = 7) {
       st.gazeYaw = force.gaze[0];
       st.gazePitch = force.gaze[1];
     }
-    let squint = force.squint !== null ? force.squint : force.freeze ? REST_SQUINT * day : st.squint;
+    let squint = force.squint !== null ? force.squint : force.freeze ? 0.25 * day : st.squint;
     squint = clamp(squint, 0, 1);
     out.blink = blink;
-    // Squint closes 14% of the opening from above and 18% from below; the blink the rest.
-    const upS = 0.14 * squint;
+    // Squint closes 12% of the opening from above and 18% from below; the blink the rest.
+    const upS = 0.12 * squint;
     const loS = 0.18 * squint;
     out.upper = upS + (LID_SHARE.upper - upS) * blink;
-    // (v3: the lower lid goes down with a look down, by about a third of what the upper one does.)
-    out.lower = loS + (LID_SHARE.lower - loS) * blink + 0.28 * Math.min(0, st.gazePitch) * (1 - blink);
+    out.lower = loS + (LID_SHARE.lower - loS) * blink;
     // The upper lid follows vertical gaze (looking down lowers it).
     out.upperRad = -0.75 * st.gazePitch * (1 - blink);
-    // (v3: the small fixation shifts ride on every look, not only on a look at the camera.)
-    const fix = low || force.freeze || force.gaze || st.lookCam ? 0 : 0.8;
-    out.gazeYaw = clamp(st.gazeYaw + fix * st.fixYaw, -GAZE_LIMIT.yaw, GAZE_LIMIT.yaw);
-    out.gazePitch = clamp(st.gazePitch + fix * st.fixPitch, -GAZE_LIMIT.down, GAZE_LIMIT.up);
+    out.gazeYaw = st.gazeYaw;
+    out.gazePitch = st.gazePitch;
     // Round 4: frozen (captures), he looks into a camera in front of him (both eyes on it).
     out.lookCam = !force.gaze && (force.freeze ? !!inp.camFront : st.lookCam);
     out.fixYaw = force.freeze ? 0 : st.fixYaw;

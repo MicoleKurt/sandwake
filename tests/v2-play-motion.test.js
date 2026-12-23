@@ -91,8 +91,8 @@ describe('v2-play motion: walk and run', () => {
     expect(P.beta).toBeLessThan(0.45);
   });
 
-  it('cadence follows the reference: 114, 170 and 205 steps a minute at 1.4, 3.5 and 7 m/s', () => {
-    for (const [v, spm] of [[1.4, 114], [3.5, 170], [7, 205]]) {
+  it('cadence: an unhurried 108 at a 1.4 m/s walk (long strides), then the reference: 170 and 205 steps a minute at 3.5 and 7 m/s', () => {
+    for (const [v, spm] of [[1.4, 108], [3.5, 170], [7, 205]]) {
       gaitParams(v, P);
       // The rig is 1.015 of its tables in the world.
       expect(Math.abs((60 * P.cadence) / 1.015 / spm - 1), `${v} m/s`).toBeLessThan(0.04);
@@ -117,7 +117,7 @@ describe('v2-play motion: walk and run', () => {
     }
   });
 
-  it('the shoulders lag the hips: 100 to 120 degrees at a walk, 180 at a run, 5 to 10 degrees of twist', () => {
+  it('the shoulders lag the hips: 100 to 120 degrees at a walk, 180 at a run, 6 to 13 degrees of twist', () => {
     expect(chestLag(1.5, 0) * 360).toBeGreaterThan(100);
     expect(chestLag(1.5, 0) * 360).toBeLessThan(120);
     expect(chestLag(3.5, 1) * 360).toBeCloseTo(180, 6);
@@ -125,12 +125,12 @@ describe('v2-play motion: walk and run', () => {
     let hi = -9;
     for (let k = 0; k < 360; k++) {
       const a = (2 * Math.PI * k) / 360;
-      const d = pelYawAmp(1.4) * (Math.cos(a) - 0.6 * Math.cos(a - 2 * Math.PI * chestLag(1.4, 0))) * DEG;
+      const d = pelYawAmp(1.4) * (Math.cos(a) - 0.85 * Math.cos(a - 2 * Math.PI * chestLag(1.4, 0))) * DEG;
       lo = Math.min(lo, d);
       hi = Math.max(hi, d);
     }
-    expect(hi - lo).toBeGreaterThan(5);
-    expect(hi - lo).toBeLessThan(10);
+    expect(hi - lo).toBeGreaterThan(6);
+    expect(hi - lo).toBeLessThan(13);
   });
 });
 
@@ -332,6 +332,29 @@ describe('v2-play motion: starts, stops and landings', () => {
       },
     });
     expect(checked).toBeGreaterThan(0);
+  });
+
+  it('landing at a run the leading foot takes the weight: no longer off the ground than in a stride', () => {
+    for (const v of [3.49, 6.97]) {
+      const P = createParams();
+      const F = createFeet();
+      const I = createFeetInput();
+      Object.assign(I, { dt: 1 / 60, S: 1.015, sand: true, v, vg: v, ds: v / 60, vStop: v, go: true });
+      gaitParams(v, P);
+      let up = 0;
+      let worst = 0;
+      for (let t = 0; t < 4; t += I.dt) {
+        I.z -= I.ds;
+        I.onGround = t < 2 || t > 2.5;
+        const pel = pelvisCurve(F.Phi - Math.floor(F.Phi), P);
+        I.pelY = pel - SAND_SINK;
+        updateFeet(F, I, P, null);
+        if (t < 2.52) continue;
+        up = F.feet[-1].mode === STANCE || F.feet[1].mode === STANCE ? 0 : up + I.dt;
+        worst = Math.max(worst, up);
+      }
+      expect(worst, `${v} m/s`).toBeLessThan(0.2);
+    }
   });
 
   it('landing compression: 13.8 cm at 0.125 s on firm ground, 14.7 cm at 0.2 s on sand, at any frame rate', () => {

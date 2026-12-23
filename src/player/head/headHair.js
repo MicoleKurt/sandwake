@@ -21,14 +21,14 @@ import { GROOM, buildGuides, curlAt, collide, settle, flowDir, hairRootMask, roo
 const lin = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255].map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
 // One dark brown, darker at the roots, a touch warmer at the ends (never ash, never ginger).
 // Round 4 fix: the roots are dark brown, not black (no black card ends at the hairline).
-const ROOT = lin(0x36261c);
+const ROOT = lin(0x33241a);
 // (Round 8: the lengths a step lighter: in the shade the mass went black and its waves with it.)
-const MID = lin(0x402b1f);
-const TIP = lin(0x503827);
+const MID = lin(0x402c1f);
+const TIP = lin(0x4e3828);
 const SCALP = lin(0x3d2a1d);
 const BLEACH = lin(0x5e4630);
 // (Round 9: nearer the locks' own mean: a gap between them reads as hair in the shade, not as a hole.)
-const SHELL = lin(0x3b2a1f);
+const SHELL = lin(0x37271b);
 
 /** Card strands occupy u 0..CARD_U of the alpha map; the shell samples the solid column. */
 export const CARD_U = 0.94;
@@ -49,7 +49,7 @@ export const KIND_SCALP = -5000;
 // Round 9: a lock gets as many segments as it turns: turn is the largest angle (degrees) between two of
 // them and mm their greatest length, for the body cards; kturn and kmm the same for the child cards.
 export const HAIR_LEVELS = [
-  { body: 1, kids: 2, turn: 15, mm: 19, kturn: 44, kmm: 32, iseg: 12, n: 999, wide: 1, inner: 3, wave: 1, bw0: 19, bw1: 13, kw0: 13, kw1: 10, strays: true, scalp: [52, 26] },
+  { body: 1, kids: 2, turn: 16, mm: 19, kturn: 44, kmm: 32, iseg: 12, n: 999, wide: 1, inner: 3, wave: 1, bw0: 19, bw1: 13, kw0: 13, kw1: 10, strays: true, scalp: [52, 26] },
   { body: 1, kids: 0, turn: 24, mm: 21, kturn: 0, kmm: 0, iseg: 11, n: 54, wide: 1.25, inner: 3, wave: 1.1, bw0: 21, bw1: 14, kw0: 0, kw1: 0, strays: false, scalp: [44, 22] },
   { body: 1, kids: 0, turn: 62, mm: 52, kturn: 0, kmm: 0, iseg: 6, n: GROOM.always, wide: 1.52, inner: 3, wave: 1.25, bw0: 22, bw1: 16, kw0: 0, kw1: 0, strays: false, scalp: [36, 18] },
   { body: 0, kids: 0, turn: 0, mm: 0, kturn: 0, kmm: 0, iseg: 0, n: 0, wide: 1, inner: 1, wave: 1, bw0: 0, bw1: 0, kw0: 0, kw1: 0, strays: false, scalp: null },
@@ -57,8 +57,6 @@ export const HAIR_LEVELS = [
 // Round 8: the levels share the guides and their waves: a farther level draws fewer (the first n of
 // the roots, which are spread evenly), wider locks (wide), every inner-th inner lock, with enough
 // segments for the curls and the waves a little exaggerated (wave), over a fuller solid volume.
-/** The curtains at the game camera: their waves are longer, so they need fewer segments. */
-const CURTAIN_1 = { turn: 21.5, mm: 46, kturn: 0, kmm: 0 };
 /** Samples along a lock bunch toward the tip, where the curl turns tightest. */
 export const TIP_DENSE = 0.72;
 
@@ -139,14 +137,14 @@ export function guideChildren(G, gi, count, seg, withStrays, wave = 1, by = null
   const B = [0, 0, 0];
   const cn = [0, 0, 0];
   const topW = Math.min(1, G.region.top + G.region.front);
-  const clumpR = G.fwd ? 4 : G.line ? 0 : G.curtain ? 7 : 9 + 3 * topW; // (merge: wider on top, the child cards bridge the notches between locks)
+  const clumpR = G.fwd ? 4 : G.line ? 0 : 9 + 3 * topW; // (merge: wider on top, the child cards bridge the notches between locks)
   const seg0 = seg;
   for (let c = 0; c < count; c++) {
     const first = c === 0;
     const want = first ? seg0 : kseg;
     seg = by ? Math.max(12, Math.round(G.len / 3.2)) : want * F;
     // Strays only where the hair hangs (no standing tuft on the crown).
-    const stray = withStrays && !G.fwd && c > 0 && topW < 0.5 && rnd() < 0.06;
+    const stray = withStrays && !G.fwd && c > 0 && topW < 0.5 && rnd() < 0.1;
     const a = first ? 0 : G.fwd ? [-5, 4.4, 8][c - 1] * (0.8 + 0.4 * rnd()) * Math.sqrt(G.wide) : (rnd() * 2 - 1) * clumpR;
     const u = first ? 0.55 : stray ? 1 : rnd();
     const lfac = first ? 1 : G.fwd ? [0.9, 0.78, 0.6][c - 1] : stray ? 0.75 + 0.3 * rnd() : 0.82 + 0.18 * rnd();
@@ -169,11 +167,11 @@ export function guideChildren(G, gi, count, seg, withStrays, wave = 1, by = null
       B[2] = T[0] * N[1] - T[1] * N[0];
       // Spread across the lock at the root, gathering toward the tip (clump taper); in depth.
       // (The loose locks over the forehead part toward their ends instead, round 9.)
-      const conv = G.fwd ? 0.75 - 0.35 * s + 0.5 * sstep(0.7, 1, s) : 1 - 0.65 * Math.pow(s, 0.7);
+      const conv = G.fwd ? 0.35 + 0.95 * s : 1 - 0.65 * Math.pow(s, 0.7);
       let depth = (u - 0.55) * G.vol * (0.55 - 0.46 * topW) * sstep(0, 0.3, s);
-      if (stray) depth += 1.2 * sstep(0.15, 0.6, s);
+      if (stray) depth += 5 * sstep(0.15, 0.6, s);
       const wob = (first ? 0 : nAmp) * Math.sin(s * 9 + nph) * sstep(0, 0.2, s);
-      const wob2 = (stray ? 1.4 : first ? 0 : 0.8) * Math.sin(s * 14 + nph * 2) * sstep(0.2, 0.6, s);
+      const wob2 = (stray ? 2.5 : first ? 0 : 0.8) * Math.sin(s * 14 + nph * 2) * sstep(0.2, 0.6, s);
       for (let j = 0; j < 3; j++) P[j] += B[j] * (a * conv + wob) + N[j] * (depth + wob2);
       if (k === 0) for (let j = 0; j < 3; j++) P[j] -= N[j] * 1.0;
       else {
@@ -394,7 +392,7 @@ function emitCard(A, ch, seg, o) {
     // Colour root to tip, per-lock value, a few sun-touched locks.
     const c = [0, 0, 0];
     for (let m = 0; m < 3; m++) {
-      const mid = ROOT[m] + (MID[m] - ROOT[m]) * Math.min(1, s * 2.5 + (o.outer ? 0.8 * shade([ch.pts[k * 3], ch.pts[k * 3 + 1], ch.pts[k * 3 + 2]]) : 0));
+      const mid = ROOT[m] + (MID[m] - ROOT[m]) * Math.min(1, s * 2.5);
       c[m] = (mid + (TIP[m] - mid) * sstep(0.5, 1, s)) * o.tint * (1 + (o.crest ?? 0) * (ch.wv ? ch.wv[k] : 0));
       if (o.bleach) c[m] += (BLEACH[m] - c[m]) * 0.4 * sstep(0.3, 1, s);
     }
@@ -432,24 +430,14 @@ function emitCard(A, ch, seg, o) {
       cV[1] = y - 15;
       cV[2] = z + 10;
       norm(cV);
-      // (Flatter on top, where round ones side by side were a row of ropes.)
-      const rd = (0.4 - 0.16 * sstep(45, 75, y)) * sg;
-      // (Round 12: mostly the head's own direction, which every lock shares: where two cards run through each
-      // other the light no longer steps, so the cut does not show as a square chip.)
-      const nx = 0.85 * cV[0] + 0.1 * Nx + 0.22 * cO[0] + rd * cW[0];
-      const ny = 0.85 * cV[1] + 0.1 * Ny + 0.22 * cO[1] + rd * cW[1];
-      const nz = 0.85 * cV[2] + 0.1 * Nz + 0.22 * cO[2] + rd * cW[2];
+      const rd = 0.85 * sg;
+      const nx = 0.5 * cV[0] + 0.15 * Nx + 0.45 * cO[0] + rd * cW[0];
+      const ny = 0.5 * cV[1] + 0.15 * Ny + 0.45 * cO[1] + rd * cW[1];
+      const nz = 0.5 * cV[2] + 0.15 * Nz + 0.45 * cO[2] + rd * cW[2];
       const nl = Math.hypot(nx, ny, nz) || 1;
       A.N.push(nx / nl, ny / nl, nz / nl);
       A.UV.push(e * CARD_U, s);
-      // The shine runs along a direction the locks share too: down the head, with a third of the lock's own.
-      {
-        const w = o.keepW ? 0 : 0.62 * sstep(0.92, 0.6, Math.abs(cV[1]));
-        const g = cT2[1] > 0.2 ? -1 : 1;
-        for (let j = 0; j < 3; j++) cG[j] = (1 - w) * cT2[j] + w * g * ((j === 1 ? -1 : 0) + cV[1] * cV[j]);
-        norm(cG);
-        A.T.push(cG[0], cG[1], cG[2]);
-      }
+      A.T.push(cT2[0], cT2[1], cT2[2]);
       A.C.push(c[0], c[1], c[2]);
       A.AO.push(ao);
       A.ID.push(o.sid);
@@ -493,17 +481,16 @@ export function buildHair(level = 0) {
   if (L.body > 0) {
     for (let gi = 0; gi < guides.length; gi++) {
       const G = guides[gi];
-      if (G.drop) continue;
       // Level 1 keeps the rows behind the hairline, not the finest baby hairs; level 2 neither.
       if (G.line && (level >= 2 || (level === 1 && (G.len < 17 || gi % 2)))) continue;
-      if (G.curtain ? level > G.curtain.tier : !G.line && !G.inner && !G.fwd && !G.ear && !G.keep && gi >= L.n) continue;
-      if (G.inner && !G.keep && gi % L.inner) continue;
+      if (!G.line && !G.inner && !G.fwd && !G.ear && !G.keep && gi >= L.n) continue;
+      if (G.inner && gi % L.inner) continue;
       // The finer stray locks are specks far off (level 1 keeps them: they vanished at its border).
       if (G.fwd && level > 1 && G.wide < 0.7) continue;
       const crnd = rng(31337 + gi * 7);
       // Value differs lock by lock, more at the far levels, where it is what separates them; there the
       // waves' crests are a little lighter too (their turning toward the light, below the pixel).
-      const spread = [0.07, 0.16, 0.24, 0][level];
+      const spread = [0.1, 0.16, 0.24, 0][level];
       const tint = 1 - spread + 2 * spread * crnd();
       const crest = [0.06, 0.16, 0.28, 0][level];
       const bleach = crnd() < 0.04;
@@ -512,7 +499,7 @@ export function buildHair(level = 0) {
       const hid = Math.round((((gi * 0.6180339) % 1) * 100 + 1) * 16) / 16;
       // Root fade (round 4 fix): the first 6 to 12 mm of a card fade in, as a fraction of its length.
       const lineD = G.root[1] - rootLineY(Math.atan2(G.root[0], G.root[2]));
-      const fadeMm = G.line ? (G.len < 17 ? 7 : 11) : G.inner ? 9 : G.ear ? 30 : G.curtain ? (G.curtain.under ? 22 : 15) : lineD < 22 ? 11 : 6;
+      const fadeMm = G.line ? (G.len < 17 ? 7 : 11) : G.inner ? 9 : lineD < 22 ? 11 : 6;
       const rf = Math.min(0.55, fadeMm / G.len);
       A.I = G.inner ? innerI : outerI;
       if (G.line) {
@@ -521,8 +508,8 @@ export function buildHair(level = 0) {
         const seg = G.len < 17 ? 3 : 5;
         const [ch] = guideChildren(G, gi, 1, seg, false);
         const baby = G.len < 17;
-        const w = baby ? 3 : 5;
-        emitCard(A, ch, seg, { keepW: true, w0: w, w1: w * 0.5, sid: baby ? -hid : KIND_KID + hid, depth: baby ? 0.85 : 0.7, tint: baby ? tint * 1.45 : tint * 1.15, bleach: false, len: G.len, swayPh, rf });
+        const w = baby ? 3.2 : 6;
+        emitCard(A, ch, seg, { keepW: true, w0: w, w1: w * 0.5, sid: baby ? -hid : KIND_KID + hid, depth: baby ? 0.85 : 0.7, tint: baby ? tint * 1.15 : tint, bleach: false, len: G.len, swayPh, rf });
         cards++;
         continue;
       }
@@ -534,23 +521,23 @@ export function buildHair(level = 0) {
         cards++;
         continue;
       }
-      const nKids = G.fwd && L.kids ? 3 : G.curtain ? (G.curtain.fine ? 0 : Math.min(1, L.kids)) : L.kids;
-      const kids = guideChildren(G, gi, 1 + nKids, 8, L.strays, L.wave, G.curtain && level === 1 ? CURTAIN_1 : L);
+      const nKids = G.fwd && L.kids ? 3 : L.kids;
+      const kids = guideChildren(G, gi, 1 + nKids, 8, L.strays, L.wave, L);
       // Wider and more varied (0.75 to 1.4), the top broadest (broad waves, not ribbons).
       const wv = (0.75 + 0.65 * crnd() * crnd() + 0.1 * crnd()) * (1 - 0.06 * Math.min(1, G.region.top + G.region.front)) * G.wide * L.wide;
       // (Never a slab: at most 34 mm at the root, 18 at the tip, whatever the level.)
       // (The far levels draw a third of the locks; on top, where nothing hangs over them, each is wider for it.)
-      const tw = level > 0 && !G.fwd && !G.curtain ? 1 + 0.75 * Math.min(1, G.region.top + G.region.front) : 1;
+      const tw = level > 0 && !G.fwd ? 1 + 0.75 * Math.min(1, G.region.top + G.region.front) : 1;
       const bw0 = Math.min(34 * L.wide * tw, L.bw0 * wv * tw * (G.fwd && nKids ? 0.8 : 1));
       const bw1 = Math.min(18 * L.wide * tw, L.bw1 * wv * tw);
       // Depth in the volume: the layer the lock runs in.
       const dep = 0.5 + 0.5 * sstep(0.4, 1, G.layer);
-      emitCard(A, kids[0], kids[0].seg, { w0: bw0, w1: bw1, src: G.src, outer: !G.fwd && !G.curtain, ear: G.ear, sid: hid, depth: dep, tint, crest, bleach, len: G.len, swayPh, rf });
+      emitCard(A, kids[0], kids[0].seg, { w0: bw0, w1: bw1, src: G.src, outer: !G.fwd, ear: G.ear, sid: hid, depth: dep, tint, crest, bleach, len: G.len, swayPh, rf });
       cards++;
       for (let c = 1; c < kids.length; c++) {
         const ch = kids[c];
-        const kw = G.curtain ? 0.62 : ch.stray ? 0.45 : G.fwd ? 0.62 * Math.sqrt(G.wide) : 1;
-        emitCard(A, ch, ch.seg, { src: G.src, outer: !G.fwd && !G.curtain, ear: G.ear, w0: L.kw0 * kw, w1: L.kw1 * kw, sid: KIND_KID + hid + c * 0.5625, depth: ch.stray ? 1 : ch.depth, tint: tint * (0.95 + 0.1 * crnd()), bleach, len: G.len * ch.lfac, swayPh: swayPh + 0.3 * c, rf: Math.min(0.55, rf / ch.lfac) });
+        const kw = ch.stray ? 0.45 : G.fwd ? 0.62 * Math.sqrt(G.wide) : 1;
+        emitCard(A, ch, ch.seg, { src: G.src, outer: !G.fwd, ear: G.ear, w0: L.kw0 * kw, w1: L.kw1 * kw, sid: KIND_KID + hid + c * 0.5625, depth: ch.stray ? 1 : ch.depth, tint: tint * (0.95 + 0.1 * crnd()), bleach, len: G.len * ch.lfac, swayPh: swayPh + 0.3 * c, rf: Math.min(0.55, rf / ch.lfac) });
         cards++;
       }
     }
@@ -615,7 +602,7 @@ function shellField(guides) {
   };
   for (let gi = 0; gi < guides.length; gi++) {
     const G = guides[gi];
-    if (G.fwd || G.line || G.drop) continue;
+    if (G.fwd || G.line) continue;
     const kids = guideChildren(G, gi, 5, 24, false);
     for (const ch of kids) {
       for (let k = 2; k <= 24; k++) {
@@ -828,12 +815,6 @@ function buildShell(guides, A, fat) {
     }
   }
   let tris = 0;
-  // (Round 11: the pole closed; the ring round it lay open as a small hole in the crown.)
-  for (let ci = 1; ci < SCOLS - 1; ci++) {
-    if (!(has[0] && has[ci] && has[ci + 1])) continue;
-    A.I.push(base, base + ci, base + ci + 1);
-    tris++;
-  }
   for (let ri = 0; ri < SROWS - 1; ri++) {
     for (let ci = 0; ci < SCOLS; ci++) {
       const i00 = ri * SCOLS + ci;

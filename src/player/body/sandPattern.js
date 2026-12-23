@@ -165,6 +165,5 @@ export function applySandPattern(st, P, Phi) {
   P.drop = o.drop * k;
   P.weight = 1 + (st.step.weight - 1) * k;
   P.drag = st.step.drag * k;
-  P.push = k;
   return P;
 }

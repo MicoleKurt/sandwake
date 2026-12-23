@@ -1301,3 +1301,258 @@ Milliseconds with other programs on the same GPU, so read them against the frame
   above one tuft stands about 4 mm off the back edge.
 - A few of the larger curls at the back still show straight segments at level 0.
 - The three.js FXAA shader still prints X4000 (uninitialised variable) on Low and Medium; harmless.
+
+## v3 form pass: planes, mouth, shut lids
+
+- **Mouth** (`headCage.js`, `lipLineY`, `lipBorder*`): the lips follow the curve of the teeth, so the corners
+  sit about 11 mm behind the middle (7 before) and tuck in; the red tapers toward them; the line is level.
+- **Planes** (`headSurface.js form()`): brow bone, temple crest and hollow, socket, cheekbone and hollow,
+  bridge edges, tip and wings, chin pads, neck cord. It runs after `ease()`: before, the easing of the cheeks
+  wiped the cheek relief out. `foldW` eases three folds the cage left (between the brows: a frown; beside the
+  chin; at the jaw's angle).
+- **Occlusion**: `curvature()` also returns `hollow`; `headMesh.js` darkens creases finer than the 4 mm field
+  with it. Skin never goes under 0.57 by it (the shader takes lower values for the nostrils' lining).
+- **Shut lids**: `lidWeights()` works out the blink once on the finest surface, gives corner skin the nearer
+  lid's weight and eases it. In `headEye.js patchLidSkin` the stretched skin has its own colour, normal and
+  sheen (pores ran down it in streaks) and looks up its shadow clear of the open fold, which is what the
+  shadow maps hold. Skin program key: `caller-face-form2-` (now `caller-face-v5-`).
+- Cost: triangles and samplers unchanged; the surface builds a little faster than before.
+- Views: `tools/views/v3-form.json` (`form-shut`, `form-shut-front`, `form-rake`). The face lab takes
+  `hide=eye,lash,brow`.
+- Open: a small shadow stays at the inner corner of a fully shut eye; shut lids carry no pores of their own.
+
+## Sculpt pass: skin and lines
+
+Skin texture, lines and brow hairs only; form and hair have their own passes.
+
+- `headTexture.js`: one cell field makes the pores and the net of creases between them, mixed by zone
+  (nose open, cheeks and chin softer, forehead small under level cross-lines, eyelids almost none). Pits
+  and creases are rougher, pads smoother, so the sheen breaks up.
+- Lines (`faceLines`, `MARK`): forehead, nose to mouth, under the lower lip, mouth corners, neck; round the
+  eye in the lid frame: lid crease, two under the eye, crow's feet. They are mostly relief with little paint.
+  Forehead, lip, neck and eye lines follow `browLineY`, the lip borders and `headLids.js`. The fold
+  beside the nose uses fixed points: if the wing moves more than about 2 mm, move `MARK.foldTop`.
+- `cavity`: hollows of the relief and of the mesh itself go a little darker and matt, so it follows any new form.
+- The rough map's alpha holds how open the pores are. No new map or sampler.
+- `headSkin.js` (High and Ultra, close): pores with slopes worked out in place, instead of screen derivatives
+  that drew two-pixel blocks.
+- `headEye.js`: brow hairs vary in brown, one in nine strays (level 0 only).
+
+Intel UHD, 1080p, skin and eyes only, old / new ms: Low 0.7 m 0.8 / 0.7, 1.5 m 0.7 / 0.6; High 0.7 m 2.6 / 3.1,
+1.5 m 3.1 / 2.6. That is within the spread of the measurement.
+
+### Still open (plainly)
+- At portrait distance (0.6 m, 1600 x 900) a pore is about one pixel: it reads as fine grain, not as single pores.
+- Down the sides of the nose the atlas is stretched and pores smear a little.
+- The red border of the lips stays soft in extreme close-up at 1024.
+- On Low the relief is coarser and slightly leathery on the cheek in low light.
+
+## Round 14 HAIR: carved locks
+- Grooming: the side curtains grow in groups of five (a lead lock on top, flanks, under locks, a fine loose
+  one), each group sharing its wave and gathering towards its tips; the curls gather to a leader and taper.
+- Layers: `layerLocks` aims to set crossing locks 0.9 mm apart (crowded child cards are dropped, corners
+  eased); `occludeLocks` darkens a lock by what lies over it. Both run in the worker, not per frame.
+- Shader: wider strand groups, darker grooves, a rounded lock normal, dark gaps in the shade too. No new
+  sampler. Cache key `-v16hair-` (now `-v18hair-`, depth `-v5hairdepth`).
+- The forehead lock is one tapered S with a turned tip and a finer lock beside it, instead of a stubby fork.
+- Triangles, levels 0 / 1 / 2: 30568 / 14360 / 4954 (before 35272 / 14600 / 5034).
+
+Still open:
+- Level 0 in profile still has a few 1 to 2 mm notches along the crest, and from the left one small hoop
+  of hair on top. The steps are smaller than before, not gone.
+- A few square lock ends show at the sides and back; the hairline right of the forehead lock is a flat hatch.
+- Low and level 1 show small dark flecks near the whorl. No frame time was measured this round.
+
+## v3 join: form, skin and hair together
+- Mouth: the corner lines, shades and lip ends were moved in to the new, narrower mouth corner.
+- Neck: relief eased by up to 72 % low down; it read as gooseflesh in raking light.
+- Forehead lines: 85 % strength on the large maps, 45 % on the small ones (Low), where they read as creases of age.
+- Hair in wind: where locks lie on the head they now sway together and hardly in or out. Each lock moving at its
+  own pace had pushed neighbours 0.9 mm apart through each other, which showed as square chips.
+- Side and back locks start narrow and widen over 62 mm; fine loose locks sit lower on the crest; under cards
+  on top are held below the outer surface, which removed the hoop on the left.
+
+Head cost, Intel UHD, 1080p, before / after ms: Low 0.7 m 4.0 / 3.9, 1.5 m 2.6 / 2.5, game camera 0.5 / 0.5;
+High 0.7 m 11.2 / 9.9, 1.5 m 7.6 / 7.2. High at the game camera and Medium were not measured.
+Triangles, level 0 / level 1: 30612 / 14362 (before 35272 / 14600).
+
+Still open:
+- Small notches along the crest in profile (High), and a few short square ends at the sides and back.
+- Low and level 1: a few small chips and blunt lock ends at the back and one at the temple, far fewer than before.
+- Level 2 seen close (it is made for far away) has angular curls.
+- Hairline right of the forehead lock is a flat hatch in close-up.
+- Shut upper lids are smoother than the skin round them.
+
+## v3 repair: lids, Low skin, lock order
+- Shut lids (`patchLidSkin`): every lid point ends at the radius of the margin on its meridian, so no step or
+  ledge is left. Lash edge and fold shade fade toward both corners. The skin round the eye uses the same shadow
+  lookup shift as the lid (by distance), so a nose shadow no longer breaks off at the inner corner.
+- Small maps (`coarse`): pore and net relief cut to 0.1, lumps and creases eased, nose-to-mouth fold x0.45. The
+  detail stays in colour and roughness. Large maps are unchanged.
+- Lock order: after `layerLocks` a card's strand id is its rank (101 outermost). The hair vertex shader moves only
+  the depth of a lock toward the camera by that rank (up to 45 mm at the back, less in front, none with goggles on),
+  so locks that run through each other show no cut. The shadow pass does not do this.
+- Level 1: locks starting on the side, curtains too, start as a point.
+- Shell: levels 0 and 1 stand higher under the crest and farther down its sides (`crest` in `shellField`), which
+  closes most of the bright specks against the sky (two small ones are left at 34-right). Level 2 keeps the old shell: its few locks would sink in it.
+- The cost of the added vertex work was not measured. Triangles and samplers are unchanged.
+
+## v3 crest: the notched outline in profile
+Cause (found by colouring each lock by its id; with the alpha cut switched off the notches stayed, so it was form):
+- Notches: every lock crosses the crest as a flat bar 13 to 19 mm wide. Locks start at uneven distances from the
+  part, so at the outline they were still climbing, up to 3.3 mm apart, with the solid mass 3.7 mm lower between.
+- Dark chip over the ear: two locks cutting through each other. The lift by rank was smaller there than their depth difference.
+- Temple: the tail of one lock flicked 30 mm straight out from under its neighbours, seen end on as a square stub.
+
+Fix (levels 0 and 1; level 2 keeps its old form):
+- `crestAt` is a band over the top, by place. In it all outer locks lie 0.8 to 1.3 mm under the hair's outer surface,
+  the shell 2 mm under it, and one smooth, slowly uneven strip (`buildCrest`) makes the outline. It replaces the
+  shell's first three rows. Seven single flyaway hairs stand 1 to 3 mm over it at level 0 (`buildFlyaways`).
+- `orderLocks`: only locks that cross need different layers, so the steps between layers are larger than one rank each.
+- New vertex attribute `aUnder` (direction and distance to the outer surface): the shader takes that distance out of a
+  lock's depth first, so only the layer decides which lock is seen. Lift in front is now up to 30 mm. Depth only.
+- Tails by the temples stay down; corners where the crest band ends are eased.
+- `tests/hair-outline.js` now models the shader's depth lift. No limit was changed.
+
+Triangles, level 0 / 1 / 2: 30796 / 14448 / 4952 (before 30612 / 14362 / 4952). No new samplers. One more
+four-float vertex attribute. Frame time was not measured.
+
+Still open:
+- High, close up: a few dark flecks 1 to 3 mm wide on the left side and at the back, and one on the right side.
+- Low: a blunt light lock end at the right temple and a few blunt pieces at the back.
+- Behind the whorl two narrow gaps show the shell's flat streaks.
+- Not checked: the goggles worn (the lift is off then, as before).
+
+## v3 lines: brow hairs and readable lines (High)
+- Brows, level 0 (`headEye.js`, `headBrow.js`): faint fine hairs three to a card under single dark ones, along
+  `browGrow` (nearly upright at the inner end, then sweeping out). `browDensity` thins both ends. The painted
+  layer follows the same growth (`browRise`) and is lighter, so skin shows between hairs. 2724 triangles for
+  both brows (before 2496).
+- Lines (`headTexture.js`, maps over 512 only, so Medium has them too): lid and under-eye creases, nose-to-mouth
+  fold, lips, crow's feet, neck and pores are about 1.3 to 2 times as deep, with more shade in the hollows.
+  Forehead lines are raised less: at 1.6 times they read as age. Small maps (Low) are unchanged.
+- Shut lids (`patchLidSkin`, High and Ultra): arc creases, cross creases and grain worked out on the lid.
+- Program keys: `caller-face-v5-`, `caller-brow-s2`, `caller-lash-s2`. No new map or sampler.
+- Open: level 1 brows (Low, and farther off on High) keep the old cards and a blunter inner end; a dark patch stays
+  at the inner corner of a shut eye; frame time was not measured.
+
+## v3 join: crest and lines together
+- Crest strip: 9 columns by 18 rows (before 7 by 24). From the front and the back the wide columns were a flat top
+  with corners. 324 triangles (before 336).
+- Hanging hair at the sides and the back: the depth lift now also takes out up to 5 mm of a lock's distance under the
+  outer surface (`hUn`, headHairShade.js; key `-v20hair-`; same model in tests/hair-outline.js). It clears the dark
+  fleck on the right side and the steps low at the back on High. The whole distance was tried: it drew dark, deep
+  locks on top.
+- Level 1: a lock that starts on the side rises to its layer over 4 to 30 mm (before 12 to 48), while it is still
+  narrow, so most of them start as a point and not as a square.
+- Level 1 brows and the painted brow of small maps thin out at the inner end and grow as level 0 does (`browGrow`).
+
+Still open:
+- Low from behind: several locks still end or start in a straight cut; one light one at the right temple.
+- Low: a small dark fleck on the right side. High: a few flecks 1 to 3 mm wide on the left side and at the fringe.
+- Shut lids: faint upright streaks between brow and lid, a dark patch at the inner corner.
+- Frame time was not measured.
+
+## v3 repair: flat cap, temple lock, straight cuts (Low from behind)
+Causes:
+- Flat cap: the hair's outer surface runs level over the part and turns down within 15 mm on his left. The crest strip followed it.
+- Straight cuts, and the light lock at the right temple: locks cut off by a neighbour in depth, not real ends. A lock standing
+  proud of the surface was never set back to it; a wide flat card sags up to 2.4 mm under the round surface; wide
+  neighbours were not found by `orderLocks` (cells of 10 mm), so they shared a layer.
+- In wind: the phase of the sway jumped at the middle of the head and tore the locks down the back across.
+
+Fix:
+- `crestDip`: a dip along the part between two rounded sides. Locks, shell and strip all follow it. Strip: 12 columns by
+  16 rows, closer where the outline turns; cells deep in the hair are left out.
+- `orderLocks`: cells of 24 mm, 3 mm of room for swing where the hair hangs. `aUnder` holds the sag and negative distances.
+- Shader: twice the depth lift or more per layer, distances taken out both ways (85 percent) and less the sway. On Low,
+  loose strands keep to the edge of their lock (`HAIR_IN`, `HAIR_OUT`). The sway's phase is smooth across the middle.
+- Keys `-v21hair-`, `-v6hairdepth`. Same lift model in tests/hair-outline.js. No limit was changed.
+
+Triangles, level 0 / 1 / 2: 30790 / 14442 / 4952. No new samplers.
+
+Still open:
+- Low, right side: a small spur at the temple, two short stubs behind the ear, a faint dotted strand along the forehead's edge.
+- Low, back three-quarter: one dark gap with a straight top at the right. A few bends are still a little angular in wind.
+- High, left side: one short blunt piece over the ear.
+- Frame time was not measured.
+
+## v3 skin, brows and portrait view
+- New view `face-portrait` (tools/views/look-face.json): camera at eye height on the head's own axes, 2 m ahead, 9.5 degree
+  lens, no HUD. `face-front` is unchanged (0.62 m, 30 degrees: it stretches the face).
+- Rough dark patch on the forehead beside the hairline: the own shadow's bias was taken from the relief normal, so each
+  pore fell in or out of the hair's shadow by itself. The skin now takes it from the smooth normal (`headSkin.js`).
+- Skin: colour blotches and grain at under half; beard shaved to a faint cool cast (`beardCover` unchanged); lines of
+  forehead, eyes and nose-to-mouth fold shallower with less paint; diffuse light follows the relief less, the highlight
+  still follows it fully, so pores show there. Colour zones, freckles and moles stay.
+- Brows: about a tenth taller (upward: centre line up 0.4 mm), darker, wider hairs, a stronger painted under-layer; no single dark hairs in the first part (half of the fine cards drew as dark spikes by their seed).
+- Shut eye: the inner corner (6 to 14 mm round it) turns to plain lid skin facing forward; the dark patch is gone.
+- Keys `caller-face-v6-`, `caller-brow-s3`. No new sampler, map or card count. Frame time was not measured.
+
+## v3 round form: volume instead of planes
+From the front the face was a V with a straight jaw, a flat forehead and flat cheeks. Same eyes (lid margins did not
+move), nose, mouth and proportions; new volume between them.
+- `headCage.js`: jaw border and chin rows now follow one curve (chin 61 mm wide at y -103, was 48; jaw 108, was 101;
+  cheekbones 136, was 135). Cheek columns fuller, forehead falls away to the temples, neck front rounder, fullest
+  lines of the lips farther forward, bridge edges lower.
+- `headSurface.js`: `form()` lost the temple crest, forehead pads, flat nose top, square chin and most of the cheek
+  hollow; it gained a round cheek, nose tip, wings and lip rolls. `ease()` also runs with `sideW` (temple,
+  cheekbone) and `softW` (lips, nose tip), whose few cage rows had left edges.
+- The skull under the hair moved 1.1 mm at most, the bare upper forehead up to 2.4 mm.
+- `tests/face-proportions.test.js`: chin width 54 to 66 (was 40 to 60) and jaw overhang 6 to 10.5 mm (was 4 to 8)
+  follow the new silhouette. No other limit changed.
+- Triangles (39160 / 10084 / 2646), samplers and shaders are unchanged, so no program key changed. Surface build
+  about 0.65 s against 0.52 s, one run each on a busy machine. Frame time was not measured.
+- Check form with `node tools/face-lab.mjs x mode=clay views=front,r34`.
+
+Still open:
+- The eyelids were not reshaped: they already lie on the lid sphere, and a change there risks the blink.
+- In front light the forehead still reads fairly even; its curve shows in side light.
+
+## v3 round 15: the round front view
+From the front the hair is now one round shape: a V at a part near the middle, two high domes, sides that bow out to
+the cheekbones and turn in at the jaw. The face itself is untouched.
+- `hairGroom.js`: the volume over the top is a squared-off dome less a groove along the part (`DOME`, `partGroove`,
+  `hairHeight`); the hanging hair follows a table of the outline by height (`BOW`, `hullR`). The part runs 6 mm to his
+  left (before 20). The hairline is one soft arch (before M-shaped). The first three groups a side hang side by side
+  and face the front (`curtain.turn`). Seven locks fan out from the whorl. `settle` also keeps the ends to the outline.
+- `headHair.js`: wider locks and ends, no strays, crest strip 13 columns by 14 rows, softer shade in the gaps beside
+  the face, tapered starts behind the whorl.
+- `headHairShade.js`: a lock ends in one thick point, never thinner than a pixel. Key `-v21hair-`. No new sampler.
+
+Triangles, level 0 / 1 / 2: 34022 / 14942 / 5560 (before 30784 / 14436 / 4952). Limits unchanged.
+
+Tests changed to the new shape: the hairline test (arch, not M), the part test (3 to 12 mm to his left), and the locks
+over the top (up to 46 mm off the skull, before 33; new: under 3 mm off the hair's own surface). New test: the round
+front view. `tests/hair-outline.js` follows the shader's new depth lift.
+
+Still open:
+- High: thin, slightly frayed ends at the jaw; a small ear sliver on each side from the front; a few dark flecks at
+  the fringe and the left side.
+- Low from behind: some locks still start or end in a straight cut.
+- Straight from behind the top is a little flat between the domes.
+- Frame time was not measured.
+
+## v3 round head: face, hair and repairs joined
+The round hair replaces the older dip over the part (`crestDip` is gone, its strip and layer work stays). Tuned together:
+- V at the part: the groove (`partGroove`) runs on past the whorl, so the far side of the crown no longer fills it.
+- Ends: a lock is one solid shape that narrows over its last third to a point (`hairLock`: no strand groups breaking off, no
+  one-pixel tails); child cards gather into their lock (`conv`). No loose hairs over the crest.
+- The two hooks at the temples are now one lock a side: off the part, past the temple, down before the ear to a curl at the
+  jaw, turned to the front. They cover the ears from the front.
+- Locks cut off square at the cheekbone: at the side facing the camera the depth lift keeps its layers to the ends
+  (`hSide`). Over the front of the crown the distance under the surface is not taken out (it cut locks to chips), and it
+  fades sooner on locks that face away (a dark speck on the far temple).
+- Shell cells beside the forehead (dark squares at the hairline) and those under the crest strip are left out; the strip has
+  16 columns by 14 rows for them (13 at level 1).
+- Wind and motion carry hanging hair out of the outline by half as much.
+- Level 1: deeper waves (1.4), fewer segments. Keys `-v22hair-`, `-v7hairdepth`. No new sampler.
+
+Triangles, level 0 / 1 / 2: 34132 / 14948 / 5472. Limits unchanged.
+Tests: the front locks are two and end at the jaw (before three, ending over the brows); `tests/hair-outline.js` follows
+the shader's depth lift. No limit was loosened.
+
+Still open:
+- Low: a few small dark nicks where wide locks cross; the crest shows slight corners close up.
+- In wind a curl on his right side stands out from the outline at the jaw as a loop.
+- High: a few fine frayed ends at the jaw. Frame time was not measured.

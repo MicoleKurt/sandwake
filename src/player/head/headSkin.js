@@ -21,8 +21,7 @@ vec3 faceSkinIrr( vec3 ndl, vec3 col ) {
 	vec3 Lc = sh > 0.002 ? col / sh : gCSun;
 	vec3 shT = pow( vec3( sh ), vec3( 0.96, 1.0, 1.04 ) );
 	// Round 6: a little more red wrap (warmth at the terminator and in thin, curved parts).
-	// v3: hardly any on flat or hollow skin, where it lit the eye sockets orange.
-	vec3 w = vec3( 0.21, 0.085, 0.045 ) * ( 0.32 + 1.5 * vCurv );
+	vec3 w = vec3( 0.17, 0.085, 0.05 ) * ( 0.5 + 2.0 * vCurv );
 	vec3 diff = clamp( ( ndl + w ) / ( 1.0 + w ), 0.0, 1.0 );
 	return Lc * diff * shT;
 }
@@ -46,19 +45,12 @@ export function patchSkin(mat, o) {
         'vec3 irradiance = dotNL * directLight.color;',
         `vec3 irradiance = dotNL * directLight.color;
 	vec3 skinNG = dot( vNormal, vNormal ) > 1e-12 ? normalize( vNormal ) : geometryNormal;
-	// (Close together: with red on the smooth normal alone every pore's far wall was an orange speck.)
-	vec3 skinNR = normalize( mix( skinNG, geometryNormal, 0.62 ) + 1e-6 );
-	vec3 skinNM = normalize( mix( skinNG, geometryNormal, 0.82 ) + 1e-6 );
-	vec3 skinIrr = faceSkinIrr( vec3( dot( skinNR, directLight.direction ), dot( skinNM, directLight.direction ), dot( geometryNormal, directLight.direction ) ), directLight.color );
-	{
-		// Round 12: a low sun behind him lights a thin warm edge of the skin, as it does the hair.
-		float rimV = 1.0 - clamp( dot( skinNG, geometryViewDir ), 0.0, 1.0 );
-		skinIrr += gCSun * gCMain * vec3( 1.0, 0.62, 0.38 ) * 0.3 * rimV * rimV * rimV * clamp( - dot( geometryViewDir, directLight.direction ), 0.0, 1.0 );
-	}${
+	vec3 skinNM = normalize( mix( skinNG, geometryNormal, 0.5 ) + 1e-6 );
+	vec3 skinIrr = faceSkinIrr( vec3( dot( skinNG, directLight.direction ), dot( skinNM, directLight.direction ), dot( geometryNormal, directLight.direction ) ), directLight.color );${
     o.thin
       ? `
 	// Thin parts (ear rim and lobe, lid edges) glow red against a low sun behind them.
-	skinIrr += vThin * gCSun * vec3( 1.0, 0.3, 0.16 ) * 0.34 * clamp( ( - dot( skinNG, directLight.direction ) - 0.1 ) / 0.9, 0.0, 1.0 );`
+	skinIrr += vThin * gCSun * vec3( 1.0, 0.3, 0.16 ) * 0.11 * clamp( ( - dot( skinNG, directLight.direction ) - 0.1 ) / 0.9, 0.0, 1.0 );`
       : ''
   }`,
       )
@@ -87,7 +79,7 @@ export function patchSkin(mat, o) {
     fs = fs.replace(
       'reflectedLight.indirectDiffuse *= vAO;',
       // Coloured occlusion, and warm bounce from the sand on the under-planes (brow, nose, chin).
-      'reflectedLight.indirectDiffuse *= pow( vec3( vAO ), vec3( 0.93, 0.98, 1.0 ) );\n\t{\n\t\t// Round 7: skin in shade keeps its own hue: half of the sand\'s orange is taken out of the\n\t\t// ambient light (under the brows and eyes it read as eye shadow).\n\t\tvec3 skL = vec3( 0.2126, 0.7152, 0.0722 );\n\t\tvec3 skN = diffuseColor.rgb * dot( reflectedLight.indirectDiffuse, skL ) / max( dot( diffuseColor.rgb, skL ), 1e-4 );\n\t\treflectedLight.indirectDiffuse = mix( reflectedLight.indirectDiffuse, skN, 0.6 );\n\t}\n\t{\n\t\tvec3 skW = inverseTransformDirection( normal, viewMatrix );\n\t\treflectedLight.indirectDiffuse += diffuseColor.rgb * uCBounce * 0.11 * max( 0.0, - skW.y ) * vAO;\n\t}',
+      'reflectedLight.indirectDiffuse *= pow( vec3( vAO ), vec3( 0.93, 0.98, 1.0 ) );\n\t{\n\t\t// Round 7: skin in shade keeps its own hue: half of the sand\'s orange is taken out of the\n\t\t// ambient light (under the brows and eyes it read as eye shadow).\n\t\tvec3 skL = vec3( 0.2126, 0.7152, 0.0722 );\n\t\tvec3 skN = diffuseColor.rgb * dot( reflectedLight.indirectDiffuse, skL ) / max( dot( diffuseColor.rgb, skL ), 1e-4 );\n\t\treflectedLight.indirectDiffuse = mix( reflectedLight.indirectDiffuse, skN, 0.6 );\n\t}\n\t{\n\t\tvec3 skW = inverseTransformDirection( normal, viewMatrix );\n\t\treflectedLight.indirectDiffuse += diffuseColor.rgb * uCBounce * 0.05 * max( 0.0, - skW.y ) * vAO;\n\t}',
     );
     // The nostril lining (occlusion under 0.35 is only used there) falls off to a warm dark.
     fs = fs.replace('#include <color_fragment>', '#include <color_fragment>\n\tdiffuseColor.rgb = mix( vec3( 0.3, 0.15, 0.1 ), diffuseColor.rgb, smoothstep( 0.44, 0.54, vAO ) );\n\tdiffuseColor.rgb *= mix( vec3( 0.1, 0.045, 0.033 ), vec3( 1.0 ), smoothstep( 0.22, 0.54, vAO ) );\n\t// At night and deep in shade the face sits with the sand and the cloth round it.\n\tdiffuseColor.rgb *= mix( 0.6, 1.0, clamp( dot( uCBounce, vec3( 0.3, 0.59, 0.11 ) ) * 4.0, 0.0, 1.0 ) );');
@@ -116,18 +108,17 @@ export function patchSkin(mat, o) {
 		float gn = fpNoise( pu * 0.22 + 3.3 ) * 0.6 + fpNoise( pu * 0.5 + 1.7 ) * 0.4;
 		roughnessFactor = clamp( roughnessFactor + 0.09 * ( gn - 0.5 ) * fadeM, 0.2, 0.95 );
 		// Round 5: the grain also breaks the colour a little (fine variation at portrait distance).
-		diffuseColor.rgb *= 1.0 - 0.11 * fadeM * ( gn - 0.5 ) * vec3( 0.8, 1.0, 1.1 );
+		diffuseColor.rgb *= 1.0 - 0.07 * fadeM * ( gn - 0.5 ) * vec3( 0.8, 1.0, 1.1 );
 		// Round 6: a coarser pore layer (about 0.8 mm cells, clustered by the grain) that still
 		// reads at 0.6 m: small dark pits that also raise the roughness, so the sheen breaks up.
 		{
-			// (Round 12: turned, and the finer layer turned again: on one lattice the pits stood in rows.)
-			vec2 pq = mat2( 0.82, 0.57, - 0.57, 0.82 ) * pu * 0.42;
+			vec2 pq = pu * 0.42;
 			float fadeQ = 1.0 - smoothstep( 0.55, 1.25, fw * 0.42 );
 			if ( fadeQ > 0.0 ) {
-				float pc = fpNoise( pq + 11.3 ) * 0.7 + fpNoise( mat2( 0.45, - 0.89, 0.89, 0.45 ) * pq * 1.9 + 4.1 ) * 0.3;
+				float pc = fpNoise( pq + 11.3 ) * 0.7 + fpNoise( pq * 1.9 + 4.1 ) * 0.3;
 				float pit = pow( 1.0 - pc, 4.0 ) * ( 0.6 + 0.8 * gn );
-				diffuseColor.rgb *= 1.0 - 0.17 * fadeQ * pit * vec3( 0.85, 1.0, 1.05 );
-				roughnessFactor = clamp( roughnessFactor + 0.24 * fadeQ * pit, 0.2, 0.95 );
+				diffuseColor.rgb *= 1.0 - 0.09 * fadeQ * pit * vec3( 0.85, 1.0, 1.05 );
+				roughnessFactor = clamp( roughnessFactor + 0.16 * fadeQ * pit, 0.2, 0.95 );
 			}
 		}
 		// Round 7: two days of stubble: hair ends 0.1 mm wide and half a millimetre long, lying down
@@ -148,12 +139,12 @@ export function patchSkin(mat, o) {
 					float h2 = fpHash( c * 0.0171 + 0.9 + float( i ) * 0.31 );
 					// Merge: every hair its own length, lean and strength, in uneven patches.
 					float h3 = fract( h1 * 13.7 + h2 * 5.3 );
-					float ln = 0.09 + 0.2 * h3 * h3 + 0.05 * h2;
+					float ln = 0.1 + 0.3 * h3 * h3 + 0.06 * h2;
 					float dx = abs( q.x - ( 0.25 + 0.5 * h1 ) - ( h2 - 0.5 ) * 1.7 * ( q.y - 0.5 ) );
 					float dy = abs( q.y - ( 0.4 + 0.2 * h2 ) );
-					st = max( st, step( fract( h1 * 7.3 + h2 * 3.1 ), brd * ( 0.35 + 0.85 * fpNoise( mmv * 0.32 + 7.7 ) ) ) * ( 0.55 + 0.45 * h1 ) * ( 1.0 - smoothstep( 0.03, 0.14, dx ) ) * ( 1.0 - smoothstep( ln * 0.6, ln, dy ) ) );
+					st = max( st, step( fract( h1 * 7.3 + h2 * 3.1 ), brd * ( 0.35 + 0.85 * fpNoise( mmv * 0.32 + 7.7 ) ) ) * ( 0.55 + 0.45 * h1 ) * ( 1.0 - smoothstep( 0.05, 0.17, dx ) ) * ( 1.0 - smoothstep( ln * 0.6, ln, dy ) ) );
 				}
-				diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.06, 0.042, 0.032 ), 0.26 * st * fadeS * smoothstep( 0.03, 0.4, brd ) );
+				diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.045, 0.03, 0.022 ), 0.4 * st * fadeS * smoothstep( 0.03, 0.4, brd ) );
 			}
 		}
 		// Merge: fine upright folds on the lips and a soft wet light on the lower one (lip mask in blue).
@@ -163,17 +154,17 @@ export function patchSkin(mat, o) {
 			vec2 lq = vNormalMapUv * vec2( 243.0, 283.0 );
 			float fadeL = 1.0 - smoothstep( 0.12, 0.35, fw * 0.182 );
 			lq.x += 0.35 * ( fpNoise( lq * vec2( 0.5, 0.6 ) ) - 0.5 );
-			float fo = fpNoise( vec2( lq.x * 1.9, lq.y * 0.55 ) + 2.1 ) * 0.65 + fpNoise( vec2( lq.x * 3.9, lq.y * 1.0 ) + 9.4 ) * 0.35;
+			float fo = fpNoise( vec2( lq.x * 1.7, lq.y * 0.22 ) + 2.1 ) * 0.65 + fpNoise( vec2( lq.x * 3.6, lq.y * 0.4 ) + 9.4 ) * 0.35;
 			float cut = pow( 1.0 - fo, 2.5 );
 			lipH = - 0.00016 * cut * fadeL * lipM;
 			diffuseColor.rgb *= 1.0 - 0.16 * cut * fadeL * lipM;
 			roughnessFactor = clamp( roughnessFactor + ( 0.1 * cut - 0.1 * smoothstep( 0.6, 0.95, lipM ) ) * lipM, 0.2, 0.95 );
 		}
 		{
-			float pn = fade > 0.0 ? fpNoise( pu ) * 0.65 + fpNoise( mat2( 0.62, 0.78, - 0.78, 0.62 ) * pu * 2.3 + 7.1 ) * 0.35 : 1.0;
+			float pn = fade > 0.0 ? fpNoise( pu ) * 0.65 + fpNoise( pu * 2.3 + 7.1 ) * 0.35 : 1.0;
 			roughnessFactor = clamp( roughnessFactor + 0.14 * fade * pow( 1.0 - pn, 3.0 ), 0.2, 0.95 );
 			// Round 4: pores deep enough to read at portrait distance.
-			hP = -0.00011 * fade * pow( 1.0 - pn, 3.0 ) - 0.00009 * fadeM * ( gn - 0.5 );
+			hP = -0.00007 * fade * pow( 1.0 - pn, 3.0 ) - 0.00005 * fadeM * ( gn - 0.5 );
 			hP = mix( hP, lipH, step( 0.5, lipM ) );
 			diffuseColor.rgb *= 1.0 - 0.06 * fade * pow( 1.0 - pn, 4.0 );
 		}

@@ -18,7 +18,7 @@ import { runBake } from './headBake.js';
 import { patchSkin } from './headSkin.js';
 import { createFaceAnim } from './headAnim.js';
 import { patchHairMaterial, patchHairDepth, redrawHairAlpha, makeHairGeometry, createHairMotion } from './headHairShade.js';
-import { buildEyeGeometry, createEyeMaterial, buildLashGeometry, buildBrowGeometry, createLashMaterial, eyeCentreRig, marginPolys, patchLidVertex, patchLidSkin } from './headEye.js';
+import { buildEyeGeometry, createEyeMaterial, buildLashGeometry, buildBrowGeometry, createLashMaterial, eyeCentreRig, marginPolys, patchLidVertex } from './headEye.js';
 
 /** Level-of-detail distances (head to camera, metres) by tier: [level 0 below, level 1 below]. */
 const LOD_DIST = { low: [0, 10], medium: [1.5, 12], high: [2.2, 12], ultra: [2.6, 14] };
@@ -188,7 +188,6 @@ function create(ctx, d) {
     skinMat.onBeforeCompile = (sh, r) => {
       prev.call(skinMat, sh, r);
       patchLidVertex(sh, lidU);
-      patchLidSkin(sh);
     };
   }
   skinMat.customProgramCacheKey = () => `caller-face-${F.key}`;
@@ -480,7 +479,7 @@ function create(ctx, d) {
     inp.windIn = w ? (w.strength ?? 0) * 20 * Math.max(0, -(fwdW.x * (w.dir?.x ?? 0) + fwdW.z * (w.dir?.y ?? 0))) : 0;
     inp.low = tier === 'low';
     const o = anim.step(dt, inp);
-    lidU.uLidA.value.set(o.upper, o.lower, o.upperRad, o.squint * (1 - o.blink));
+    lidU.uLidA.value.set(o.upper, o.lower, o.upperRad, 0);
     lidU.uFaceIdle.value.set(o.brow, o.mouth);
     eyeU.uPupil.value = o.pupil;
     // Gaze: both eyes on one point (true vergence): the camera, or 6 m ahead and 60 mm low.

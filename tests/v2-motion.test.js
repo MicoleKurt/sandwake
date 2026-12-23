@@ -46,12 +46,12 @@ describe('v2-motion: tables', () => {
 
   it('contact length, contact and flight times as section 4', () => {
     const rows = [
-      [0.7, 0.685, 0.98, 0],
-      [1.4, 0.885, 0.63, 0],
-      [2.6, 0.695, 0.27, 0.098],
-      [4.25, 0.75, 0.176, 0.163],
-      [7.65, 0.86, 0.112, 0.161],
-      [9.0, 0.855, 0.095, 0.144],
+      [0.7, 0.695, 0.99, 0],
+      [1.4, 0.895, 0.64, 0],
+      [2.6, 0.705, 0.271, 0.094],
+      [4.25, 0.783, 0.184, 0.155],
+      [7.65, 0.885, 0.116, 0.158],
+      [9.0, 0.885, 0.098, 0.141],
     ];
     for (const [v, lc, contact, flight] of rows) {
       gaitParams(v, P);
@@ -127,13 +127,13 @@ describe('v2-motion: closed form', () => {
     const mid2 = pelvisCurve(P.beta / 2, P);
     const fl = pelvisCurve(P.beta / 2 + 0.25, P);
     expect(mid2).toBeLessThan(fl);
-    expect(Math.abs(fl - mid2 - 0.072)).toBeLessThan(0.072 * 0.15);
+    expect(Math.abs(fl - mid2 - 0.058)).toBeLessThan(0.058 * 0.15);
   });
 });
 
 describe('v2-motion: arms', () => {
   const a = { sh: 0, el: 0, out: 0, twist: 0, wr: 0, q: 0 };
-  it('opposite each other, right arm forward at left strike, a little further forward than back on the trunk', () => {
+  it('opposite each other, right arm forward at left strike, driven further back than forward, the elbow well behind the ribs', () => {
     gaitParams(4.25, P);
     const r0 = armPose(0.04, 4.25, 1, P.r, { ...a });
     const l0 = armPose(0.04, 4.25, -1, P.r, { ...a });
@@ -149,8 +149,10 @@ describe('v2-motion: arms', () => {
         back = Math.min(back, o.sh);
       }
       const deg = (0.5 * (fwd + back) * 180) / Math.PI;
-      expect(deg).toBeGreaterThan(0.5);
-      expect(deg).toBeLessThan(6);
+      expect(deg).toBeGreaterThan(-16);
+      expect(deg).toBeLessThan(-6);
+      // The elbow goes 15 cm or more behind the shoulder, on a trunk leaning forward.
+      expect(-0.29 * Math.sin(back - P.lean), `elbow v ${v}`).toBeGreaterThan(0.15);
       // The hand comes back to the hip: upper arm at sh (+ forward) on a trunk leaning forward,
       // the forearm turned forward from it by the elbow flexion.
       let hand = 9;
@@ -159,7 +161,7 @@ describe('v2-motion: arms', () => {
         const sh = o.sh - P.lean;
         hand = Math.min(hand, 0.28 * Math.sin(sh) + 0.26 * Math.sin(sh + o.el));
       }
-      expect(hand, `v ${v}`).toBeLessThan(0.08);
+      expect(hand, `v ${v}`).toBeLessThan(0.0);
     }
   });
 
@@ -412,7 +414,7 @@ describe('v2-motion: terrain factors', () => {
     expect(P.K1).toBeCloseTo(k10 * 0.56, 5);
     expect(P.beta).toBeGreaterThan(beta0);
     expect(T.slopeLean).toBeCloseTo(-0.3 * Math.atan(0.4), 5);
-    expect(T.base).toBeCloseTo(-0.028, 5);
+    expect(T.base).toBeCloseTo(-0.006, 5);
     gaitParams(3, P);
     terrainParams(P, 0, true, false, T);
     // A runner's stride on sand is short already at the slower pace he has there.

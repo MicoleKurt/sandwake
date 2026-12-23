@@ -11,7 +11,7 @@ const smooth = (a, b, x) => {
 };
 /** Is the card drawn at (u across 0..1, v along 0..1)? The core of hairLock() without its noise. */
 export function lockDrawn(u, v, rootF = 0.06) {
-  const cw = 0.38 * (0.12 + 0.88 * smooth(0, Math.min(0.36, Math.max(0.06, rootF * 4.4)), v)) * (0.16 + 0.84 * Math.pow(Math.min(1, Math.max(0, (1 - v) / 0.4)), 0.6));
+  const cw = 0.38 * (0.12 + 0.88 * smooth(0, Math.min(0.3, Math.max(0.04, rootF * 2.6)), v)) * (0.16 + 0.84 * Math.pow(Math.min(1, Math.max(0, (1 - v) / 0.4)), 0.6));
   return Math.abs(u - 0.5) < cw && v > 0.02 && v < 0.9;
 }
 

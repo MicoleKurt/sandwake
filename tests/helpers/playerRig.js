@@ -69,8 +69,9 @@ export async function createPlayerRig() {
   };
 
   /**
-   * @param {{ hz?: number, surface?: string, end: number, keys: (t: number) => string[], walk?: boolean, hold?: number, down?: { x: number, z: number } }} o
+   * @param {{ hz?: number, surface?: string, end: number, keys: (t: number) => string[], walk?: boolean, hold?: number, each?: (B: object, p: object, t: number) => void, down?: { x: number, z: number } }} o
    *   `hold`: after each frame, this many more on a stopped clock; `held` is how far they moved the pelvis
+   *   `each`: called every frame with the bones (world matrices up to date), the player and the time
    *   `down`: start there on the real ground and head down the slope; else flat ground
    * @returns {{ t: number, v: number, pelvis: number, knee: Record<number, number>, planted: Record<number, boolean> }[]}
    */
@@ -129,6 +130,7 @@ export async function createPlayerRig() {
       for (let i = 0; i < (o.hold ?? 0); i++) player.update(0, clock);
       if (o.hold) rider.group.updateMatrixWorld(true);
       const held = o.hold ? a.setFromMatrixPosition(B.pelvis.matrixWorld).y - y : 0;
+      o.each?.(B, p, t);
       rec.push({
         held,
         t, v: Math.hypot(p.velocity.x, p.velocity.z), pelvis: y - p.position.y,
@@ -138,5 +140,5 @@ export async function createPlayerRig() {
     }
     return rec;
   }
-  return { run, events };
+  return { run, events, rider };
 }

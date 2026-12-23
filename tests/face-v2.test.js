@@ -249,42 +249,6 @@ describe('v2 life (spec 3)', () => {
     const p = a.step(1 / 60, { day: 1 });
     expect(p.blink).toBe(0);
   });
-  it('the eyes never hold dead still, away from a camera too, and stay inside their limits (v3)', () => {
-    const a = createFaceAnim(9);
-    let still = 0;
-    let worst = 0;
-    let py = 9;
-    for (let i = 0; i < 60 * 40; i++) {
-      const o = a.step(1 / 60, { day: 1, lead: GAZE_LIMIT.yaw });
-      expect(Math.abs(o.gazeYaw)).toBeLessThanOrEqual(GAZE_LIMIT.yaw + 1e-9);
-      expect(o.gazePitch).toBeGreaterThanOrEqual(-GAZE_LIMIT.down - 1e-9);
-      still = o.gazePitch === py ? still + 1 / 60 : 0;
-      py = o.gazePitch;
-      worst = Math.max(worst, still);
-    }
-    expect(worst).toBeLessThan(1);
-  });
-  it('wind narrows the eyes by degrees; a look down lowers both lids, a blink still closes them (v3)', () => {
-    const settle = (windIn) => {
-      const a = createFaceAnim(4);
-      let sum = 0;
-      for (let i = 0; i < 60 * 30; i++) sum += a.step(1 / 60, { day: 0, windIn }).squint;
-      return sum / (60 * 30);
-    };
-    expect(settle(4)).toBeLessThan(0.02);
-    expect(settle(10)).toBeGreaterThan(settle(7));
-    expect(settle(16)).toBeGreaterThan(settle(10));
-    const a = createFaceAnim(4);
-    a.set({ squint: 0, blink: 0, gaze: [0, 0] });
-    const lower = a.step(1 / 60, { day: 1 }).lower;
-    a.set({ gaze: [0, -0.3] });
-    const o = a.step(1 / 60, { day: 1 });
-    expect(o.lower).toBeLessThan(lower);
-    expect(o.upperRad).toBeGreaterThan(0);
-    a.set({ blink: 1 });
-    a.step(1 / 60, { day: 1 });
-    expect(o.upper + o.lower).toBeCloseTo(1, 5);
-  });
   it('pupils: small facing the sun, wide at night', () => {
     const a = createFaceAnim(2);
     let o;

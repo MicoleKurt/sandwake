@@ -148,8 +148,7 @@ const HCV = `vec3( ${HC.x.toFixed(4)}, ${HC.y.toFixed(4)}, ${HC.z.toFixed(4)} )`
 /**
  * Lid motion in the vertex shader, shared by skin and lashes (spec 3, blink and squint): each
  * moving vertex turns about its eye centre along its own meridian. aLid = (signed weight,
- * fissure height at this alpha); uLidA = (upper share, lower share, upper extra radians, squint:
- * the cheek lifts under the eye with it).
+ * fissure height at this alpha); uLidA = (upper share, lower share, upper extra radians, 0).
  */
 export const LID_VERTEX_GLSL = /* glsl */ `
 attribute vec2 aLid;
@@ -163,8 +162,7 @@ vec3 faceIdle( vec3 p ) {
 	float sd = q.x >= 0.0 ? 1.15 : 0.85;
 	float br = exp( - pow( ( ax - 29.0 ) / 21.0, 2.0 ) - pow( ( q.y - 17.0 ) / 8.5, 2.0 ) ) * smoothstep( 48.0, 70.0, q.z );
 	float mo = exp( - pow( ( ax - 26.0 ) / 9.0, 2.0 ) - pow( ( q.y + 66.0 ) / 9.0, 2.0 ) ) * smoothstep( 58.0, 76.0, q.z );
-	float ck = exp( - pow( ( ax - 35.0 ) / 15.0, 2.0 ) - pow( ( q.y + 23.0 ) / 8.0, 2.0 ) ) * smoothstep( 40.0, 62.0, q.z );
-	return vec3( sign( q.x ) * 0.45 * mo * uFaceIdle.y, br * uFaceIdle.x * sd + mo * uFaceIdle.y / sd + 1.1 * ck * uLidA.w, - 0.5 * ck * uLidA.w ) * 0.001;
+	return vec3( sign( q.x ) * 0.45 * mo * uFaceIdle.y, br * uFaceIdle.x * sd + mo * uFaceIdle.y / sd, 0.0 ) * 0.001;
 }
 float lidTh;
 vec3 lidK;
@@ -200,22 +198,6 @@ export function patchLidVertex(sh, lidU) {
     .replace('#include <common>', `#include <common>\n${LID_VERTEX_GLSL}`)
     .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n\tlidSetup( position );\n\tif ( lidTh != 0.0 ) objectNormal = lidTurn( objectNormal );')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tif ( lidTh != 0.0 ) transformed = lidC + lidTurn( transformed - lidC );\n\ttransformed += faceIdle( position );');
-}
-
-/**
- * The skin a blink stretches (between the margin and the fold) is drawn as plain lid skin: its few
- * millimetres of map, pulled over the eyeball, came out as streaks and dripping brow colour.
- */
-export function patchLidSkin(sh) {
-  sh.vertexShader = sh.vertexShader
-    .replace('#include <common>', '#include <common>\nvarying float vLidS;\nvarying float vLidW;')
-    .replace('if ( lidTh != 0.0 ) objectNormal = lidTurn( objectNormal );', 'if ( lidTh != 0.0 ) objectNormal = lidTurn( objectNormal );\n\tvLidW = aLid.x;\n\tvLidS = smoothstep( 0.0, 0.3, aLid.x ) * smoothstep( 0.12, 0.6, uLidA.x );\n\t// (It lies on the ball, a little clear of it, lit as a ball is and not as the inside of a fold.)\n\tif ( vLidS > 0.0 ) objectNormal = normalize( mix( objectNormal, normalize( lidTurn( position - lidC ) ), 0.7 * vLidS ) );')
-    .replace('#include <project_vertex>', `if ( vLidS > 0.0 ) {\n\t\tvec3 lq = position - lidC;\n\t\ttransformed += normalize( lidTurn( lq ) ) * max( 0.0, ${((EYE.lidR + 0.5) / 1000).toFixed(5)} - length( lq ) ) * vLidS;\n\t\tvAO = mix( vAO, 0.92, 0.8 * vLidS );\n\t}\n#include <project_vertex>`);
-  sh.fragmentShader = sh.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying float vLidS;\nvarying float vLidW;')
-    .replace('#include <color_fragment>', `#include <color_fragment>\n\tdiffuseColor.rgb = mix( diffuseColor.rgb, ${glslVec3(PAL.lid.map((v, i) => 0.6 * v + 0.4 * PAL.ref[i]))}, 0.72 * vLidS );\n\t// (Round 12: shut, the lid keeps its dark edge at the lashes and a soft shade in its fold.)\n\tdiffuseColor.rgb *= 1.0 - vLidS * ( 0.62 * smoothstep( 0.9, 1.0, vLidW ) + 0.2 * smoothstep( 0.1, 0.3, vLidW ) * ( 1.0 - smoothstep( 0.35, 0.65, vLidW ) ) );`)
-    .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * ( 1.0 - 0.9 * vLidS );'))
-    .replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * ( 1.0 - 0.9 * vLidS );');
 }
 
 const EYE_VERT = /* glsl */ `
@@ -291,9 +273,7 @@ vec3 eyeAlbedo( out float cornea, out float shade, out float tear ) {
 		float f2 = exp( - pow( ( ph + 1.68 ) / 0.09, 2.0 ) - pow( ( rr - 0.5 ) / 0.06, 2.0 ) );
 		iris = mix( iris, ${glslVec3(PAL.limbus)}, 0.6 * max( f1, f2 ) );
 	}
-	iris = mix( iris, ${glslVec3(PAL.limbus)}, 0.85 * smoothstep( 0.72, 1.0, r ) );
-	// (v3: a real iris is a dark thing in a shaded socket; this one glowed.)
-	iris *= 0.95;
+	iris = mix( iris, ${glslVec3(PAL.limbus)}, 0.82 * smoothstep( 0.74, 1.0, r ) );
 	// The iris is a shallow bowl: the lid shades its top, the light gathers low.
 	iris *= 0.74 + 0.42 * smoothstep( 0.55, -0.75, dir.y * rr );
 	iris = mix( iris, ${glslVec3(PAL.pupil)}, 1.0 - smoothstep( rp - 0.03, rp + 0.03, r ) );
@@ -301,11 +281,11 @@ vec3 eyeAlbedo( out float cornea, out float shade, out float tear ) {
 	vec3 d = normalize( P );
 	float rS = length( P.xy ) / ${IR};
 	float side = abs( d.x ) / max( length( d.xy ), 1e-4 );
-	vec3 scl = ${glslVec3(PAL.sclera)} * 0.5;
-	scl = mix( scl, ${glslVec3(PAL.scleraCorner)} * 0.6, 0.9 * smoothstep( 1.1, 1.9, rS ) * ( 0.35 + 0.65 * side ) );
+	vec3 scl = ${glslVec3(PAL.sclera)} * 0.68;
+	scl = mix( scl, ${glslVec3(PAL.scleraCorner)} * 0.72, 0.9 * smoothstep( 1.1, 1.9, rS ) * ( 0.35 + 0.65 * side ) );
 	float vein = exp( - pow( ( eNoise( d.xy * 9.0 + vec2( rS * 2.5, vSide * 3.0 ) ) - 0.5 ) / 0.035, 2.0 ) ) * smoothstep( 1.3, 1.8, rS ) * side;
 	scl = mix( scl, vec3( 0.39, 0.12, 0.09 ), 0.3 * vein );
-	float onIris = ( 1.0 - smoothstep( 0.9, 1.13, r ) ) * step( 0.0, P.z );
+	float onIris = ( 1.0 - smoothstep( 0.97, 1.1, r ) ) * step( 0.0, P.z );
 	vec3 col = mix( scl, iris, onIris );
 	// The lids' shadow on the eyeball, from the margins the lids are built on (moving with the
 	// blink and squint).
@@ -326,17 +306,15 @@ vec3 eyeAlbedo( out float cornea, out float shade, out float tear ) {
 	float loE = lo + uLidA.y * gap;
 	float du = ( upE - be ) * ${EYE.r.toFixed(1)};
 	float dl = ( be - loE ) * ${EYE.r.toFixed(1)};
-	// In a blink the clear front of the ball stood through the lid as a black dot: under it, no ball.
-	if ( uLidA.x > 0.4 && ( du < - 1.2 || dl < - 1.2 ) ) discard;
 	tear = smoothstep( 0.1, 0.3, dl ) * ( 1.0 - smoothstep( 0.3, 0.75, dl ) );
-	shade = ( 0.2 + 0.8 * smoothstep( -0.2, 5.4, du ) ) * ( 0.72 + 0.28 * smoothstep( 0.0, 1.5, dl ) );
+	shade = ( 0.32 + 0.68 * smoothstep( -0.2, 4.2, du ) ) * ( 0.72 + 0.28 * smoothstep( 0.0, 1.5, dl ) );
 	// The white turns into shade toward both corners (a ball in its socket, not a flat sticker).
 	shade *= 0.55 + 0.45 * smoothstep( 0.0, 0.62, min( al - ${(EYE.alphaM + 0.16).toFixed(4)}, ${EYE.alphaL.toFixed(4)} - al ) );
 	// The pink corner: whatever shows of the ball there is flesh, not white, and it stands forward
 	// into the light (round 8: a dark slit there made the eyes look small and far apart).
 	float car = 1.0 - smoothstep( ${(EYE.alphaM + 0.18).toFixed(4)}, ${(EYE.alphaM + 0.36).toFixed(4)}, al );
-	col = mix( col, ${glslVec3(PAL.caruncle)}, 0.85 * car );
-	shade = mix( shade, 0.68, car );
+	col = mix( col, ${glslVec3(PAL.caruncle)}, 0.9 * car );
+	shade = mix( shade, 0.86, car );
 	shade *= mix( 0.35, 1.0, smoothstep( -0.4, 0.2, du ) ) * mix( 0.85, 1.0, smoothstep( -0.4, 0.2, dl ) );
 	return col;
 }
@@ -388,7 +366,7 @@ export function createEyeMaterial(o) {
     let fs = sh.fragmentShader.replace('#include <common>', `#include <common>\n${o.tier().refract ? '#define EYE_REFRACT\n' : ''}${EYE_FRAG}`);
     fs = fs
       .replace('#include <color_fragment>', '#include <color_fragment>\n\tfloat eCornea;\n\tfloat eShade;\n\tfloat eTear;\n\tdiffuseColor.rgb = eyeAlbedo( eCornea, eShade, eTear );\n\tdiffuseColor.rgb *= eShade;\n\t// In the shade and at night the eye is never lighter than the skin round it (from face A).\n\tdiffuseColor.rgb *= mix( 0.3, 1.0, clamp( dot( uCBounce, vec3( 0.3, 0.59, 0.11 ) ) * 4.0, 0.0, 1.0 ) );\n\t// Round 6: at the game camera and beyond the white dims (a 4 px eye read as two pale dots); the\n\t// iris loses its blue there too.\n\tfloat eFar = smoothstep( 1.8, 6.0, length( vViewPosition ) );\n\tdiffuseColor.rgb *= mix( 1.0, 0.5 + 0.3 * eCornea, eFar );\n\tdiffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.6, 0.1 ) ) ) * vec3( 1.04, 1.0, 0.86 ), 0.6 * eFar );')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor = mix( 0.24, 0.075, eCornea );')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor = mix( 0.24, 0.03, eCornea );')
       // The wet surface keeps its highlight under the lid shadow, but no sky glow at the rim.
       .replace(
         '#include <aomap_fragment>',
@@ -408,8 +386,8 @@ export function createEyeMaterial(o) {
 	reflectedLight.indirectSpecular *= mix( 0.4, 1.0, clamp( dot( uCBounce, vec3( 0.3, 0.59, 0.11 ) ) * 4.0, 0.0, 1.0 ) );
 	{
 		vec3 cR = reflect( - geometryViewDir, normal );
-		float cK = dot( cR, normalize( vec3( -0.46, 0.56, 0.69 ) ) ) + 0.009 * ( eNoise( cR.xy * 11.0 + 3.0 ) - 0.5 );
-		float cS = 2.6 * smoothstep( 0.98, 0.993, cK ) + 0.3 * smoothstep( 0.93, 0.984, cK );
+		float cK = dot( cR, normalize( vec3( -0.46, 0.56, 0.69 ) ) );
+		float cS = 3.2 * smoothstep( 0.984, 0.991, cK ) + 0.3 * smoothstep( 0.93, 0.984, cK );
 		cS += 0.07 * smoothstep( 0.93, 0.985, dot( cR, normalize( vec3( 0.42, -0.36, 0.83 ) ) ) );
 		float cH = 0.08 * smoothstep( 0.0, 0.25, cR.y ) * ( 1.0 - smoothstep( 0.25, 0.6, cR.y ) );
 		// Round 5: the catchlight is a reflection of the sky, so it dims with it (no glow at night).
@@ -457,13 +435,11 @@ export function buildLashGeometry(level) {
     tf /= tl;
     const sd = Math.abs(Math.sin(++cardN * 12.9898 + s * 78.233) * 43758.5453) % 1;
     const outer = Math.exp(-(((t - 0.72) / 0.3) ** 2));
-    const len = (up ? 3.6 + 2.0 * outer - 1.4 * (1 - Math.min(1, t / 0.25)) : 1.7 + 0.8 * outer) * (0.6 + 0.55 * sd);
-    // (Clumped by threes, each clump its own way.)
-    const cl = Math.sin(Math.floor(cardN / 3) * 7.7 + s) * 11 + (sd - 0.5) * 10;
-    const fan = (up ? -14 + 58 * t + cl : -8 + 34 * t + cl) * (Math.PI / 180);
+    const len = (up ? 3.6 + 2.0 * outer - 1.4 * (1 - Math.min(1, t / 0.25)) : 1.7 + 0.8 * outer) * (0.85 + 0.3 * sd);
+    const fan = (up ? -14 + 52 * t : -8 + 34 * t) * (Math.PI / 180);
     let dx = g[0] * 0.75 + tx * Math.sin(fan);
     let dy = up ? -0.34 : -0.55;
-    let df = g[2] * 0.75 + (up ? 0.55 : 0.3) + tf * Math.sin(fan);
+    let df = g[2] * 0.75 + 0.3 + tf * Math.sin(fan);
     const dl = Math.hypot(dx, dy, df) || 1;
     dx /= dl;
     dy /= dl;
@@ -473,10 +449,10 @@ export function buildLashGeometry(level) {
     const base = pos.length / 3;
     for (let i = 0; i <= SEG; i++) {
       const u = i / SEG;
-      const curl = up ? 0.66 * u * u : -0.12 * u * u;
+      const curl = up ? 0.92 * u * u : -0.12 * u * u;
       const cx = p0[0] + dx * u * len;
       const cy = p0[1] + (up ? 0.1 : -0.1) + (dy * u + curl) * len;
-      const cf = p0[2] - 0.15 + (df * u - (up ? 0.12 * u * u : 0)) * len;
+      const cf = p0[2] - 0.15 + (df * u - (up ? 0.22 * u * u : 0)) * len;
       for (const e of [-0.5, 0.5]) {
         pos.push(HC.x + (cx + tx * e * w) / 1000, HC.y + (cy + ty * e * w) / 1000, HC.z - (cf + tf * e * w) / 1000);
         nrm.push(g[0], g[1] * 0.5 + (up ? 0.5 : -0.2), -g[2]);
@@ -514,7 +490,7 @@ export function createLashMaterial(o) {
     name: brow ? 'caller-brow' : 'caller-lash',
     // Round 4: brows as dark as the hair's roots.
     // Round 6: the hair's dark brown (they read black, darker than the hair).
-    color: new THREE.Color().setRGB(...(brow ? PAL.brow.map((v, i) => v * 0.5 + PAL.hairMid[i] * 0.4) : PAL.lash)),
+    color: new THREE.Color().setRGB(...(brow ? PAL.brow.map((v, i) => v * 0.4 + PAL.hairMid[i] * 0.65) : PAL.lash)),
     roughness: brow ? 0.6 : 0.5,
     metalness: 0,
     side: THREE.DoubleSide,
@@ -565,7 +541,7 @@ float lashAlpha( vec2 uv, float seed ) {
 }
 
 /** Brow cards per brow per level (spec 6, brows as cards). */
-export const BROW_LEVELS = [400, 165];
+export const BROW_LEVELS = [420, 170];
 
 /** Brow hair cards: lying 15 degrees off the skin along the growth field. */
 export function buildBrowGeometry(level) {
@@ -592,10 +568,9 @@ export function buildBrowGeometry(level) {
       const u = (i + rnd()) / N;
       const t = u ** 1.05;
       const ax = BROW_X[0] + (BROW_X[1] - BROW_X[0]) * t;
-      // (v3: thickest on the centre line and thinning to both edges, so the brow has no outline.)
-      const across = (rnd() + rnd() - 1) * 1.22;
+      const across = (rnd() * 2 - 1) * 0.92;
       const keep = rnd();
-      if (keep > 0.16 + 0.84 * Math.min(1, t / 0.24) || (Math.abs(across) > 0.65 && keep > 0.55) || keep > 1.75 - t) continue; // (the tail thins to single hairs)
+      if (keep > 0.3 + 0.7 * Math.min(1, t / 0.1) || (Math.abs(across) > 0.65 && keep > 0.55)) continue;
       p[0] = s * ax;
       p[1] = browLineY(ax, s) + across * browHalf(ax, s) - 0.5;
       if (!browSurface(p[0], p[1], sf)) continue;
@@ -606,7 +581,7 @@ export function buildBrowGeometry(level) {
       // Growth: up and out at the head, out along the body, out and a little down at the tail;
       // hairs above the centre line lean down, below it lean up (they converge on the line).
       // Round 5: the head's hairs rise less steeply (a level, calm brow, not a worried one).
-      const ang = 1.05 * (1 - t) ** 3 + 0.12 - 0.36 * t * t + (across > 0 ? -0.1 : 0.14) * Math.min(1, t * 2.5) + (rnd() - 0.5) * 0.34;
+      const ang = 1.05 * (1 - t) ** 3 + 0.12 - 0.36 * t * t + (across > 0 ? -0.22 : 0.3) * Math.min(1, t * 2.5) + (rnd() - 0.5) * 0.45;
       let dx = s * Math.cos(ang);
       let dy = Math.sin(ang);
       let df = 0;
@@ -632,7 +607,7 @@ export function buildBrowGeometry(level) {
       wx /= l;
       wy /= l;
       wf /= l;
-      const len = 5.4 + 3.6 * rnd() - 1.8 * t - 1.6 * Math.max(0, 1 - t / 0.12);
+      const len = 6.2 + 2.2 * rnd() - 1.8 * t - 1.6 * Math.max(0, 1 - t / 0.12);
       // (Round 9: the far level has two fifths of the cards, each wider by as much: the same weight of brow.)
       const w = level ? 3.6 : 1.9;
       const sd = 20 + rnd();

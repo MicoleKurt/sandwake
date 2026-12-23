@@ -377,6 +377,26 @@ Tests: elbow 80 to 100 degrees mean at 3.5 and 7 m/s; total shoulder arc 26 to 3
 3.5 / 7; the two sides differ by 5 to 15 percent. `body-realism` test 122 ("further back than forward from 2.6") is
 now the reverse: rewrite it to a forward bias of 2 to 6 degrees with the wrist still passing behind the hip line.
 
+**Replaced (v3 arms).** The forearms stood out level in front, the elbows never passed the ribs and the hands were
+open. Now `armPose` swings about a middle behind the trunk, further back than forward, in one smooth sweep:
+
+| speed | 1.4 | 1.9 | 2.6 | 4.25 | 7.65 | 9.0 |
+|---|---|---|---|---|---|---|
+| F | 0.20 | 0.28 | 0.24 | 0.32 | 0.56 | 0.60 |
+| B | 0.33 | 0.50 | 0.56 | 0.74 | 0.83 | 0.89 |
+| E | 0.29 | 0.36 | 1.42 | 1.52 | 1.54 | 1.54 |
+| open | 0.18 | 0.27 | 0.34 | 0.42 | 0.46 | 0.46 |
+
+- The elbow lags 0.12 cycle at a walk, 0.085 at a run; the wrist trails the swing. At a run the arm is quick through the
+  middle and held a moment at both ends.
+- The shoulders sit 8 mm lower and 6 mm back on the move and each slides 12 mm with its arm; the neck is carried 12 mm
+  back with the chin in.
+- Hands: middle joints and thumbs have their own bones; half closed at a walk, loose fists at a run, tight on the reins
+  and in the stomp. The fingers now start inside the glove.
+- Limits found: more than B 0.86 at a run pushes the cloak through the horn (`cape-slung`) unless the elbow goes out
+  as it goes back (`out` 0.2 - 0.08 q). At a walk `out` under 0.17 puts the hand in the coil and the thigh.
+- The bias tests of `v2-motion` and `body-realism` ask for 6 to 16 degrees further back than forward.
+
 ### 3.6 Slope and sand (gaps 6 medium-high, 8 medium)
 
 - `terrainParams` uphill: `slopeLean = min(0.14, 0.3 atan(rs))` (was 0.25, 0.6); downhill `max(-0.14, -0.3 atan(a))`
@@ -539,6 +559,32 @@ from a stand: 0.68 s. Landing from a jump: the pelvis goes down 11 cm. Up a 0.53
 
 Tools: `node tools/v2p-node-probe.mjs tools/v2p-scenarios.json [names]` (no browser), `node tools/v2p-gait-report.mjs <name> [t0]`.
 Views: `tools/views/v2-play-motion.json` (`vp-*`, 80 frames). A source edit while they run reloads the page and stops them.
+
+## 3 (third pass). Legs, hips and trunk: a heavier, longer stride
+
+What looked wrong was measured on the skeleton: at a walk the heel was lifted by the clock, so the knee folded with
+the thigh still upright (never behind the plumb line: a shuffle). At a jog the thigh left the ground at only 10 degrees
+behind, the foot reached out in front, and the trunk leaned 5 degrees.
+
+| steady stride (right leg) | walk 1.85, rock | jog 3.48, sand | run 6.97, sand |
+|---|---|---|---|
+| thigh furthest back at the push-off, deg, before / now | -9 / -16 | -10 / -15 | -15 / -19 |
+| trunk lean, deg, before / now | 2 / 2 | 5 / 8 | 10 / 13.5 |
+| hip turn, shoulder turn each way, deg, before / now | 3.4, 2 / 4.5, 3.8 | 5.6, 5.7 / 5.5, 7 | 7.6, 7.7 / 7.6, 9.5 |
+
+- Walk: the stance leg stays long until the other foot is down and the heel rises only as the leg asks (`WALK_OFF`); then
+  the knee gives and he pushes off over the toes. Lower swing, longer step (108 steps a minute at 1.4 m/s, was 114).
+- Jog and run: the foot lands nearer under him, the rear leg drives out longer (`TOE_OFF` 34 to 21 degrees, was 40 to 26; the
+  test floor of 15 is kept), 6 cm of rise and fall at a jog instead of 7, more lean, more shoulder against hip.
+- Stops: a braking foot comes down early in its step instead of hanging.
+- Landing at a run: the leading foot takes the weight and the other comes through half a stride later. Before, both feet
+  were in the air again for a quarter of a second while the hips sank.
+- A 0.56 dune: the hips stay higher (stance knee median up 77 to 58, down 90 to 79) and the steps up are shorter.
+- Speeds, controls, the uneven sand steps, strikes, prints and their sounds are as before; they follow the feet.
+- Tests moved to the new intended pose: walk step and cadence, contact lengths, jog bounce, walk twist, hip drop
+  downhill. Slide, joint, reach and dip limits are unchanged.
+
+`node tools/gait-strip.mjs walk|jog|run|start|stop` draws the stride as stick figures and prints the joint angles in Node.
 
 ## 1 and 2 (built). GAMEPLAY: what was built, measured, changed from the plan
 
